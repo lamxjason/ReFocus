@@ -132,7 +132,12 @@ pointer was preserved (`VerifyTempXcodeBuildWorkflowContract` passes).
 - New `VerifyStrictModeExternalStopGuardContract`: **pass**.
 - `VerifyTempXcodeBuildWorkflowContract`: **pass** (after AGENTS.md edits).
 - No contract references the changed stop paths, so P2 breaks none.
-- iOS temp-copy build: running at handoff time (result appended to ledger).
+- iOS temp-copy build of the core batch: **BUILD SUCCEEDED**.
+- Full static contract sweep (Release/Sync/StoreKit/Onboarding/Enforcement/Retention/
+  AppIntents/Entitlements): **445 pass, 0 fail**.
+- iOS temp-copy build of the committed checkpoint (incl. reduced-motion): **BUILD SUCCEEDED**.
+- Commits landed: `d8f8a65` (gitignore), `fb42cbc` (verification infra), `94b052d`
+  (verified checkpoint) on branch `campaign/end-to-end-completion` — nothing pushed.
 - **Not run (external blockers):** live Supabase smokes, StoreKit sandbox, physical
   iPhone Screen Time/Safari, signed macOS Network Filter, live two-device sync.
 
