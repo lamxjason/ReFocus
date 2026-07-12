@@ -13,3 +13,9 @@ Package.resolved
 
 # OS files
 .DS_Store
+
+# QA evidence trail (large, regenerated per session; keep on disk, out of git)
+scratch/
+
+# Vendored smoke-test deps
+Tools/Supabase/node_modules/
