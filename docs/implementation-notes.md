@@ -30,6 +30,31 @@ every forced deviation, per working protocol.
   not a contract-decision change; the contract now validates the new
   find_family_group_by_code / find_user_by_username RPC pairing.
 
+### Sync-correctness audit (P4): 32 confirmed findings, 2 clusters fixed today
+Full adversarially-verified findings: `docs/sync-audit-findings-2026-07-12.json`
+(40-agent workflow; every finding carries file:line evidence + a refutation-
+resistant verdict).
+
+**Fixed this session (build- + contract-verified):**
+1. Cross-account cache isolation (7 findings' shared root cause) — commit
+   with `VerifyAccountChangeCacheClearingContract`.
+2. Default-mode UUID collision (permanent duplicates + eternal sync failure
+   on every second device) — fixed ids; safe with 0 users, no migration.
+
+**Remaining, in dependency order (each needs a designed change, not a patch):**
+1. **Server tombstones** (3 criticals — delete resurrection): `deleted_at`
+   soft-delete on blocked_websites/focus_modes/focus_schedules + planner
+   changes so local-only-push excludes tombstoned rows. Schema + client.
+2. **Offline queue for timer/sessions** (1 critical, 2 mediums): stops and
+   completed sessions written offline currently vanish; needs a durable
+   outbound queue like websites/modes already have.
+3. **Optimistic concurrency** (3 highs): guard updates with
+   `updated_at`-conditional writes instead of blind full-row LWW.
+4. **Realtime gap hygiene** (4 mediums): subscribe-then-fetch ordering +
+   refetch-on-reconnect in every manager (currently fetch-then-subscribe).
+5. Assorted: created_at/last_used_at round-trip clobber, content-blocker
+   reload retry, clock-skew classification, replaced-session finalization.
+
 ### Brand coherence (P8) — one queued fix, one owner question
 - **Queued (post-build):** Focus filter intent title says `ReFocus`
   (FocusFilterIntents.swift:27) while every in-app header says `Re:Focus`.

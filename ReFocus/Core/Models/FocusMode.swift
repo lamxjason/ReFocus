@@ -121,11 +121,17 @@ struct FocusMode: Identifiable, Codable, Equatable {
     }
     #endif
 
-    // Default modes
+    // Default modes.
+    //
+    // These presets use FIXED ids so every device seeds identical rows. With
+    // per-device random ids, a second device's defaults collided with the
+    // server's UNIQUE(user_id, name) on push — permanent duplicates in the
+    // mode picker plus a never-resolving sync failure. Fixed ids make the
+    // cross-device upserts converge on the same rows instead.
     static let defaults: [FocusMode] = [
-        FocusMode(name: "Focus", icon: "timer", color: "F7F8FA", themeGradient: .amber, duration: 25 * 60),
-        FocusMode(name: "Deep work", icon: "lock.fill", color: "F7F8FA", themeGradient: .violet, duration: 90 * 60, isStrictMode: true),
-        FocusMode(name: "Quiet hour", icon: "moon.fill", color: "F7F8FA", themeGradient: .slate, duration: 45 * 60),
+        FocusMode(id: UUID(uuidString: "9D3B7A10-52E4-4C6F-8A1D-000000000001")!, name: "Focus", icon: "timer", color: "F7F8FA", themeGradient: .amber, duration: 25 * 60),
+        FocusMode(id: UUID(uuidString: "9D3B7A10-52E4-4C6F-8A1D-000000000002")!, name: "Deep work", icon: "lock.fill", color: "F7F8FA", themeGradient: .violet, duration: 90 * 60, isStrictMode: true),
+        FocusMode(id: UUID(uuidString: "9D3B7A10-52E4-4C6F-8A1D-000000000003")!, name: "Quiet hour", icon: "moon.fill", color: "F7F8FA", themeGradient: .slate, duration: 45 * 60),
     ]
 }
 
