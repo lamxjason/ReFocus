@@ -61,9 +61,9 @@ func run() throws {
             focusMode.contains("case \"Quick Focus\":\n            return \"Focus\"") &&
             focusMode.contains("case \"Deep Work\":\n            return \"Deep work\"") &&
             focusMode.contains("case \"Dream Session\":\n            return \"Quiet hour\"") &&
-            focusMode.contains("FocusMode(name: \"Focus\"") &&
-            focusMode.contains("FocusMode(name: \"Deep work\"") &&
-            focusMode.contains("FocusMode(name: \"Quiet hour\""),
+            focusMode.contains("name: \"Focus\", icon: \"timer\"") &&
+            focusMode.contains("name: \"Deep work\", icon: \"lock.fill\"") &&
+            focusMode.contains("name: \"Quiet hour\", icon: \"moon.fill\""),
         "FocusMode must expose plain display names and seed new installs without Quick Focus, Deep Work, or Dream Session as first-scan labels."
     )
 

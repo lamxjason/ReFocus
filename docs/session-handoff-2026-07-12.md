@@ -171,3 +171,48 @@ signed macOS Network Filter runtime; `REFOCUS_SUPABASE_SERVICE_ROLE_KEY` in shel
 `docs/superpowers/plans/2026-06-16-country-sales-analytics.md` is a PhantomFlow
 (Stripe analytics) plan unrelated to ReFocus — cross-project contamination, left in
 place (not deleted, since it is your file) but should be relocated.
+
+---
+
+# CONTINUATION — same day, after disk recovery
+
+The disk crisis root cause was found and fixed: `~/Library/Developer/XCTestDevices`
+held **299 GB** of ephemeral UI-test simulator clones (plus ~2.6 GB of orphaned
+simulators). Cleared → 22 GB free, all builds unblocked. This recurs — check
+`df -h /` when builds start failing.
+
+## Second wave (all build-verified on BOTH platforms via temp-copy script)
+
+| Commit | What | Verification |
+|---|---|---|
+| `f3bce35` | Social-privacy RPC adoption (makes migration 20260123 safe; family 5-member cap works for the first time) + emergency-exit purchases completing out-of-band (Ask to Buy, interrupted, crash) banked as credits instead of charged-and-dropped | iOS+macOS builds, Supabase contract green (now pins the RPC pairing) |
+| `9ac894c` | **Cross-account cache isolation** — the 40-agent sync audit's top cluster (7 findings): account 2 inherited + uploaded account 1's data; queued deletes fired cross-account. Owner stamp + clearLocalStateForAccountChange across all 7 sync managers | iOS+macOS builds, new contract, Sync dir 99/0 |
+| `9d40398` | Fixed ids for default focus modes (second device previously got permanent duplicates + eternal sync-failure state) | iOS+macOS builds |
+| `de2aaf9` | **All 3 journey-audit criticals**: onboarding infinite trap (setup could literally never complete with sites saved + Safari off), emergency exit unreachable in synced strict sessions (paying users locked with no valve), force-quit stranding Screen Time shields forever (LocalSessionRecord + relaunch reconciliation) | iOS+macOS builds, Enforcement+Onboarding 104/0 after pin evolution |
+
+Also: a11y VoiceOver commit (ffeb360) is now **build-verified** (was blocked by the
+full disk), and the accidental `iPhone 17` simulator deletion means builds need
+`REFOCUS_IOS_DESTINATION='platform=iOS Simulator,name=iPhone 17 Pro,OS=26.5'`.
+
+## The two audits (both saved, both adversarially verified)
+- `docs/sync-audit-findings-2026-07-12.json` — **32 confirmed** sync-correctness
+  defects (40 agents). Fixed: the cross-account cluster + mode-UUID collision.
+  Remaining roadmap (tombstones, offline timer queue, optimistic concurrency,
+  realtime gap hygiene) is prioritized in `docs/implementation-notes.md`.
+- `docs/journey-audit-findings-2026-07-12.json` — **35 confirmed** customer-journey
+  defects (43 agents). Fixed: all 3 criticals. Remaining highs (silent exit-purchase
+  failure, restore-error copy pushing paying users to re-subscribe, no sign-out
+  UI, tab-switch killing session UI, 'Deep work' default unstartable for free
+  users, decoy Strict Mode toggle, Quick Block Editor auth skip) are listed in
+  `docs/implementation-notes.md` — none is design-gated; all are implementable next.
+
+## Pre-ship dual review
+Fired per doctrine after the money/security batch: gpt-5.6-sol @ xhigh +
+grok-4.5-xhigh in parallel over the four sensitive changes (credits, exit
+reachability, account isolation, RPC scoping). Results folded into this doc's
+final state below / next session's start.
+
+## Unchanged owner gates (same as first half of this doc)
+Disk hygiene (watch XCTestDevices), dark-vs-light design decision, service-role
+key for live migration apply, Apple Developer account + device + StoreKit sandbox,
+macOS filter signing, refocus.app hosting, load-test env.
