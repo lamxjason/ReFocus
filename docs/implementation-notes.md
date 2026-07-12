@@ -1,5 +1,10 @@
 # Implementation notes — deviations & decisions log
 
+> **Housekeeping flag (not deleted, your call):**
+> `docs/superpowers/plans/2026-06-16-country-sales-analytics.md` is a
+> PhantomFlow (Stripe sales analytics) plan stranded in this repo by a
+> plugin run — wrong project. Untracked; move or delete it.
+
 Running log of decisions made during autonomous implementation that Jason
 should be able to review (and veto) quickly. Conservative option chosen on
 every forced deviation, per working protocol.
@@ -54,6 +59,40 @@ resistant verdict).
    refetch-on-reconnect in every manager (currently fetch-then-subscribe).
 5. Assorted: created_at/last_used_at round-trip clobber, content-blocker
    reload retry, clock-skew classification, replaced-session finalization.
+
+### Customer-journey audit (P5): 35 confirmed findings, 3 criticals fixed today
+Full adversarially-verified findings: `docs/journey-audit-findings-2026-07-12.json`
+(43-agent workflow across onboarding/paywall/gating/account/first-session).
+
+**Criticals fixed this session:**
+1. **Onboarding infinite trap** — sites saved + Safari off made first-run
+   setup impossible to complete (final step looped to Safari step, dismiss
+   disabled, force-quit re-trapped). Added the "Skip for now" escape hatch on
+   the final step, honest Settings path copy
+   ("Settings > Apps > Safari > Extensions." — replaces the dead App-Prefs
+   deep link that always fell through to the app's own settings page), and a
+   scenePhase refresh so returning from Settings is noticed.
+   *Contract-evolution note:* `VerifyOnboardingOpalCalmFirstRunSimplicityContract`
+   pinned the old "Turn on ReFocus in Settings." copy; updated the pin with
+   the fix since the misdirection was the defect (calm intent preserved).
+2. **Emergency exit unreachable in synced strict sessions** — the promised
+   $1.99 safety valve keyed on `localTimerStart`, which only the local
+   fallback sets; paying signed-in users were locked for the full session.
+   `sessionStartTime` now bridges both transports (also fixes the wrong
+   focused-time figure fed to the exit sheet).
+3. **Force-quit stranded Screen Time shields forever** — countdown lived in
+   view state, shields persist across process death, and stopEnforcement's
+   isEnforcing guard no-oped after relaunch. New `LocalSessionRecord`
+   persisted at start/cleared at stop; on appear the Focus screen resumes a
+   running session or credits the finished one and sweeps the timer store
+   (schedule/regret stores untouched).
+   New contract: `VerifyLocalSessionRelaunchReconciliationContract`.
+
+**Remaining highs worth the next pass:** silent emergency-exit purchase
+failure, restore-error copy pushing paying users to re-subscribe, no sign-out
+anywhere, tab-switch destroying local session UI, free user with 'Deep work'
+default unable to start, decoy Strict Mode master toggle, Quick Block Editor
+skipping Screen Time authorization. Mediums/lows in the findings file.
 
 ### Brand coherence (P8) — one queued fix, one owner question
 - **Queued (post-build):** Focus filter intent title says `ReFocus`

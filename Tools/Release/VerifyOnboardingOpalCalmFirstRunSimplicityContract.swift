@@ -89,7 +89,7 @@ do {
         "title: \"Apps on Mac\"",
         "subtitle: \"Websites work without app picks.\"",
         "title: \"Safari\"",
-        "detail: contentBlocker.isEnabled ? \"Saved sites can block during Focus.\" : \"Turn on ReFocus in Settings.\"",
+        "detail: contentBlocker.isEnabled ? \"Saved sites can block during Focus.\" : \"Settings > Apps > Safari > Extensions.\"",
         "title: \"Sites\"",
         "detail: \"Saved sites do not need app picks.\"",
         "Text(onboardingReadySupportDetail)",

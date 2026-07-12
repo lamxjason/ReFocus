@@ -187,6 +187,11 @@ struct FocusSessionView: View {
         .onChange(of: selectedDuration) { _, _ in
             persistPreferredFocusDuration(selectedDuration)
         }
+        .onAppear {
+            // A force-quit mid-session leaves shields applied with no owner;
+            // resume the persisted local session or sweep stale enforcement.
+            reconcileLocalSessionAfterRelaunch()
+        }
         #if os(iOS)
         .onAppear {
             contentBlocker.checkBlockerStatus()
@@ -3431,17 +3436,26 @@ struct FocusSessionView: View {
         return timerSyncManager.displayRemainingTime
     }
 
+    /// Session start regardless of transport: local fallback sessions set
+    /// localTimerStart; synced sessions carry start_time on the shared row.
+    /// The emergency exit MUST resolve for both — keying it to the local
+    /// path alone locked paying subscribers (the standard signed-in path)
+    /// out of their promised $1.99 safety valve for the whole session.
+    private var sessionStartTime: Date? {
+        localTimerStart ?? timerSyncManager.timerState?.startTime
+    }
+
     /// How long the user has been focusing in the current session
     private var sessionFocusedTime: TimeInterval {
-        if localTimerActive, let start = localTimerStart {
-            return Date().timeIntervalSince(start)
+        if let start = sessionStartTime {
+            return max(0, Date().timeIntervalSince(start))
         }
-        return sessionPlannedDuration - currentRemainingTime
+        return max(0, sessionPlannedDuration - currentRemainingTime)
     }
 
     /// Check if emergency exit is available for strict mode session
     private var emergencyExitStatus: EmergencyExitStatus {
-        guard sessionIsStrict, let start = localTimerStart else {
+        guard sessionIsStrict, let start = sessionStartTime else {
             return .notAvailable(reason: .fullyLocked)
         }
         return hardModeManager.checkEmergencyExitAvailability(
@@ -4081,10 +4095,18 @@ struct FocusSessionView: View {
         localTimerRemaining = selectedDuration
         sessionPlannedDuration = selectedDuration
 
+        // Persist the session so a force-quit or crash cannot strand shields:
+        // the next launch resumes this record or clears stale enforcement.
+        persistLocalSessionRecord()
+
         // Start enforcement
         blockEnforcementManager.startEnforcement()
 
         // Start countdown
+        startLocalCountdownTask()
+    }
+
+    private func startLocalCountdownTask() {
         localTimerTask = Task { @MainActor in
             while !Task.isCancelled && localTimerActive {
                 if let end = localTimerEnd {
@@ -4098,6 +4120,80 @@ struct FocusSessionView: View {
                 try? await Task.sleep(nanoseconds: 100_000_000) // 100ms
             }
         }
+    }
+
+    private func persistLocalSessionRecord() {
+        guard let start = localTimerStart, let end = localTimerEnd else { return }
+
+        #if os(iOS)
+        let appCount = blockEnforcementManager.localAppSelection.appCount
+        #else
+        let appCount = 0
+        #endif
+
+        let domains = activeSessionWebsiteDomains
+        LocalSessionRecord(
+            id: currentSessionId,
+            startTime: start,
+            endTime: end,
+            plannedDurationSeconds: Int(sessionPlannedDuration),
+            isStrict: sessionIsStrict || modeManager.selectedMode?.isStrictMode == true,
+            modeName: sessionIsRuntimeProofTest ? runtimeProofTestModeName : modeManager.selectedMode?.name,
+            blockedWebsiteCount: domains.count,
+            blockedAppCount: appCount,
+            blockedWebsites: domains
+        ).save()
+    }
+
+    /// Relaunch reconciliation for device-local sessions. A force-quit killed
+    /// the countdown Task but left Screen Time shields applied with nothing to
+    /// clear them. If the persisted session is still running, resume it; if it
+    /// ended (or none exists), credit the finished session and sweep stale
+    /// enforcement.
+    private func reconcileLocalSessionAfterRelaunch() {
+        guard !localTimerActive, !isTimerActive else { return }
+
+        guard let record = LocalSessionRecord.load() else {
+            blockEnforcementManager.clearStaleEnforcementAfterRelaunch()
+            return
+        }
+
+        if record.hasEnded {
+            let session = FocusSession(
+                id: record.id,
+                userId: supabaseManager.currentUserId ?? UUID(),
+                deviceId: DeviceInfo.currentDeviceId,
+                startTime: record.startTime,
+                endTime: record.endTime,
+                plannedDurationSeconds: record.plannedDurationSeconds,
+                actualDurationSeconds: record.plannedDurationSeconds,
+                wasCompleted: true,
+                blockedWebsiteCount: record.blockedWebsiteCount,
+                blockedAppCount: record.blockedAppCount,
+                blockedWebsites: record.blockedWebsites,
+                modeName: record.modeName,
+                isHardMode: record.isStrict
+            )
+            statsManager.recordSession(session)
+            Task {
+                await sessionSyncManager.saveSession(session)
+            }
+
+            LocalSessionRecord.clear()
+            blockEnforcementManager.clearStaleEnforcementAfterRelaunch()
+            return
+        }
+
+        // Still running: restore the countdown and reassert enforcement.
+        currentSessionId = record.id
+        localTimerActive = true
+        localTimerStart = record.startTime
+        localTimerEnd = record.endTime
+        localTimerRemaining = max(0, record.endTime.timeIntervalSinceNow)
+        sessionPlannedDuration = TimeInterval(record.plannedDurationSeconds)
+        sessionIsStrict = record.isStrict
+        blockEnforcementManager.startEnforcement()
+        startLocalCountdownTask()
     }
 
     private func stopLocalTimer(completed: Bool = false) {
@@ -4150,6 +4246,7 @@ struct FocusSessionView: View {
         sessionIsStrict = false
         sessionIsRuntimeProofTest = false
         sessionPlannedDuration = 0
+        LocalSessionRecord.clear()
 
         // Stop enforcement
         blockEnforcementManager.stopEnforcement()

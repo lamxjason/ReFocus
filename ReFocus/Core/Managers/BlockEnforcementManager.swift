@@ -209,6 +209,25 @@ final class BlockEnforcementManager: ObservableObject {
         #endif
     }
 
+    /// Relaunch reconciliation: a force-quit mid-session leaves Screen Time
+    /// shields applied while isEnforcing resets to false, so stopEnforcement's
+    /// guard would never clear them — the user's apps stayed blocked forever.
+    /// Called at launch when no persisted local session is still running; only
+    /// touches the timer store, so active schedules and guard windows keep
+    /// their own enforcement.
+    func clearStaleEnforcementAfterRelaunch() {
+        guard !isEnforcing else { return }
+
+        refreshSyncedWebsiteBlockingRules()
+
+        #if os(iOS)
+        screenTimeEnforcer.removeAllBlocks()
+        #elseif os(macOS)
+        macAppBlocker.stopBlocking()
+        networkExtensionManager.disableFilter()
+        #endif
+    }
+
     func stopEnforcement() {
         guard isEnforcing else { return }
 

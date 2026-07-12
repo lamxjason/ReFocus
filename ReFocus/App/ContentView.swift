@@ -861,6 +861,7 @@ struct OnboardingFlowView: View {
     @StateObject private var supabaseManager = SupabaseManager.shared
     @StateObject private var deviceRegistry = DeviceRegistryManager.shared
     @StateObject private var websiteSyncManager = WebsiteSyncManager.shared
+    @Environment(\.scenePhase) private var scenePhase
     let onComplete: () -> Void
 
     @State private var currentStep = 0
@@ -904,6 +905,13 @@ struct OnboardingFlowView: View {
         .onChange(of: premiumManager.isPremium) { _, isPremium in
             if isPremium {
                 withAnimation { currentStep = 2 }
+            }
+        }
+        // Refresh Safari blocker status when the user returns from Settings —
+        // otherwise the "Turn on Safari" steps never notice the toggle flipped.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                contentBlocker.checkBlockerStatus()
             }
         }
     }
@@ -1224,7 +1232,7 @@ struct OnboardingFlowView: View {
                 setupRow(
                     icon: contentBlocker.isEnabled ? "checkmark.circle.fill" : "puzzlepiece.extension",
                     title: "Safari",
-                    detail: contentBlocker.isEnabled ? "Saved sites can block during Focus." : "Turn on ReFocus in Settings.",
+                    detail: contentBlocker.isEnabled ? "Saved sites can block during Focus." : "Settings > Apps > Safari > Extensions.",
                     badge: contentBlocker.isEnabled ? "On" : "Manual",
                     badgeColor: contentBlocker.isEnabled ? DesignSystem.Colors.success : DesignSystem.Colors.accent
                 )
@@ -1246,12 +1254,11 @@ struct OnboardingFlowView: View {
                 .buttonStyle(.primary)
             } else {
                 Button {
-                    // Try to open Safari settings directly (may not work on all iOS versions)
-                    if let safariSettingsURL = URL(string: "App-Prefs:SAFARI"),
-                       UIApplication.shared.canOpenURL(safariSettingsURL) {
-                        UIApplication.shared.open(safariSettingsURL)
-                    } else if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
-                        // Fallback to general settings
+                    // App-Prefs: is a private scheme (undeclared, so canOpenURL
+                    // is always false — and declaring it risks App Store
+                    // rejection). Open Settings honestly and let the row copy
+                    // spell out the real path: Apps > Safari > Extensions.
+                    if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
                         UIApplication.shared.open(settingsURL)
                     }
                 } label: {
@@ -1414,6 +1421,21 @@ struct OnboardingFlowView: View {
                 Text(onboardingReadyPrimaryActionTitle)
             }
             .buttonStyle(.primary)
+
+            // Escape hatch: with saved sites but Safari still off, the primary
+            // action loops back to the Safari step — without this, first-run
+            // setup can never complete (dismiss is disabled). The main app
+            // surfaces its own "Turn on Safari" recovery banner, so finishing
+            // now is safe.
+            if !websiteSyncManager.blockedWebsites.isEmpty && !contentBlocker.isEnabled {
+                Button {
+                    finishOnboarding(tab: "focus")
+                } label: {
+                    Text("Skip for now")
+                        .font(DesignSystem.Typography.captionMedium)
+                        .foregroundStyle(DesignSystem.Colors.textMuted)
+                }
+            }
         }
         .onAppear {
             contentBlocker.checkBlockerStatus()

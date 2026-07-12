@@ -64,7 +64,7 @@ do {
         safariStep.contains("\"Safari is on\"") &&
             safariStep.contains("Saved sites can block during Focus.") &&
             safariStep.contains("title: \"Safari\"") &&
-            safariStep.contains("Turn on ReFocus in Settings.") &&
+            safariStep.contains("Settings > Apps > Safari > Extensions.") &&
             safariStep.contains("badge: contentBlocker.isEnabled ? \"On\""),
         "Safari onboarding must frame enabled content-blocker state as a simple Safari setup state without claiming signed-device proof is complete."
     )
