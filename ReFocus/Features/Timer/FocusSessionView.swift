@@ -3558,6 +3558,7 @@ struct FocusSessionView: View {
                         .foregroundStyle(.white)
                         .monospacedDigit()
                         .contentTransition(.numericText())
+                        .accessibilityLabel("\(remainingTimeString) remaining")
                 } else {
                     Button {
                         showingDurationPicker = true
@@ -3568,6 +3569,8 @@ struct FocusSessionView: View {
                             .monospacedDigit()
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Session length, \(remainingTimeString)")
+                    .accessibilityHint("Double tap to change the session length")
                 }
 
                 // Status
