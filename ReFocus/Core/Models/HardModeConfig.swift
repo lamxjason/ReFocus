@@ -2,9 +2,8 @@ import Foundation
 
 // MARK: - Strict Mode Configuration
 
-/// Configuration for Strict Mode with escalating exit pricing
-/// Psychology: Session is LOCKED. Exit is available but gets progressively more expensive.
-/// Hidden feature - not advertised, just available when truly needed.
+/// Configuration for Strict Mode with a fixed emergency exit boundary.
+/// Psychology: Session is locked by default; the paid exit is transparent and not punitive.
 struct StrictModeConfig: Codable, Equatable {
     /// Whether strict mode locking is enabled globally
     var isEnabled: Bool = true
@@ -13,17 +12,10 @@ struct StrictModeConfig: Codable, Equatable {
     /// Default: 5 minutes (enough to establish commitment)
     var minimumCommitmentMinutes: Int = 5
 
-    // MARK: - Escalating Pricing
+    // MARK: - Emergency Exit
 
-    /// Base price for first exit: $2
-    static let basePriceAmount: Decimal = 2.00
-
-    /// Maximum price cap: $50
-    static let maxPriceAmount: Decimal = 50.00
-
-    /// Price multiplier for each subsequent exit (doubles each time)
-    /// Exit 1: $2, Exit 2: $4, Exit 3: $8, Exit 4: $16, Exit 5: $32, Exit 6+: $50
-    static let priceMultiplier: Decimal = 2.0
+    /// Fixed StoreKit consumable price for one emergency exit.
+    static let emergencyExitPriceAmount: Decimal = 1.99
 
     /// Number of exits used this month
     var exitsUsedThisMonth: Int = 0
@@ -36,21 +28,9 @@ struct StrictModeConfig: Codable, Equatable {
         TimeInterval(minimumCommitmentMinutes * 60)
     }
 
-    /// Current exit price based on number of exits this month
+    /// Current exit price. This must stay aligned with the StoreKit consumable.
     var currentExitPrice: Decimal {
-        // Check if we're in a new month (non-mutating check)
-        let currentMonthStart = Date().startOfMonth
-        let effectiveExits = monthStartDate < currentMonthStart ? 0 : exitsUsedThisMonth
-
-        if effectiveExits == 0 {
-            return Self.basePriceAmount
-        }
-        // Each exit doubles the price: $2, $4, $8, $16, $32, capped at $50
-        var price = Self.basePriceAmount
-        for _ in 0..<effectiveExits {
-            price *= Self.priceMultiplier
-        }
-        return min(price, Self.maxPriceAmount)
+        return Self.emergencyExitPriceAmount
     }
 
     /// Formatted price string
@@ -59,24 +39,6 @@ struct StrictModeConfig: Codable, Equatable {
         formatter.numberStyle = .currency
         formatter.currencyCode = "USD"
         return formatter.string(from: currentExitPrice as NSDecimalNumber) ?? "$\(currentExitPrice)"
-    }
-
-    /// Price after this exit (for showing escalation warning)
-    var nextExitPrice: Decimal {
-        let nextCount = exitsUsedThisMonth + 1
-        var price = Self.basePriceAmount
-        for _ in 0..<nextCount {
-            price *= Self.priceMultiplier
-        }
-        return min(price, Self.maxPriceAmount)
-    }
-
-    /// Formatted next price string
-    var nextExitPriceFormatted: String {
-        let formatter = NumberFormatter()
-        formatter.numberStyle = .currency
-        formatter.currencyCode = "USD"
-        return formatter.string(from: nextExitPrice as NSDecimalNumber) ?? "$\(nextExitPrice)"
     }
 
     /// Reset monthly count if needed
@@ -96,8 +58,8 @@ struct StrictModeConfig: Codable, Equatable {
 
     // Legacy compatibility
     var emergencyExitPrice: Decimal { currentExitPrice }
-    var canUseEmergencyExit: Bool { true } // Always available, just expensive
-    var remainingExits: Int { Int.max } // No limit, just escalating price
+    var canUseEmergencyExit: Bool { true }
+    var remainingExits: Int { Int.max }
 }
 
 // Keep old name for compatibility during migration

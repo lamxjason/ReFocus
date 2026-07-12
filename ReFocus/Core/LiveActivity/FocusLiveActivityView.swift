@@ -3,6 +3,8 @@ import ActivityKit
 import SwiftUI
 import WidgetKit
 
+private let refocusLiveActivityAccent = Color(red: 1, green: 1, blue: 1)
+
 // MARK: - Live Activity Widget Configuration
 
 @available(iOS 16.2, *)
@@ -48,19 +50,19 @@ struct FocusLiveActivity: Widget {
                         Link(destination: URL(string: "refocus://stop")!) {
                             Label("End", systemImage: "stop.fill")
                                 .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.red)
+                                .foregroundStyle(.secondary)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 8)
-                                .background(.red.opacity(0.15), in: Capsule())
+                                .background(.secondary.opacity(0.15), in: Capsule())
                         }
 
                         Link(destination: URL(string: "refocus://extend?minutes=5")!) {
                             Label("+5 min", systemImage: "plus")
                                 .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(.blue)
+                                .foregroundStyle(refocusLiveActivityAccent)
                                 .padding(.horizontal, 16)
                                 .padding(.vertical, 8)
-                                .background(.blue.opacity(0.15), in: Capsule())
+                                .background(refocusLiveActivityAccent.opacity(0.16), in: Capsule())
                         }
                     }
                 }
@@ -68,19 +70,19 @@ struct FocusLiveActivity: Widget {
                 // Compact leading - shown when minimized
                 Image(systemName: context.attributes.focusModeIcon)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.cyan)
+                    .foregroundStyle(refocusLiveActivityAccent)
             } compactTrailing: {
                 // Compact trailing - timer countdown
                 Text(context.state.endTime, style: .timer)
                     .font(.system(size: 14, weight: .bold, design: .rounded))
                     .monospacedDigit()
-                    .foregroundStyle(.cyan)
+                    .foregroundStyle(refocusLiveActivityAccent)
                     .frame(minWidth: 40)
             } minimal: {
                 // Minimal - just an icon when sharing space
-                Image(systemName: "brain.head.profile")
+                Image(systemName: "timer")
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(.cyan)
+                    .foregroundStyle(refocusLiveActivityAccent)
             }
         }
     }
@@ -97,12 +99,12 @@ struct LockScreenView: View {
             // Focus mode icon
             ZStack {
                 Circle()
-                    .fill(.cyan.opacity(0.2))
+                    .fill(refocusLiveActivityAccent.opacity(0.18))
                     .frame(width: 48, height: 48)
 
                 Image(systemName: context.attributes.focusModeIcon)
                     .font(.system(size: 20, weight: .semibold))
-                    .foregroundStyle(.cyan)
+                    .foregroundStyle(refocusLiveActivityAccent)
             }
 
             VStack(alignment: .leading, spacing: 4) {
@@ -126,14 +128,14 @@ struct LockScreenView: View {
 
                 Circle()
                     .trim(from: 0, to: progressPercentage)
-                    .stroke(.cyan, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                    .stroke(refocusLiveActivityAccent, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                     .frame(width: 44, height: 44)
                     .rotationEffect(.degrees(-90))
 
                 if context.state.isPaused {
                     Image(systemName: "pause.fill")
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(.cyan)
+                        .foregroundStyle(refocusLiveActivityAccent)
                 }
             }
         }

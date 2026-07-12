@@ -1,8 +1,8 @@
 import Foundation
 import SwiftUI
 
-/// Manages Strict Mode with commitment-based emergency exit
-/// Psychology: Session is LOCKED. After minimum commitment, PRO users can pay to exit.
+/// Manages Strict Mode with commitment-based fixed emergency exit.
+/// Psychology: Session is locked. After minimum commitment, yearly plan members can use a fixed emergency exit.
 @MainActor
 final class HardModeManager: ObservableObject {
     static let shared = HardModeManager()
@@ -37,13 +37,13 @@ final class HardModeManager: ObservableObject {
     /// Check if emergency exit is available for a strict session
     /// - Parameters:
     ///   - sessionStartTime: When the session started
-    ///   - isPremiumUser: Whether user has PRO subscription
+    ///   - isPremiumUser: Whether user has the yearly plan
     /// - Returns: The availability status
     func checkEmergencyExitAvailability(
         sessionStartTime: Date,
         isPremiumUser: Bool
     ) -> EmergencyExitStatus {
-        // Must be PRO user
+        // Must be a yearly-plan member.
         guard isPremiumUser else {
             return .notAvailable(reason: .requiresPro)
         }
@@ -65,7 +65,7 @@ final class HardModeManager: ObservableObject {
         // Reset monthly counter if needed
         config.resetMonthlyLimitIfNeeded()
 
-        // Emergency exit is always available (with escalating price)
+        // Emergency exit is available after commitment with a fixed StoreKit price.
         return .available(
             focusedMinutes: Int(focusedTime / 60),
             currentPrice: config.currentExitPriceFormatted
@@ -227,7 +227,7 @@ enum EmergencyExitStatus: Equatable {
 
 /// Reasons why emergency exit is not available
 enum EmergencyExitUnavailableReason: Equatable {
-    /// User doesn't have PRO subscription
+    /// User doesn't have the yearly plan
     case requiresPro
 
     /// Session is fully locked (no exit configured)
@@ -239,7 +239,7 @@ enum EmergencyExitUnavailableReason: Equatable {
     var message: String {
         switch self {
         case .requiresPro:
-            return "Emergency exit requires PRO"
+            return "Emergency exit is in the yearly plan"
         case .fullyLocked:
             return "This session cannot be exited early"
         case .notEnoughCommitment(let remaining):

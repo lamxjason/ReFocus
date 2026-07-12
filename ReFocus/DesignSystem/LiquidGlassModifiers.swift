@@ -1,6 +1,6 @@
 import SwiftUI
 
-// MARK: - Dark Glass View Modifiers (Opal-inspired)
+// MARK: - Dark Glass View Modifiers
 
 /// Dark glass card with subtle glow
 struct LiquidGlassCard: ViewModifier {
@@ -48,7 +48,7 @@ struct PillButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(DesignSystem.Typography.captionMedium)
-            .foregroundStyle(isSelected ? .white : DesignSystem.Colors.textSecondary)
+            .foregroundStyle(isSelected ? DesignSystem.Colors.background : DesignSystem.Colors.textSecondary)
             .padding(.horizontal, DesignSystem.Spacing.md)
             .padding(.vertical, DesignSystem.Spacing.xs)
             .background {

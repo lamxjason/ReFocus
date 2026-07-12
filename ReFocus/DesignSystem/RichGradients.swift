@@ -2,68 +2,68 @@ import SwiftUI
 
 // MARK: - Cohesive Color System
 // Design Philosophy:
-// 1. ONE accent color that changes with selected mode
-// 2. Consistent dark backgrounds everywhere
-// 3. PRO badge: Always mint green, subtle, consistent
-// 4. Gradients ONLY for mode selection pills
+// 1. One product action color; mode color is metadata, not app chrome
+// 2. Consistent paper backgrounds everywhere
+// 3. Premium badge: quiet ink action, subtle, consistent
+// 4. Gradients ONLY for mode selection pills when a mode explicitly owns them
 // 5. Cards use subtle elevation, not color
 
 enum AppTheme {
     // MARK: - Core Palette (Never Changes)
 
-    /// Near-black background
-    static let background = Color(hex: "0A0A10")
+    /// Paper background
+    static let background = DesignSystem.Colors.background
 
     /// Slightly elevated card background
-    static let cardBackground = Color(hex: "16161C")
+    static let cardBackground = DesignSystem.Colors.backgroundCard
 
     /// More elevated surface
-    static let elevatedBackground = Color(hex: "1E1E26")
+    static let elevatedBackground = DesignSystem.Colors.backgroundElevated
 
     /// Subtle border color
-    static let border = Color(hex: "2A2A32")
+    static let border = DesignSystem.Colors.border
 
     // MARK: - Text Colors
 
-    static let textPrimary = Color.white
-    static let textSecondary = Color(hex: "8E8E93")
-    static let textMuted = Color(hex: "48484A")
+    static let textPrimary = DesignSystem.Colors.textPrimary
+    static let textSecondary = DesignSystem.Colors.textSecondary
+    static let textMuted = DesignSystem.Colors.textMuted
 
-    // MARK: - PRO Badge (Always consistent)
+    // MARK: - Premium Badge (Always consistent)
 
-    static let proBadgeBackground = Color(hex: "7DCEA0")
-    static let proBadgeText = Color.black
+    static let premiumBadgeBackground = DesignSystem.Colors.accent
+    static let premiumBadgeText = DesignSystem.Colors.backgroundElevated
 
     // MARK: - Status Colors
 
-    static let success = Color(hex: "34C759")
-    static let warning = Color(hex: "FF9500")
-    static let error = Color(hex: "FF3B30")
+    static let success = DesignSystem.Colors.success
+    static let warning = DesignSystem.Colors.warning
+    static let error = DesignSystem.Colors.error
 }
 
 // MARK: - Mode Accent Colors
 
-/// Each mode has ONE accent color used throughout the UI
+/// Each mode has one optional identity color. Global chrome stays on the product tokens.
 enum ModeAccent {
-    case quickFocus    // Teal
-    case deepWork      // Purple
-    case pomodoro      // Coral/Orange
-    case zen           // Sage green
-    case night         // Deep blue
+    case quickFocus    // White action
+    case deepWork      // Quiet steel
+    case pomodoro      // Warm amber
+    case zen           // Warm Stone
+    case night         // Quiet steel
     case custom(Color) // User-defined
 
     var color: Color {
         switch self {
         case .quickFocus:
-            return Color(hex: "4A9C8C")  // Teal
+            return DesignSystem.Colors.accent
         case .deepWork:
-            return Color(hex: "8B5CF6")  // Purple
+            return Color(hex: "A9ADB8")
         case .pomodoro:
-            return Color(hex: "F97316")  // Orange
+            return DesignSystem.Colors.warning
         case .zen:
-            return Color(hex: "84CC16")  // Lime green
+            return DesignSystem.Colors.brand
         case .night:
-            return Color(hex: "3B82F6")  // Blue
+            return Color(hex: "A9ADB8")
         case .custom(let color):
             return color
         }
@@ -116,18 +116,18 @@ extension FocusMode {
     }
 }
 
-// MARK: - PRO Badge Component
+// MARK: - Plan Badge Component
 
-struct ProBadge: View {
+struct PremiumBadge: View {
     var body: some View {
-        Text("PRO")
+        Text("Plan")
             .font(.system(size: 9, weight: .bold))
-            .foregroundStyle(AppTheme.proBadgeText)
+            .foregroundStyle(AppTheme.premiumBadgeText)
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
             .background {
                 Capsule()
-                    .fill(AppTheme.proBadgeBackground)
+                    .fill(AppTheme.premiumBadgeBackground)
             }
     }
 }
@@ -182,7 +182,7 @@ struct ModePill: View {
                 Image(systemName: mode.icon)
                     .font(.system(size: 12, weight: .medium))
 
-                Text(mode.name)
+                Text(mode.displayName)
                     .font(.system(size: 13, weight: .semibold))
 
                 if mode.isStrictMode {
@@ -190,7 +190,7 @@ struct ModePill: View {
                         .font(.system(size: 10))
                 }
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(isSelected ? DesignSystem.Colors.background : AppTheme.textPrimary)
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
             .background {
@@ -253,7 +253,7 @@ struct AccentButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(DesignSystem.Colors.background)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
                 .background {
@@ -284,14 +284,14 @@ struct FrostedStartButton: View {
                 Text(title)
                     .font(.system(size: 16, weight: .semibold))
             }
-            .foregroundStyle(.white)
+            .foregroundStyle(DesignSystem.Colors.background)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
             .background {
                 RoundedRectangle(cornerRadius: 28)
-                    .fill(accentColor)
+                    .fill(DesignSystem.Colors.accent)
             }
-            .shadow(color: accentColor.opacity(0.4), radius: 12, x: 0, y: 4)
+            .shadow(color: Color.black.opacity(0.26), radius: 14, x: 0, y: 8)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(isLocked ? "\(title) with strict mode enabled" : title)
@@ -306,20 +306,17 @@ struct SettingRow<Content: View>: View {
     let iconColor: Color
     let title: String
     var subtitle: String? = nil
-    var showProBadge: Bool = false
+    var showPremiumBadge: Bool = false
     @ViewBuilder let trailing: () -> Content
 
     var body: some View {
         HStack(spacing: DesignSystem.Spacing.md) {
             // Icon
             Image(systemName: icon)
-                .font(.system(size: 16))
+                .font(.system(size: 16, weight: .regular))
+                .symbolRenderingMode(.monochrome)
                 .foregroundStyle(iconColor)
                 .frame(width: 28, height: 28)
-                .background {
-                    RoundedRectangle(cornerRadius: 6)
-                        .fill(iconColor.opacity(0.15))
-                }
 
             // Text
             VStack(alignment: .leading, spacing: 2) {
@@ -328,8 +325,8 @@ struct SettingRow<Content: View>: View {
                         .font(DesignSystem.Typography.bodyMedium)
                         .foregroundStyle(AppTheme.textPrimary)
 
-                    if showProBadge {
-                        ProBadge()
+                    if showPremiumBadge {
+                        PremiumBadge()
                     }
                 }
 
@@ -358,49 +355,49 @@ struct SettingRow<Content: View>: View {
 
 enum RichGradients {
     static let coral = LinearGradient(
-        colors: [Color(hex: "E8A87C"), Color(hex: "C38D7B")],
+        colors: [Color(hex: "E8ECF2"), Color(hex: "C7CDD8")],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
 
     static let ocean = LinearGradient(
-        colors: [Color(hex: "1A5276"), Color(hex: "2C8B9E")],
+        colors: [Color(hex: "2B2E34"), Color(hex: "687083")],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
 
     static let twilight = LinearGradient(
-        colors: [Color(hex: "4A2C6A"), Color(hex: "6B3FA0")],
+        colors: [Color(hex: "2A2A30"), Color(hex: "A9ADB8")],
         startPoint: .top,
         endPoint: .bottom
     )
 
-    static let forest = LinearGradient(
-        colors: [Color(hex: "2D5A3D"), Color(hex: "4A8C5C")],
+    static let ink = LinearGradient(
+        colors: [Color(hex: "17171C"), Color(hex: "303039")],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
 
     static let midnight = LinearGradient(
-        colors: [Color(hex: "1A2744"), Color(hex: "263860")],
+        colors: [Color(hex: "17171C"), Color(hex: "303039")],
         startPoint: .top,
         endPoint: .bottom
     )
 
-    static let sage = LinearGradient(
-        colors: [Color(hex: "87A878"), Color(hex: "9BB88D")],
+    static let stone = LinearGradient(
+        colors: [Color(hex: "F7F8FA"), Color(hex: "A8ADB7")],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
 
     static let aurora = LinearGradient(
-        colors: [Color(hex: "5B4A8C"), Color(hex: "4A9C8C")],
+        colors: [Color(hex: "2B2E34"), Color(hex: "7A828E")],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
 
     static let sunset = LinearGradient(
-        colors: [Color(hex: "C97B84"), Color(hex: "D4A5A5")],
+        colors: [Color(hex: "DDE2EA"), Color(hex: "B8BEC9")],
         startPoint: .topLeading,
         endPoint: .bottomTrailing
     )
@@ -412,11 +409,11 @@ enum RichGradients {
 
         ScrollView {
             VStack(spacing: 16) {
-                // PRO Badge
+                // Premium Badge
                 HStack {
-                    Text("Premium Feature")
+                    Text("Plan Feature")
                         .foregroundStyle(.white)
-                    ProBadge()
+                    PremiumBadge()
                 }
 
                 // Setting rows with consistent accent
@@ -427,14 +424,14 @@ enum RichGradients {
                     iconColor: accent,
                     title: "Session Lock",
                     subtitle: "Lock sessions with paid exit",
-                    showProBadge: true
+                    showPremiumBadge: true
                 ) {
                     Toggle("", isOn: .constant(true))
                         .tint(accent)
                 }
 
                 SettingRow(
-                    icon: "shield.checkered",
+                    icon: "shield",
                     iconColor: accent,
                     title: "Regret Prevention",
                     subtitle: "Auto-block during vulnerable hours"

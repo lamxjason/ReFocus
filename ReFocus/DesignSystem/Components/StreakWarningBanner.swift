@@ -16,20 +16,14 @@ struct StreakWarningBanner: View {
                 // Warning icon with pulse animation
                 ZStack {
                     Circle()
-                        .fill(Color.orange.opacity(0.2))
+                        .fill(DesignSystem.Colors.accentMuted.opacity(0.16))
                         .frame(width: 44, height: 44)
                         .scaleEffect(isPulsing ? 1.2 : 1.0)
                         .opacity(isPulsing ? 0 : 1)
 
-                    Image(systemName: "flame.fill")
+                    Image(systemName: "bell.badge.fill")
                         .font(.system(size: 20, weight: .bold))
-                        .foregroundStyle(
-                            LinearGradient(
-                                colors: [.orange, .red],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
+                        .foregroundStyle(DesignSystem.Colors.accent)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -51,13 +45,7 @@ struct StreakWarningBanner: View {
                             .foregroundStyle(.black)
                             .padding(.horizontal, DesignSystem.Spacing.md)
                             .padding(.vertical, DesignSystem.Spacing.sm)
-                            .background(
-                                LinearGradient(
-                                    colors: [.orange, .yellow],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            )
+                            .background(DesignSystem.Colors.accent)
                             .clipShape(Capsule())
                     }
                 }
@@ -68,11 +56,11 @@ struct StreakWarningBanner: View {
                 HStack(spacing: DesignSystem.Spacing.sm) {
                     Image(systemName: "snowflake")
                         .font(.system(size: 14))
-                        .foregroundStyle(.cyan)
+                        .foregroundStyle(DesignSystem.Colors.info)
 
                     Text("\(freezesAvailable) freeze\(freezesAvailable == 1 ? "" : "s") available")
                         .font(.system(size: 13))
-                        .foregroundStyle(.cyan.opacity(0.8))
+                        .foregroundStyle(DesignSystem.Colors.info.opacity(0.82))
 
                     Spacer()
 
@@ -84,12 +72,12 @@ struct StreakWarningBanner: View {
                                 Text("Use Freeze")
                                     .font(.system(size: 13, weight: .semibold))
                             }
-                            .foregroundStyle(.cyan)
+                            .foregroundStyle(DesignSystem.Colors.info)
                             .padding(.horizontal, DesignSystem.Spacing.sm)
                             .padding(.vertical, DesignSystem.Spacing.xs)
                             .background(
                                 Capsule()
-                                    .stroke(Color.cyan.opacity(0.5), lineWidth: 1)
+                                    .stroke(DesignSystem.Colors.info.opacity(0.35), lineWidth: 1)
                             )
                         }
                     }
@@ -103,8 +91,8 @@ struct StreakWarningBanner: View {
                 .fill(
                     LinearGradient(
                         colors: [
-                            Color.orange.opacity(0.15),
-                            Color.red.opacity(0.1)
+                            DesignSystem.Colors.backgroundCardHover.opacity(0.76),
+                            DesignSystem.Colors.backgroundSubtle
                         ],
                         startPoint: .leading,
                         endPoint: .trailing
@@ -112,7 +100,7 @@ struct StreakWarningBanner: View {
                 )
                 .overlay(
                     RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                        .stroke(Color.orange.opacity(0.3), lineWidth: 1)
+                        .stroke(DesignSystem.Colors.border, lineWidth: 1)
                 )
         )
         .onAppear {
@@ -140,9 +128,9 @@ struct StreakWarningPill: View {
 
     var body: some View {
         HStack(spacing: DesignSystem.Spacing.xs) {
-            Image(systemName: "flame.fill")
+            Image(systemName: "bell.badge.fill")
                 .font(.system(size: 12))
-                .foregroundStyle(.orange)
+                .foregroundStyle(DesignSystem.Colors.accentMuted)
 
             Text("\(currentStreak)")
                 .font(.system(size: 13, weight: .bold))
@@ -150,16 +138,16 @@ struct StreakWarningPill: View {
 
             Text("at risk")
                 .font(.system(size: 11))
-                .foregroundStyle(.orange)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
         }
         .padding(.horizontal, DesignSystem.Spacing.sm)
         .padding(.vertical, DesignSystem.Spacing.xs)
         .background(
             Capsule()
-                .fill(Color.orange.opacity(0.15))
+                .fill(DesignSystem.Colors.backgroundCardHover)
                 .overlay(
                     Capsule()
-                        .stroke(Color.orange.opacity(0.3), lineWidth: 1)
+                        .stroke(DesignSystem.Colors.border, lineWidth: 1)
                 )
         )
     }

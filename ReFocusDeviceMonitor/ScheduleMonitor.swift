@@ -30,7 +30,7 @@ class ScheduleMonitor: DeviceActivityMonitor {
         }
 
         applyBlocks(from: scheduleData)
-        logEvent("Schedule started: \(activity.rawValue)")
+        logEvent("Schedule started: \(activity.rawValue)\(weekdayLogSuffix(scheduleData))")
     }
 
     /// Called when a scheduled interval ends
@@ -99,6 +99,14 @@ class ScheduleMonitor: DeviceActivityMonitor {
             defaults.set(logs, forKey: "scheduleMonitorLogs")
         }
     }
+
+    private func weekdayLogSuffix(_ data: SharedScheduleData) -> String {
+        guard let weekdayRawValue = data.weekdayRawValue else {
+            return ""
+        }
+
+        return " weekday=\(weekdayRawValue)"
+    }
 }
 
 // MARK: - Shared Data Model
@@ -107,13 +115,15 @@ struct SharedScheduleData: Codable {
     let scheduleId: String
     let scheduleName: String
     let isStrictMode: Bool
+    let weekdayRawValue: Int?
     var appTokensData: Data?
     var categoryTokensData: Data?
     var webDomainTokensData: Data?
 
-    init(scheduleId: String, scheduleName: String, isStrictMode: Bool) {
+    init(scheduleId: String, scheduleName: String, isStrictMode: Bool, weekdayRawValue: Int? = nil) {
         self.scheduleId = scheduleId
         self.scheduleName = scheduleName
         self.isStrictMode = isStrictMode
+        self.weekdayRawValue = weekdayRawValue
     }
 }

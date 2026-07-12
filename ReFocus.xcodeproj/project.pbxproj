@@ -7,21 +7,115 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		CB00100F000000000000001A /* ReFocusContentBlocker.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = CB001005000000000000001A /* ReFocusContentBlocker.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		DA00100F000000000000001A /* ReFocusDeviceMonitor.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = DA001005000000000000001A /* ReFocusDeviceMonitor.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		E0BAB0502F08195300FF16A3 /* Supabase in Frameworks */ = {isa = PBXBuildFile; productRef = SUPABASE002F07AF63000A05DB /* Supabase */; };
+		NF00100F000000000000001A /* ReFocusNetworkFilter.appex in Embed Network Extensions */ = {isa = PBXBuildFile; fileRef = NF001005000000000000001A /* ReFocusNetworkFilter.appex */; platformFilters = (macos, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		SH00100F000000000000001A /* ReFocusShield.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = SH001005000000000000001A /* ReFocusShield.appex */; platformFilter = ios; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		CB001012000000000000001A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E06A394E2F07AF63000A05DB /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = CB001002000000000000001A;
+			remoteInfo = ReFocusContentBlocker;
+		};
+		DA001012000000000000001A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E06A394E2F07AF63000A05DB /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = DA001002000000000000001A;
+			remoteInfo = ReFocusDeviceMonitor;
+		};
+		NF001012000000000000001A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E06A394E2F07AF63000A05DB /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = NF001002000000000000001A;
+			remoteInfo = ReFocusNetworkFilter;
+		};
+		SH001012000000000000001A /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E06A394E2F07AF63000A05DB /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = SH001002000000000000001A;
+			remoteInfo = ReFocusShield;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		CB001011000000000000001A /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				DA00100F000000000000001A /* ReFocusDeviceMonitor.appex in Embed App Extensions */,
+				CB00100F000000000000001A /* ReFocusContentBlocker.appex in Embed App Extensions */,
+				SH00100F000000000000001A /* ReFocusShield.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		NF001011000000000000001A /* Embed Network Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				NF00100F000000000000001A /* ReFocusNetworkFilter.appex in Embed Network Extensions */,
+			);
+			name = "Embed Network Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		CB001005000000000000001A /* ReFocusContentBlocker.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ReFocusContentBlocker.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		DA001005000000000000001A /* ReFocusDeviceMonitor.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ReFocusDeviceMonitor.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		E06A39562F07AF63000A05DB /* ReFocus.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ReFocus.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		NF001005000000000000001A /* ReFocusNetworkFilter.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ReFocusNetworkFilter.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		SH001005000000000000001A /* ReFocusShield.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = ReFocusShield.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		417BE6270F3D21C2E931DDC2 /* Exceptions for "ReFocus" folder in "ReFocus" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				"Info-iOS.plist",
+				"Info-macOS.plist",
+			);
+			target = E06A39552F07AF63000A05DB /* ReFocus */;
+		};
 		CB001006000000000000001A /* Exceptions for "ReFocusContentBlocker" folder in "ReFocusContentBlocker" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
 				Info.plist,
 			);
 			target = CB001002000000000000001A /* ReFocusContentBlocker */;
+		};
+		DA001006000000000000001A /* Exceptions for "ReFocusDeviceMonitor" folder in "ReFocusDeviceMonitor" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = DA001002000000000000001A /* ReFocusDeviceMonitor */;
+		};
+		NF001006000000000000001A /* Exceptions for "ReFocusNetworkFilter" folder in "ReFocusNetworkFilter" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = NF001002000000000000001A /* ReFocusNetworkFilter */;
+		};
+		SH001006000000000000001A /* Exceptions for "ReFocusShield" folder in "ReFocusShield" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = SH001002000000000000001A /* ReFocusShield */;
 		};
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
@@ -34,15 +128,49 @@
 			path = ReFocusContentBlocker;
 			sourceTree = "<group>";
 		};
+		DA001007000000000000001A /* ReFocusDeviceMonitor */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				DA001006000000000000001A /* Exceptions for "ReFocusDeviceMonitor" folder in "ReFocusDeviceMonitor" target */,
+			);
+			path = ReFocusDeviceMonitor;
+			sourceTree = "<group>";
+		};
 		E06A39582F07AF63000A05DB /* ReFocus */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				417BE6270F3D21C2E931DDC2 /* Exceptions for "ReFocus" folder in "ReFocus" target */,
+			);
 			path = ReFocus;
+			sourceTree = "<group>";
+		};
+		NF001007000000000000001A /* ReFocusNetworkFilter */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				NF001006000000000000001A /* Exceptions for "ReFocusNetworkFilter" folder in "ReFocusNetworkFilter" target */,
+			);
+			path = ReFocusNetworkFilter;
+			sourceTree = "<group>";
+		};
+		SH001007000000000000001A /* ReFocusShield */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				SH001006000000000000001A /* Exceptions for "ReFocusShield" folder in "ReFocusShield" target */,
+			);
+			path = ReFocusShield;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		CB001008000000000000001A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		DA001008000000000000001A /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -57,6 +185,20 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		NF001008000000000000001A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		SH001008000000000000001A /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -65,6 +207,9 @@
 			children = (
 				E06A39582F07AF63000A05DB /* ReFocus */,
 				CB001007000000000000001A /* ReFocusContentBlocker */,
+				DA001007000000000000001A /* ReFocusDeviceMonitor */,
+				SH001007000000000000001A /* ReFocusShield */,
+				NF001007000000000000001A /* ReFocusNetworkFilter */,
 				E06A39572F07AF63000A05DB /* Products */,
 			);
 			sourceTree = "<group>";
@@ -74,6 +219,9 @@
 			children = (
 				E06A39562F07AF63000A05DB /* ReFocus.app */,
 				CB001005000000000000001A /* ReFocusContentBlocker.appex */,
+				DA001005000000000000001A /* ReFocusDeviceMonitor.appex */,
+				SH001005000000000000001A /* ReFocusShield.appex */,
+				NF001005000000000000001A /* ReFocusNetworkFilter.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -101,6 +249,26 @@
 			productReference = CB001005000000000000001A /* ReFocusContentBlocker.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		DA001002000000000000001A /* ReFocusDeviceMonitor */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DA00100A000000000000001A /* Build configuration list for PBXNativeTarget "ReFocusDeviceMonitor" */;
+			buildPhases = (
+				DA00100B000000000000001A /* Sources */,
+				DA001008000000000000001A /* Frameworks */,
+				DA00100C000000000000001A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				DA001007000000000000001A /* ReFocusDeviceMonitor */,
+			);
+			name = ReFocusDeviceMonitor;
+			productName = ReFocusDeviceMonitor;
+			productReference = DA001005000000000000001A /* ReFocusDeviceMonitor.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 		E06A39552F07AF63000A05DB /* ReFocus */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = E06A39612F07AF64000A05DB /* Build configuration list for PBXNativeTarget "ReFocus" */;
@@ -108,10 +276,16 @@
 				E06A39522F07AF63000A05DB /* Sources */,
 				E06A39532F07AF63000A05DB /* Frameworks */,
 				E06A39542F07AF63000A05DB /* Resources */,
+				CB001011000000000000001A /* Embed App Extensions */,
+				NF001011000000000000001A /* Embed Network Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				DA001013000000000000001A /* PBXTargetDependency */,
+				CB001013000000000000001A /* PBXTargetDependency */,
+				SH001013000000000000001A /* PBXTargetDependency */,
+				NF001013000000000000001A /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				E06A39582F07AF63000A05DB /* ReFocus */,
@@ -123,6 +297,46 @@
 			productName = ReFocus;
 			productReference = E06A39562F07AF63000A05DB /* ReFocus.app */;
 			productType = "com.apple.product-type.application";
+		};
+		NF001002000000000000001A /* ReFocusNetworkFilter */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = NF00100A000000000000001A /* Build configuration list for PBXNativeTarget "ReFocusNetworkFilter" */;
+			buildPhases = (
+				NF00100B000000000000001A /* Sources */,
+				NF001008000000000000001A /* Frameworks */,
+				NF00100C000000000000001A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				NF001007000000000000001A /* ReFocusNetworkFilter */,
+			);
+			name = ReFocusNetworkFilter;
+			productName = ReFocusNetworkFilter;
+			productReference = NF001005000000000000001A /* ReFocusNetworkFilter.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		SH001002000000000000001A /* ReFocusShield */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = SH00100A000000000000001A /* Build configuration list for PBXNativeTarget "ReFocusShield" */;
+			buildPhases = (
+				SH00100B000000000000001A /* Sources */,
+				SH001008000000000000001A /* Frameworks */,
+				SH00100C000000000000001A /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				SH001007000000000000001A /* ReFocusShield */,
+			);
+			name = ReFocusShield;
+			productName = ReFocusShield;
+			productReference = SH001005000000000000001A /* ReFocusShield.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -137,7 +351,16 @@
 					CB001002000000000000001A = {
 						CreatedOnToolsVersion = 26.2;
 					};
+					DA001002000000000000001A = {
+						CreatedOnToolsVersion = 26.2;
+					};
 					E06A39552F07AF63000A05DB = {
+						CreatedOnToolsVersion = 26.2;
+					};
+					NF001002000000000000001A = {
+						CreatedOnToolsVersion = 26.2;
+					};
+					SH001002000000000000001A = {
 						CreatedOnToolsVersion = 26.2;
 					};
 				};
@@ -161,6 +384,9 @@
 			targets = (
 				E06A39552F07AF63000A05DB /* ReFocus */,
 				CB001002000000000000001A /* ReFocusContentBlocker */,
+				DA001002000000000000001A /* ReFocusDeviceMonitor */,
+				SH001002000000000000001A /* ReFocusShield */,
+				NF001002000000000000001A /* ReFocusNetworkFilter */,
 			);
 		};
 /* End PBXProject section */
@@ -173,7 +399,28 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DA00100C000000000000001A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		E06A39542F07AF63000A05DB /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		NF00100C000000000000001A /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		SH00100C000000000000001A /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -190,7 +437,28 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		DA00100B000000000000001A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		E06A39522F07AF63000A05DB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		NF00100B000000000000001A /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		SH00100B000000000000001A /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -199,6 +467,35 @@
 		};
 /* End PBXSourcesBuildPhase section */
 
+/* Begin PBXTargetDependency section */
+		CB001013000000000000001A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = CB001002000000000000001A /* ReFocusContentBlocker */;
+			targetProxy = CB001012000000000000001A /* PBXContainerItemProxy */;
+		};
+		DA001013000000000000001A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = DA001002000000000000001A /* ReFocusDeviceMonitor */;
+			targetProxy = DA001012000000000000001A /* PBXContainerItemProxy */;
+		};
+		NF001013000000000000001A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilters = (
+				macos,
+			);
+			target = NF001002000000000000001A /* ReFocusNetworkFilter */;
+			targetProxy = NF001012000000000000001A /* PBXContainerItemProxy */;
+		};
+		SH001013000000000000001A /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilter = ios;
+			target = SH001002000000000000001A /* ReFocusShield */;
+			targetProxy = SH001012000000000000001A /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
 /* Begin XCBuildConfiguration section */
 		CB00100D000000000000001A /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -206,7 +503,7 @@
 				CODE_SIGN_ENTITLEMENTS = ReFocusContentBlocker/ReFocusContentBlocker.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 28B2GM7V22;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ReFocusContentBlocker/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "ReFocus Blocker";
@@ -234,7 +531,7 @@
 				CODE_SIGN_ENTITLEMENTS = ReFocusContentBlocker/ReFocusContentBlocker.entitlements;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 28B2GM7V22;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = ReFocusContentBlocker/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = "ReFocus Blocker";
@@ -247,6 +544,65 @@
 				);
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = "Zero.Re-Focus.ContentBlocker";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		DA00100D000000000000001A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ReFocusDeviceMonitor/ReFocusDeviceMonitor.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 28B2GM7V22;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ReFocusDeviceMonitor/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "ReFocus Schedule Monitor";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "Zero.Re-Focus.DeviceMonitor";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		DA00100E000000000000001A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ReFocusDeviceMonitor/ReFocusDeviceMonitor.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 28B2GM7V22;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ReFocusDeviceMonitor/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "ReFocus Schedule Monitor";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "Zero.Re-Focus.DeviceMonitor";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -379,16 +735,21 @@
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = ReFocus/ReFocus.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = ReFocus/ReFocus.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "ReFocus/ReFocus-macOS.entitlements";
-				"CODE_SIGN_IDENTITY[sdk=macosx*]" = "-";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
-				"ENABLE_APP_SANDBOX[sdk=macosx*]" = NO;
+				DEVELOPMENT_TEAM = 28B2GM7V22;
+				"ENABLE_APP_SANDBOX[sdk=macosx*]" = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
-				GENERATE_INFOPLIST_FILE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				"INFOPLIST_FILE[sdk=iphoneos*]" = "ReFocus/Info-iOS.plist";
+				"INFOPLIST_FILE[sdk=iphonesimulator*]" = "ReFocus/Info-iOS.plist";
+				"INFOPLIST_FILE[sdk=macosx*]" = "ReFocus/Info-macOS.plist";
 				"INFOPLIST_KEY_NSFamilyControlsUsageDescription[sdk=iphoneos*]" = "ReFocus needs access to Screen Time to block apps and websites during focus sessions.";
 				"INFOPLIST_KEY_NSFamilyControlsUsageDescription[sdk=iphonesimulator*]" = "ReFocus needs access to Screen Time to block apps and websites during focus sessions.";
+				INFOPLIST_KEY_NSFocusStatusUsageDescription = "ReFocus uses your Focus status to align focus sessions with your current device state.";
+				"INFOPLIST_KEY_NSFocusStatusUsageDescription[sdk=iphoneos*]" = "ReFocus uses your Focus status to align focus sessions with your current device state.";
+				"INFOPLIST_KEY_NSFocusStatusUsageDescription[sdk=iphonesimulator*]" = "ReFocus uses your Focus status to align focus sessions with your current device state.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -411,6 +772,7 @@
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) DEBUG";
 				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -424,16 +786,22 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" = ReFocus/ReFocus.entitlements;
 				"CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" = ReFocus/ReFocus.entitlements;
-				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "ReFocus/ReFocus-macOS.entitlements";
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "ReFocus/ReFocus-macOS-production.entitlements";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
-				DEVELOPMENT_TEAM = "";
+				DEVELOPMENT_TEAM = 28B2GM7V22;
 				ENABLE_APP_SANDBOX = YES;
 				ENABLE_PREVIEWS = YES;
 				ENABLE_USER_SELECTED_FILES = readonly;
-				GENERATE_INFOPLIST_FILE = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				"INFOPLIST_FILE[sdk=iphoneos*]" = "ReFocus/Info-iOS.plist";
+				"INFOPLIST_FILE[sdk=iphonesimulator*]" = "ReFocus/Info-iOS.plist";
+				"INFOPLIST_FILE[sdk=macosx*]" = "ReFocus/Info-macOS.plist";
 				"INFOPLIST_KEY_NSFamilyControlsUsageDescription[sdk=iphoneos*]" = "ReFocus needs access to Screen Time to block apps and websites during focus sessions.";
 				"INFOPLIST_KEY_NSFamilyControlsUsageDescription[sdk=iphonesimulator*]" = "ReFocus needs access to Screen Time to block apps and websites during focus sessions.";
+				INFOPLIST_KEY_NSFocusStatusUsageDescription = "ReFocus uses your Focus status to align focus sessions with your current device state.";
+				"INFOPLIST_KEY_NSFocusStatusUsageDescription[sdk=iphoneos*]" = "ReFocus uses your Focus status to align focus sessions with your current device state.";
+				"INFOPLIST_KEY_NSFocusStatusUsageDescription[sdk=iphonesimulator*]" = "ReFocus uses your Focus status to align focus sessions with your current device state.";
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphoneos*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSceneManifest_Generation[sdk=iphonesimulator*]" = YES;
 				"INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents[sdk=iphoneos*]" = YES;
@@ -462,6 +830,124 @@
 			};
 			name = Release;
 		};
+		NF00100D000000000000001A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ReFocusNetworkFilter/ReFocusNetworkFilter.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 28B2GM7V22;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ReFocusNetworkFilter/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "ReFocus Network Filter";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "Zero.Re-Focus.NetworkFilter";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+			};
+			name = Debug;
+		};
+		NF00100E000000000000001A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ReFocusNetworkFilter/ReFocusNetworkFilter.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 28B2GM7V22;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ReFocusNetworkFilter/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "ReFocus Network Filter";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "Zero.Re-Focus.NetworkFilter";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
+				SWIFT_VERSION = 6.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		SH00100D000000000000001A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ReFocusShield/ReFocusShield.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 28B2GM7V22;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ReFocusShield/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "ReFocus Shield";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "Zero.Re-Focus.Shield";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		SH00100E000000000000001A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CODE_SIGN_ENTITLEMENTS = ReFocusShield/ReFocusShield.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 28B2GM7V22;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = ReFocusShield/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "ReFocus Shield";
+				INFOPLIST_KEY_NSHumanReadableCopyright = "";
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = "Zero.Re-Focus.Shield";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -470,6 +956,15 @@
 			buildConfigurations = (
 				CB00100D000000000000001A /* Debug */,
 				CB00100E000000000000001A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DA00100A000000000000001A /* Build configuration list for PBXNativeTarget "ReFocusDeviceMonitor" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DA00100D000000000000001A /* Debug */,
+				DA00100E000000000000001A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
@@ -488,6 +983,24 @@
 			buildConfigurations = (
 				E06A39622F07AF64000A05DB /* Debug */,
 				E06A39632F07AF64000A05DB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		NF00100A000000000000001A /* Build configuration list for PBXNativeTarget "ReFocusNetworkFilter" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				NF00100D000000000000001A /* Debug */,
+				NF00100E000000000000001A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		SH00100A000000000000001A /* Build configuration list for PBXNativeTarget "ReFocusShield" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				SH00100D000000000000001A /* Debug */,
+				SH00100E000000000000001A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -13,16 +13,38 @@ let package = Package(
             targets: ["ReFocus"]
         ),
     ],
-    dependencies: [
-        // Supabase Swift SDK
-        .package(url: "https://github.com/supabase/supabase-swift", from: "2.0.0"),
-    ],
     targets: [
         .target(
             name: "ReFocus",
-            dependencies: [
-                .product(name: "Supabase", package: "supabase-swift"),
+            path: "ReFocus/Core/Models",
+            exclude: [
+                "AccountabilityPartner.swift",
+                "DeviceInfo.swift",
+                "FamilyGroup.swift",
+                "FocusMode.swift",
+                "FocusSchedule.swift",
+                "HardModeConfig.swift",
+                "LocalAppSelection.swift",
+                "MotivationalQuotes.swift",
+                "RegretWindow.swift",
+                "SessionReview.swift",
+                "SharedScheduleData.swift",
+                "SharedTimerState.swift",
+                "SocialModels.swift",
+                "UnlockRequest.swift",
+                "WebsitePresetPack.swift",
+            ],
+            sources: [
+                "BlockedWebsite.swift",
+                "FocusSession.swift",
+                "SafariContentBlockerRuleBuilder.swift",
+                "WebsiteDomainMatcher.swift",
+                "WebsiteSyncMutationPlanner.swift",
             ]
+        ),
+        .testTarget(
+            name: "ReFocusTests",
+            dependencies: ["ReFocus"]
         ),
     ]
 )

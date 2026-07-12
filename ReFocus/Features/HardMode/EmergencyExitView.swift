@@ -1,8 +1,7 @@
 import SwiftUI
 
 /// Clean emergency exit confirmation for strict mode sessions
-/// Psychology: Not guilt-tripping, just factual. User has committed, now they're paying to break it.
-/// Hidden feature - not advertised, price escalates with each use.
+/// Psychology: Not guilt-tripping, just factual. User has committed, and the exit price stays fixed.
 struct EmergencyExitView: View {
     let sessionId: UUID
     let focusedTime: TimeInterval
@@ -18,11 +17,10 @@ struct EmergencyExitView: View {
 
     var body: some View {
         ZStack {
-            // Dark background with subtle gradient
             LinearGradient(
                 colors: [
-                    Color(hex: "0A0A10"),
-                    Color(hex: "12121A")
+                    DesignSystem.Colors.background,
+                    DesignSystem.Colors.backgroundSubtle
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -38,10 +36,10 @@ struct EmergencyExitView: View {
                 // Main message
                 VStack(spacing: DesignSystem.Spacing.md) {
                     Text("Emergency Exit")
-                        .font(.system(size: 28, weight: .bold))
-                        .foregroundStyle(.white)
+                        .font(.system(size: 28, weight: .semibold, design: .rounded))
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
 
-                    Text("End this session early for a one-time fee.")
+                    Text("Use a fixed \(exitPrice) emergency exit, or keep the session protected.")
                         .font(DesignSystem.Typography.body)
                         .foregroundStyle(DesignSystem.Colors.textSecondary)
                         .multilineTextAlignment(.center)
@@ -54,16 +52,10 @@ struct EmergencyExitView: View {
                     patternWarningBadge(warning)
                 }
 
-                // Escalation warning (if not first exit this month)
-                if hardModeManager.config.exitsUsedThisMonth > 0 {
-                    escalationBadge
-                }
+                priceIntegrityBadge
 
                 // Action buttons
                 actionButtons
-
-                // Monthly reset info
-                monthlyResetBadge
             }
             .padding(.horizontal, DesignSystem.Spacing.lg)
             .padding(.bottom, DesignSystem.Spacing.xl)
@@ -81,7 +73,7 @@ struct EmergencyExitView: View {
             Text("You'll be charged \(exitPrice). This action cannot be undone.")
         }
         #if os(iOS)
-        .presentationDetents([.medium])
+        .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         #endif
     }
@@ -90,10 +82,9 @@ struct EmergencyExitView: View {
 
     private var commitmentBadge: some View {
         VStack(spacing: DesignSystem.Spacing.sm) {
-            // Circular progress showing time invested
             ZStack {
                 Circle()
-                    .stroke(Color.white.opacity(0.1), lineWidth: 6)
+                    .stroke(DesignSystem.Colors.timerRingBackground, lineWidth: 6)
                     .frame(width: 120, height: 120)
 
                 Circle()
@@ -108,7 +99,7 @@ struct EmergencyExitView: View {
                 VStack(spacing: 2) {
                     Text(formattedFocusedTime)
                         .font(.system(size: 24, weight: .semibold, design: .rounded))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
                         .monospacedDigit()
 
                     Text("focused")
@@ -117,7 +108,6 @@ struct EmergencyExitView: View {
                 }
             }
 
-            // Remaining time info
             if remainingTime > 0 {
                 Text("\(formattedRemainingTime) remaining")
                     .font(DesignSystem.Typography.caption)
@@ -130,7 +120,6 @@ struct EmergencyExitView: View {
 
     private var actionButtons: some View {
         VStack(spacing: DesignSystem.Spacing.md) {
-            // Keep focusing (primary action)
             Button {
                 onCancel()
             } label: {
@@ -138,13 +127,12 @@ struct EmergencyExitView: View {
             }
             .buttonStyle(FrostedButtonStyle(isProminent: true))
 
-            // Emergency exit (secondary, requires payment)
             Button {
                 showConfirmation = true
             } label: {
                 if isPurchasing {
                     ProgressView()
-                        .tint(.white)
+                        .tint(DesignSystem.Colors.accent)
                 } else {
                     HStack(spacing: DesignSystem.Spacing.xs) {
                         Image(systemName: "escape")
@@ -178,37 +166,24 @@ struct EmergencyExitView: View {
         }
     }
 
-    // MARK: - Escalation Badge
+    // MARK: - Price Integrity Badge
 
-    private var escalationBadge: some View {
+    private var priceIntegrityBadge: some View {
         HStack(spacing: DesignSystem.Spacing.xs) {
-            Image(systemName: "arrow.up.circle.fill")
+            Image(systemName: "checkmark.seal.fill")
                 .font(.system(size: 12))
-                .foregroundStyle(DesignSystem.Colors.warning)
+                .foregroundStyle(DesignSystem.Colors.accent)
 
-            Text("Price increases to \(hardModeManager.config.nextExitPriceFormatted) after this exit")
+            Text("Fixed price. No escalation.")
                 .font(DesignSystem.Typography.caption)
-                .foregroundStyle(DesignSystem.Colors.warning)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
         }
         .padding(.horizontal, DesignSystem.Spacing.md)
         .padding(.vertical, DesignSystem.Spacing.sm)
         .background {
             Capsule()
-                .fill(DesignSystem.Colors.warning.opacity(0.1))
+                .fill(DesignSystem.Colors.backgroundCard)
         }
-    }
-
-    // MARK: - Monthly Reset Badge
-
-    private var monthlyResetBadge: some View {
-        HStack(spacing: DesignSystem.Spacing.xs) {
-            Image(systemName: "calendar")
-                .font(.system(size: 11))
-
-            Text("Price resets to $2 next month")
-                .font(DesignSystem.Typography.caption)
-        }
-        .foregroundStyle(DesignSystem.Colors.textMuted)
     }
 
     // MARK: - Computed Properties

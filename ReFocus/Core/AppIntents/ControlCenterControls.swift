@@ -14,7 +14,7 @@ struct StartFocusControl: ControlWidget {
             provider: StartFocusValueProvider()
         ) { value in
             ControlWidgetButton(action: StartQuickFocusControlIntent()) {
-                Label(value ? "Focusing" : "Focus", systemImage: "brain.head.profile")
+                Label(value ? "Focusing" : "Focus", systemImage: "timer")
             }
         }
         .displayName("Start Focus")
@@ -44,19 +44,20 @@ struct StartQuickFocusControlIntent: ControlConfigurationIntent {
         }
 
         if isActive {
+            // A locked strict session cannot be ended from Control Center;
+            // honor the commitment (in-app emergency exit is the only way out).
+            let locked = await MainActor.run { TimerSyncManager.shared.isActiveSessionStrictLocked }
+            if locked { return .result() }
             // Stop the current session
-            await MainActor.run {
-                Task {
-                    try? await TimerSyncManager.shared.stopTimer()
-                }
+            do {
+                try await TimerSyncManager.shared.stopTimer(completed: false)
+            } catch {
+                await TimerSyncManager.shared.stopLocalTimer(completed: false)
             }
         } else {
-            // Start a 25-minute session
-            await MainActor.run {
-                Task {
-                    try? await TimerSyncManager.shared.startTimer(durationMinutes: 25)
-                }
-            }
+            // Start a protected 25-minute session only when ReFocus has blockers to enforce.
+            let result = await FocusTimerStartPolicy.startSyncedOrLocalResult(durationMinutes: 25)
+            _ = result
         }
 
         return .result()
@@ -78,10 +79,10 @@ struct FocusTimerControl: ControlWidget {
                     Label {
                         Text(value.remainingText)
                     } icon: {
-                        Image(systemName: "brain.head.profile")
+                        Image(systemName: "timer")
                     }
                 } else {
-                    Label("Focus", systemImage: "brain.head.profile")
+                    Label("Focus", systemImage: "timer")
                 }
             }
         }
@@ -127,16 +128,17 @@ struct ToggleFocusControlIntent: SetValueIntent {
 
     func perform() async throws -> some IntentResult {
         if value {
-            await MainActor.run {
-                Task {
-                    try? await TimerSyncManager.shared.startTimer(durationMinutes: 25)
-                }
-            }
+            let result = await FocusTimerStartPolicy.startSyncedOrLocalResult(durationMinutes: 25)
+            _ = result
         } else {
-            await MainActor.run {
-                Task {
-                    try? await TimerSyncManager.shared.stopTimer()
-                }
+            // A locked strict session cannot be ended from Control Center;
+            // honor the commitment (in-app emergency exit is the only way out).
+            let locked = await MainActor.run { TimerSyncManager.shared.isActiveSessionStrictLocked }
+            if locked { return .result() }
+            do {
+                try await TimerSyncManager.shared.stopTimer(completed: false)
+            } catch {
+                await TimerSyncManager.shared.stopLocalTimer(completed: false)
             }
         }
 
@@ -161,7 +163,7 @@ struct StreakDisplayControl: ControlWidget {
                     Image(systemName: "flame.fill")
                 }
             }
-            .tint(.orange)
+            .tint(DesignSystem.Colors.info)
         }
         .displayName("Focus Streak")
         .description("View your current focus streak")

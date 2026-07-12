@@ -1,0 +1,148 @@
+# ReFocus — Autonomous Session Handoff (2026-07-12)
+
+This session began as a **read-only audit + `/goal` contract** (delivered separately),
+then — under the standing goal hook — executed the highest-value, **locally
+verifiable** slice of that contract. Nothing was pushed; all work is on branch
+`campaign/end-to-end-completion` as reviewable commits. No external/outward
+actions were taken and none of the seven external blockers were attempted.
+
+## What changed (implemented + verified this session)
+
+### Version control (P1 — data-loss protection)
+The entire verification suite was untracked and one `git clean` from deletion.
+Now committed on the campaign branch:
+- `chore: ignore scratch QA trail and vendored node_modules` — `scratch/` (41 MB of
+  regenerable QA logs) and `Tools/Supabase/node_modules/` are now git-ignored.
+- `Add verification tooling, tests, and QA ledgers under version control` — `Tools/`
+  (452 contracts + temp-copy build script), `Tests/`, and the four QA ledgers.
+- A final checkpoint commit brings the app source tree, backend, docs, and this
+  session's fixes under version control (see git log).
+
+### Blocking fail-safety (P1)
+- `iOSBlockEnforcer.applyBlocks` now **clears** `store.shield.webDomains` when the
+  new selection has no web tokens (previously it was the only shield field with no
+  `else` branch, so stale domain shields could linger after a re-apply).
+- `BlockEnforcementManager.startEnforcement` (iOS) no longer sets `isEnforcing = true`
+  before `applyBlocks` can throw. It now reports enforcing only when the Screen Time
+  shields actually applied **or** website domains are being enforced via Safari — so
+  the UI can no longer claim an active protected session while nothing is blocked.
+  (Website-only Safari sessions, which legitimately start without Screen Time auth,
+  still report enforcing.)
+
+### Strict-mode bypass closed (P2 — core product promise)
+Strict Mode was enforced only in the app UI; three external quick-stops ended a
+"locked" session with no commitment and no payment, undermining both the promise
+and the $1.99 emergency-exit monetization. Added
+`TimerSyncManager.isActiveSessionStrictLocked` and consulted it at every external
+stop path:
+- `StopFocusIntent` (Siri / Shortcuts) → returns "Open ReFocus to use the emergency exit".
+- Both Control Center toggles (`ToggleFocusControlIntent` + the start/stop control) → refuse.
+- `refocus://stop` deep link (also backs the Live Activity **End** button and widgets)
+  → surfaces the in-app Focus screen instead of stopping.
+
+**Safety:** the guard lives only at the external call sites, never inside
+`stopTimer`, so the in-app emergency-exit flow is untouched and the user is never
+trapped (they always have the paid in-app exit or letting the timer finish). Guarded
+by new `Tools/Enforcement/VerifyStrictModeExternalStopGuardContract.swift` (passing).
+- **Not device-verified:** the logic is sound and compiles, but proving Siri/Control
+  Center actually refuse needs a physical device (external blocker).
+- **Known remaining gap:** strict *schedules* have an analogous unguarded early-end
+  path (`ScheduleManager.endScheduleEarly`/`deleteSchedule`); deferred (see below).
+
+### Backend security migrations (P3)
+Two forward migrations were written. Live application + two-user RLS smoke require
+`REFOCUS_SUPABASE_SERVICE_ROLE_KEY` (external blocker), so neither has been applied.
+- `20260122000000_security_hardening_safe.sql` — **safe to apply anytime, no app
+  change:** (a) `use_streak_freeze` now rejects cross-user invocation (authenticated
+  callers may only act on their own row; the service-role cron path is preserved
+  because `auth.uid()` is NULL there); (b) drops the RLS-bypassing `weekly_leaderboard`
+  view (dead code, retired feature).
+- `20260123000000_social_privacy_scoping.sql` — **app-coupled, apply atomically with
+  the paired client changes below:** drops `family_groups` "USING (true)" invite-code
+  exposure (replaced by `find_family_group_by_code` RPC); scopes `user_stats` reads to
+  self + accepted friends + family (replaces global `USING (true)`); adds
+  `find_user_by_username` RPC for friend search; drops `challenge_participants`
+  blanket read.
+
+**Paired client changes NOT yet made (must land atomically with migration 2):**
+`FamilyManager.joinFamilyByCode` must call `find_family_group_by_code`, and
+`SocialManager`'s username search must call `find_user_by_username`. These were left
+unwritten deliberately — the codebase has no existing `.rpc(` call to pattern-match,
+the change can't deploy until the migration is live (which needs the service-role
+key), and shipping RPC-calling Swift before the RPC exists would break family-join
+and friend-search in production. Land them together with the service-role key + a
+build cycle + the two-user RLS smoke.
+
+**Still to harden (documented, not done):** `check-streaks` is deployed
+`--no-verify-jwt` and is publicly invokable (DoS + freeze-burn). The fix is a shared
+secret header (Supabase Vault) checked in the function + passed by the pg_cron
+`net.http_post`, then redeploy. This is deploy-gated and coupled; left for the
+service-role/deploy session.
+
+### Habit-support cleanup (P6)
+- Removed `NotificationManager.scheduleStreakWarning` (caller-less, loss-framed
+  "your streak resets in N hours" — a forbidden anxiety pattern).
+- `CheckStreakIntent` no longer says "You're level N" (retired XP/level vanity); it
+  now reports the streak as a plain fact.
+
+### Accessibility (P7 — first safe increment)
+- `PulsingModifier` (the focus-screen pulse) now respects **Reduce Motion**: it
+  holds the resting state and disables the infinite animation when the user has
+  enabled the system setting. Full Dynamic Type + VoiceOver coverage remains a
+  larger deferred pass (see below) — fonts are fixed-size and adopting Dynamic
+  Type touches the design system, which is contract-guarded.
+
+### Docs destaled
+`AGENTS.md` and the in-repo `CLAUDE.md` still described the deleted gamification
+(RewardManager, FocusHero, "20% chance of bonus rewards", 20-manager table). Both now
+state the calm-tool direction and the retired-at-source list, so a future agent won't
+design against a deleted architecture. `AGENTS.md`'s contract-pinned temp-copy build
+pointer was preserved (`VerifyTempXcodeBuildWorkflowContract` passes).
+
+## Deliberately deferred (with rationale — NOT done)
+
+1. **Hardcoded `$99/year` → StoreKit `displayPrice` (P5).** Reverted. This looks like
+   a bug (non-USD storefronts, App Review) and the `/goal` listed it, but `$99/year`
+   is pinned by **~40 contracts** as the canonical Opal/Calm price voice; switching to
+   `displayPrice` breaks ~14+ contracts and changes the voice to "$99.00/year" (with
+   cents). **This is a deliberate, guarded product-taste decision — it needs Jason's
+   explicit sign-off**, not an autonomous rewrite. If desired: decide the voice
+   ("$99/year" vs localized), then update the paywall CTAs + the ~40 contracts + 4
+   ledgers together.
+2. **Timer sessions lack a DeviceActivity end-boundary (P1 deep).** An app-kill mid
+   manual session leaves Screen Time shields applied past the planned end (indefinitely
+   for free/local sessions, whose state is in-memory only). The robust fix is a one-shot
+   DeviceActivity monitor for the timer's end (schedules already use this) and/or
+   persisting local sessions for expiry-on-launch for all users, not just premium. It's
+   enforcement-critical and unverifiable on the simulator, so it was not attempted blind.
+3. **Sync tombstones / conflict policy (P4).** Deleted websites resurrect via the
+   add-wins union merge (re-blocking sites the user freed). Needs a server tombstone
+   concept + `updated_at`/version compare; live-DB-coupled, deferred.
+4. **Sign-out + subscription-lapse grace, emergency-exit consumable race (P5).** Real
+   and worth doing; deferred this pass to avoid over-reaching on unverifiable StoreKit
+   flows. The consumable race (global `Transaction.updates` `finish()` before
+   `recordEmergencyExitUsed`) is the highest-value of these.
+5. **Accessibility (P7), dead-code/route-table/SettingsView split (P8).** Additive,
+   large surface; deferred to a focused pass. Note the dark-mode contradiction
+   (PRODUCT_PRINCIPLES says dark-primary; code forces `.light`) needs a decision.
+
+## Verification run this session
+- `Tools/Enforcement/*` sweep: **66/66 pass** (includes the two P1 fail-safety edits).
+- `Tools/AppIntents/*` + `Tools/Retention/*`: **19/19 pass** (P6 edits).
+- New `VerifyStrictModeExternalStopGuardContract`: **pass**.
+- `VerifyTempXcodeBuildWorkflowContract`: **pass** (after AGENTS.md edits).
+- No contract references the changed stop paths, so P2 breaks none.
+- iOS temp-copy build: running at handoff time (result appended to ledger).
+- **Not run (external blockers):** live Supabase smokes, StoreKit sandbox, physical
+  iPhone Screen Time/Safari, signed macOS Network Filter, live two-device sync.
+
+## External blockers (unchanged — do NOT loop on these)
+Paid Apple Developer team + Apple Development cert (team 28B2GM7V22 is free/Personal);
+iPhone offline + Developer Mode off; App Store Connect products + StoreKit sandbox;
+signed macOS Network Filter runtime; `REFOCUS_SUPABASE_SERVICE_ROLE_KEY` in shell;
+`refocus.app` terms/privacy/invite hosting + AASA.
+
+## Also noted (housekeeping)
+`docs/superpowers/plans/2026-06-16-country-sales-analytics.md` is a PhantomFlow
+(Stripe analytics) plan unrelated to ReFocus — cross-project contamination, left in
+place (not deleted, since it is your file) but should be relocated.

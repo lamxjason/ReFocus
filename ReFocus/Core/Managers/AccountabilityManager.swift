@@ -37,8 +37,10 @@ final class AccountabilityManager: ObservableObject {
 
     // MARK: - Private
 
-    private var realtimeChannel: Any?
-    private var approvalsChannel: Any?
+    private var realtimeChannel: RealtimeChannelV2?
+    private var requestChangesTask: Task<Void, Never>?
+    private var approvalChangesTask: Task<Void, Never>?
+    private var subscriptionID = UUID()
     private let configKey = "accountabilityConfig"
     private let lastRequestKey = "lastUnlockRequestTime"
 
@@ -94,6 +96,10 @@ final class AccountabilityManager: ObservableObject {
     // MARK: - Sync Methods
 
     func subscribe() async throws {
+        await unsubscribe()
+        let subscriptionID = UUID()
+        self.subscriptionID = subscriptionID
+
         guard supabase.isAuthenticated else { return }
         let userId = try supabase.requireUserId()
 
@@ -101,14 +107,19 @@ final class AccountabilityManager: ObservableObject {
         await fetchPartnerships(userId: userId)
         await fetchActiveRequest(userId: userId)
         await fetchPendingApprovals(userId: userId)
-        await setupRealtimeSubscriptions(userId: userId)
+        try await setupRealtimeSubscriptions(userId: userId, subscriptionID: subscriptionID)
 
         isConnected = true
     }
 
     func unsubscribe() async {
+        subscriptionID = UUID()
+        requestChangesTask?.cancel()
+        requestChangesTask = nil
+        approvalChangesTask?.cancel()
+        approvalChangesTask = nil
+        await realtimeChannel?.unsubscribe()
         realtimeChannel = nil
-        approvalsChannel = nil
         isConnected = false
     }
 
@@ -190,7 +201,7 @@ final class AccountabilityManager: ObservableObject {
         }
     }
 
-    private func setupRealtimeSubscriptions(userId: UUID) async {
+    private func setupRealtimeSubscriptions(userId: UUID, subscriptionID: UUID) async throws {
         let channel = supabase.client.realtimeV2.channel("accountability-\(userId.uuidString)")
 
         let requestChanges = channel.postgresChange(
@@ -205,17 +216,22 @@ final class AccountabilityManager: ObservableObject {
             table: "unlock_approvals"
         )
 
-        await channel.subscribe()
+        try await channel.subscribeWithError()
 
-        Task {
+        guard self.subscriptionID == subscriptionID else {
+            await channel.unsubscribe()
+            throw CancellationError()
+        }
+
+        requestChangesTask = Task { [weak self] in
             for await change in requestChanges {
-                await handleRequestChange(change, userId: userId)
+                await self?.handleRequestChange(change, userId: userId)
             }
         }
 
-        Task {
+        approvalChangesTask = Task { [weak self] in
             for await change in approvalChanges {
-                await handleApprovalChange(change, userId: userId)
+                await self?.handleApprovalChange(change, userId: userId)
             }
         }
 
@@ -244,8 +260,6 @@ final class AccountabilityManager: ObservableObject {
             }
         case .delete:
             await fetchPendingApprovals(userId: userId)
-        default:
-            break
         }
     }
 

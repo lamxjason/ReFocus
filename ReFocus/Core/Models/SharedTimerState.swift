@@ -9,6 +9,11 @@ struct SharedTimerState: Codable, Equatable, Sendable {
     var startTime: Date?
     var endTime: Date?
     var plannedDurationSeconds: Int?
+    var activeSessionId: UUID?
+    var modeId: UUID?
+    var modeName: String?
+    var modeIcon: String?
+    var activeWebsiteDomains: [String]
     var lastModifiedBy: String
     var lastModifiedAt: Date
 
@@ -50,8 +55,60 @@ struct SharedTimerState: Codable, Equatable, Sendable {
         case startTime = "start_time"
         case endTime = "end_time"
         case plannedDurationSeconds = "planned_duration_seconds"
+        case activeSessionId = "active_session_id"
+        case modeId = "mode_id"
+        case modeName = "mode_name"
+        case modeIcon = "mode_icon"
+        case activeWebsiteDomains = "active_website_domains"
         case lastModifiedBy = "last_modified_by"
         case lastModifiedAt = "last_modified_at"
+    }
+
+    init(
+        id: UUID,
+        userId: UUID,
+        isActive: Bool,
+        startTime: Date?,
+        endTime: Date?,
+        plannedDurationSeconds: Int?,
+        activeSessionId: UUID? = nil,
+        modeId: UUID? = nil,
+        modeName: String? = nil,
+        modeIcon: String? = nil,
+        activeWebsiteDomains: [String] = [],
+        lastModifiedBy: String,
+        lastModifiedAt: Date
+    ) {
+        self.id = id
+        self.userId = userId
+        self.isActive = isActive
+        self.startTime = startTime
+        self.endTime = endTime
+        self.plannedDurationSeconds = plannedDurationSeconds
+        self.activeSessionId = activeSessionId
+        self.modeId = modeId
+        self.modeName = modeName
+        self.modeIcon = modeIcon
+        self.activeWebsiteDomains = activeWebsiteDomains
+        self.lastModifiedBy = lastModifiedBy
+        self.lastModifiedAt = lastModifiedAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        userId = try container.decode(UUID.self, forKey: .userId)
+        isActive = try container.decode(Bool.self, forKey: .isActive)
+        startTime = try container.decodeIfPresent(Date.self, forKey: .startTime)
+        endTime = try container.decodeIfPresent(Date.self, forKey: .endTime)
+        plannedDurationSeconds = try container.decodeIfPresent(Int.self, forKey: .plannedDurationSeconds)
+        activeSessionId = try container.decodeIfPresent(UUID.self, forKey: .activeSessionId)
+        modeId = try container.decodeIfPresent(UUID.self, forKey: .modeId)
+        modeName = try container.decodeIfPresent(String.self, forKey: .modeName)
+        modeIcon = try container.decodeIfPresent(String.self, forKey: .modeIcon)
+        activeWebsiteDomains = try container.decodeIfPresent([String].self, forKey: .activeWebsiteDomains) ?? []
+        lastModifiedBy = try container.decode(String.self, forKey: .lastModifiedBy)
+        lastModifiedAt = try container.decode(Date.self, forKey: .lastModifiedAt)
     }
 
     // MARK: - Factory Methods
@@ -64,6 +121,11 @@ struct SharedTimerState: Codable, Equatable, Sendable {
             startTime: nil,
             endTime: nil,
             plannedDurationSeconds: nil,
+            activeSessionId: nil,
+            modeId: nil,
+            modeName: nil,
+            modeIcon: nil,
+            activeWebsiteDomains: [],
             lastModifiedBy: deviceId,
             lastModifiedAt: Date()
         )
@@ -71,18 +133,35 @@ struct SharedTimerState: Codable, Equatable, Sendable {
 
     // MARK: - Mutations
 
-    mutating func activate(duration: TimeInterval, deviceId: String) {
+    mutating func activate(
+        duration: TimeInterval,
+        deviceId: String,
+        modeId: UUID? = nil,
+        modeName: String? = nil,
+        modeIcon: String? = nil,
+        activeWebsiteDomains: [String] = []
+    ) {
         let now = Date()
         isActive = true
         startTime = now
         endTime = now.addingTimeInterval(duration)
         plannedDurationSeconds = Int(duration)
+        activeSessionId = UUID()
+        self.modeId = modeId
+        self.modeName = modeName
+        self.modeIcon = modeIcon
+        self.activeWebsiteDomains = activeWebsiteDomains
         lastModifiedBy = deviceId
         lastModifiedAt = Date()
     }
 
     mutating func deactivate(deviceId: String) {
         isActive = false
+        activeSessionId = nil
+        modeId = nil
+        modeName = nil
+        modeIcon = nil
+        activeWebsiteDomains = []
         lastModifiedBy = deviceId
         lastModifiedAt = Date()
     }

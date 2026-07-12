@@ -165,8 +165,140 @@ struct FocusSchedule: Identifiable, Codable, Equatable {
     }
 }
 
+/// Outcome-based templates that create real recurring schedule policies.
+struct ScheduleStarterTemplate: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let icon: String
+    let themeGradient: ThemeGradient
+    let startTime: TimeComponents
+    let endTime: TimeComponents
+    let days: [Weekday]
+    let isStrictMode: Bool
+    let websiteDomains: [String]
+
+    var timeRangeLabel: String {
+        "\(startTime.formatted) - \(endTime.formatted)"
+    }
+
+    var daysLabel: String {
+        let daySet = Set(days)
+
+        if daySet == Set(Weekday.weekdays) {
+            return "Weekdays"
+        } else if daySet == Set(Weekday.weekend) {
+            return "Weekend"
+        } else if daySet == Set(Weekday.allCases) {
+            return "Every day"
+        } else {
+            return days
+                .sorted { $0.rawValue < $1.rawValue }
+                .map { $0.shortName }
+                .joined(separator: ", ")
+        }
+    }
+
+    var domainPreview: String {
+        let preview = websiteDomains.prefix(3).joined(separator: ", ")
+        let remaining = websiteDomains.count - min(websiteDomains.count, 3)
+        return remaining > 0 ? "\(preview) +\(remaining)" : preview
+    }
+
+    func makeSchedule() -> FocusSchedule {
+        FocusSchedule(
+            id: UUID(),
+            name: title,
+            startTime: startTime,
+            endTime: endTime,
+            days: Set(days),
+            isEnabled: true,
+            isStrictMode: isStrictMode,
+            focusModeId: nil,
+            themeGradient: themeGradient,
+            appSelectionData: nil,
+            websiteDomains: websiteDomains
+        )
+    }
+
+    static let starterTemplates: [ScheduleStarterTemplate] = [
+        ScheduleStarterTemplate(
+            id: "workday-deep-work",
+            title: "Work hours",
+            subtitle: "Keep mornings clear for real work.",
+            icon: "calendar",
+            themeGradient: .ocean,
+            startTime: TimeComponents(hour: 9, minute: 0),
+            endTime: TimeComponents(hour: 12, minute: 0),
+            days: Weekday.weekdays,
+            isStrictMode: true,
+            websiteDomains: [
+                "youtube.com",
+                "reddit.com",
+                "x.com",
+                "tiktok.com",
+                "discord.com"
+            ]
+        ),
+        ScheduleStarterTemplate(
+            id: "afternoon-admin-guard",
+            title: "Afternoon",
+            subtitle: "Keep errands and news out of the day.",
+            icon: "tray.full.fill",
+            themeGradient: .slate,
+            startTime: TimeComponents(hour: 13, minute: 0),
+            endTime: TimeComponents(hour: 17, minute: 0),
+            days: Weekday.weekdays,
+            isStrictMode: false,
+            websiteDomains: [
+                "amazon.com",
+                "ebay.com",
+                "cnn.com",
+                "nytimes.com",
+                "theverge.com"
+            ]
+        ),
+        ScheduleStarterTemplate(
+            id: "evening-shutdown",
+            title: "Evening",
+            subtitle: "Make late scrolling a choice.",
+            icon: "moon.stars.fill",
+            themeGradient: .rose,
+            startTime: TimeComponents(hour: 20, minute: 0),
+            endTime: TimeComponents(hour: 22, minute: 30),
+            days: Weekday.allCases,
+            isStrictMode: true,
+            websiteDomains: [
+                "youtube.com",
+                "netflix.com",
+                "twitch.tv",
+                "hulu.com",
+                "disneyplus.com"
+            ]
+        ),
+        ScheduleStarterTemplate(
+            id: "weekend-study-block",
+            title: "Weekend study",
+            subtitle: "Save a quiet block for learning.",
+            icon: "book.closed.fill",
+            themeGradient: .slate,
+            startTime: TimeComponents(hour: 10, minute: 0),
+            endTime: TimeComponents(hour: 12, minute: 0),
+            days: Weekday.weekend,
+            isStrictMode: false,
+            websiteDomains: [
+                "youtube.com",
+                "instagram.com",
+                "tiktok.com",
+                "reddit.com",
+                "netflix.com"
+            ]
+        )
+    ]
+}
+
 /// Time components for scheduling (hour and minute only)
-struct TimeComponents: Codable, Equatable, Comparable {
+struct TimeComponents: Codable, Equatable, Hashable, Comparable {
     var hour: Int
     var minute: Int
 

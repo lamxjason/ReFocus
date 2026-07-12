@@ -25,7 +25,7 @@ struct CircularProgress: View {
                         gradient: Gradient(colors: [
                             DesignSystem.Colors.accent,
                             DesignSystem.Colors.accent.opacity(0.8),
-                            Color.purple.opacity(0.7)
+                            DesignSystem.Colors.accentMuted.opacity(0.72)
                         ]),
                         center: .center,
                         startAngle: .degrees(-90),

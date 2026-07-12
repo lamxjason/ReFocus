@@ -42,19 +42,20 @@ final class SafariContentBlockerManager: ObservableObject {
         let blockerListURL = containerURL.appendingPathComponent(blockerListFilename)
 
         // Generate the blocker rules JSON
-        let rules = generateBlockerRules(for: domains)
+        let rules = SafariContentBlockerRuleBuilder.rules(for: domains)
 
         do {
             // Write the rules to the shared container
-            let jsonData = try JSONSerialization.data(withJSONObject: rules, options: .prettyPrinted)
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+            let jsonData = try encoder.encode(rules)
             try jsonData.write(to: blockerListURL, options: .atomic)
 
             blockedDomainCount = domains.count
 
             // Notify Safari to reload the content blocker
             try await reloadContentBlocker()
-
-            isEnabled = true
+            try await refreshBlockerStatus()
             lastUpdateError = nil
         } catch {
             lastUpdateError = error
@@ -64,15 +65,18 @@ final class SafariContentBlockerManager: ObservableObject {
     /// Check if the content blocker is enabled in Safari settings
     func checkBlockerStatus() {
         Task {
-            do {
-                let state = try await SFContentBlockerManager.stateOfContentBlocker(
-                    withIdentifier: contentBlockerIdentifier
-                )
-                isEnabled = state.isEnabled
-            } catch {
-                isEnabled = false
-                lastUpdateError = error
-            }
+            await refreshStatus()
+        }
+    }
+
+    /// Refresh the current Safari Settings state before a guarded start path.
+    func refreshStatus() async {
+        do {
+            try await refreshBlockerStatus()
+            lastUpdateError = nil
+        } catch {
+            isEnabled = false
+            lastUpdateError = error
         }
     }
 
@@ -82,36 +86,6 @@ final class SafariContentBlockerManager: ObservableObject {
     }
 
     // MARK: - Private Methods
-
-    private func generateBlockerRules(for domains: Set<String>) -> [[String: Any]] {
-        guard !domains.isEmpty else {
-            // Return a rule that matches nothing (effectively disabling blocking)
-            return [
-                [
-                    "trigger": ["url-filter": "^$"],
-                    "action": ["type": "block"]
-                ]
-            ]
-        }
-
-        return domains.map { domain in
-            // Escape special regex characters in domain
-            let escapedDomain = domain
-                .replacingOccurrences(of: ".", with: "\\\\.")
-                .replacingOccurrences(of: "-", with: "\\\\-")
-
-            return [
-                "trigger": [
-                    "url-filter": ".*\\.\(escapedDomain)(/.*)?$|^\(escapedDomain)(/.*)?$",
-                    "url-filter-is-case-sensitive": false,
-                    "load-type": ["first-party", "third-party"]
-                ],
-                "action": [
-                    "type": "block"
-                ]
-            ] as [String: Any]
-        }
-    }
 
     private func reloadContentBlocker() async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
@@ -126,6 +100,13 @@ final class SafariContentBlockerManager: ObservableObject {
             }
         }
     }
+
+    private func refreshBlockerStatus() async throws {
+        let state = try await SFContentBlockerManager.stateOfContentBlocker(
+            withIdentifier: contentBlockerIdentifier
+        )
+        isEnabled = state.isEnabled
+    }
 }
 
 // MARK: - Errors
@@ -137,9 +118,9 @@ enum ContentBlockerError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .appGroupNotFound:
-            return "Could not access shared app group. Safari blocking may not work."
+            return "Safari may not update saved sites right now."
         case .invalidRules:
-            return "Failed to generate valid blocking rules."
+            return "Safari could not update saved sites."
         }
     }
 }

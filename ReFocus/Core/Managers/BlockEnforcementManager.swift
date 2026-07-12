@@ -1,5 +1,8 @@
 import Foundation
 import Combine
+#if os(iOS)
+import FamilyControls
+#endif
 
 /// Coordinates platform-specific blocking enforcement
 /// Listens to TimerSyncManager and WebsiteSyncManager for state changes
@@ -124,13 +127,15 @@ final class BlockEnforcementManager: ObservableObject {
     // MARK: - Timer Event Handlers
 
     private func handleTimerActivated(_ state: SharedTimerState) {
+        applyTimerStatePolicy(state)
         startEnforcement()
     }
 
     private func handleTimerDeactivated() {
-        // Only stop if no other blocking context is active
-        if !isRegretPreventionActive && !isAccountabilityActive {
-            stopEnforcement()
+        clearTimerPolicy()
+        stopEnforcementIfNoActiveBlockingContext()
+        if isEnforcing {
+            refreshSyncedWebsiteBlockingRules()
         }
     }
 
@@ -139,37 +144,68 @@ final class BlockEnforcementManager: ObservableObject {
     }
 
     private func handleWebsitesChanged(_ domains: Set<String>) {
-        // Only update enforcement if currently enforcing
-        guard isEnforcing else { return }
-
-        #if os(iOS)
-        screenTimeEnforcer.updateWebsites(domains)
-        #elseif os(macOS)
-        networkExtensionManager.updateBlockedDomains(domains)
-        #endif
+        refreshSyncedWebsiteBlockingRules()
     }
 
     // MARK: - Enforcement Control
 
     func startEnforcement() {
-        guard !isEnforcing else { return }
-
-        let websites = websiteSyncManager.domains
-        isEnforcing = true
+        let wasEnforcing = isEnforcing
         enforcementError = nil
 
         #if os(iOS)
+        // Fail closed on the app-shield path: only claim enforcement for the
+        // Screen Time layer if applyBlocks actually succeeded. Website domains
+        // enforce through the Safari content blocker (the start gate already
+        // verified it is enabled), so a website-only session is still enforcing
+        // even when Screen Time is unauthorized.
+        let requestedWebsiteDomains = websiteSyncManager.domains
+            .union(activeTimerWebsiteDomains)
+            .union(activeScheduleWebsiteDomains)
+        let hasWebsiteTargets = !requestedWebsiteDomains.isEmpty
+        var screenTimeApplied = false
         do {
             try screenTimeEnforcer.applyBlocks(
-                apps: localAppSelection.selection,
-                websites: websites
+                    apps: activeTimerAppSelection ?? localAppSelection.selection,
+                websites: requestedWebsiteDomains
             )
+            screenTimeApplied = true
         } catch {
             enforcementError = error
         }
+        isEnforcing = screenTimeApplied || hasWebsiteTargets
+        refreshSyncedWebsiteBlockingRules()
         #elseif os(macOS)
-        macAppBlocker.startBlocking()
-        networkExtensionManager.enableFilter(domains: websites)
+        let requestedWebsiteDomains = websiteSyncManager.domains.union(activeTimerWebsiteDomains).union(activeScheduleWebsiteDomains)
+        let hasWebsiteTargets = !requestedWebsiteDomains.isEmpty
+        let hasMacAppTargets = !macAppBlocker.blockedBundleIds.isEmpty
+
+        if hasMacAppTargets && !wasEnforcing {
+            macAppBlocker.startBlocking()
+        }
+
+        isEnforcing = hasMacAppTargets
+
+        guard hasWebsiteTargets else { return }
+
+        Task { @MainActor in
+            let didEnableWebsites = await networkExtensionManager.enableFilterAndWait(domains: requestedWebsiteDomains, blockingIsActive: true)
+            await networkExtensionManager.loadFilterConfiguration()
+
+            let shouldKeepEnforcing = didEnableWebsites || hasMacAppTargets
+            isEnforcing = shouldKeepEnforcing
+
+            if didEnableWebsites {
+                enforcementError = nil
+                refreshSyncedWebsiteBlockingRules()
+            } else {
+                enforcementError = networkExtensionManager.error
+
+                if !hasMacAppTargets {
+                    networkExtensionManager.disableFilter()
+                }
+            }
+        }
         #endif
     }
 
@@ -177,6 +213,7 @@ final class BlockEnforcementManager: ObservableObject {
         guard isEnforcing else { return }
 
         isEnforcing = false
+        refreshSyncedWebsiteBlockingRules()
 
         #if os(iOS)
         screenTimeEnforcer.removeAllBlocks()
@@ -185,6 +222,33 @@ final class BlockEnforcementManager: ObservableObject {
         networkExtensionManager.disableFilter()
         #endif
     }
+
+    private func stopEnforcementIfNoActiveBlockingContext() {
+        guard !hasActiveBlockingContext else { return }
+        stopEnforcement()
+    }
+
+    func refreshSyncedWebsiteBlockingRules() {
+        #if os(iOS)
+        Task {
+            await SafariContentBlockerManager.shared.updateBlockedDomains(activeWebsiteDomains)
+        }
+        #elseif os(macOS)
+        networkExtensionManager.updateBlockedDomains(macWebsitePolicyDomains, blockingIsActive: isEnforcing)
+        #endif
+    }
+
+    private var activeWebsiteDomains: Set<String> {
+        guard isEnforcing else { return [] }
+        return websiteSyncManager.domains.union(activeTimerWebsiteDomains).union(activeScheduleWebsiteDomains)
+    }
+
+    #if os(macOS)
+    private var macWebsitePolicyDomains: Set<String> {
+        guard isEnforcing else { return websiteSyncManager.domains }
+        return activeWebsiteDomains
+    }
+    #endif
 
     // MARK: - iOS App Selection
 
@@ -197,8 +261,8 @@ final class BlockEnforcementManager: ObservableObject {
         if isEnforcing {
             do {
                 try screenTimeEnforcer.applyBlocks(
-                    apps: selection.selection,
-                    websites: websiteSyncManager.domains
+                    apps: activeTimerAppSelection ?? selection.selection,
+                    websites: activeWebsiteDomains
                 )
             } catch {
                 enforcementError = error
@@ -245,16 +309,49 @@ final class BlockEnforcementManager: ObservableObject {
         guard isRegretPreventionActive else { return }
         isRegretPreventionActive = false
 
-        if !(timerSyncManager.timerState?.isActive ?? false) && !isAccountabilityActive {
-            stopEnforcement()
-        }
+        stopEnforcementIfNoActiveBlockingContext()
     }
 
     // MARK: - Accountability Partner Integration
 
     @Published private(set) var isAccountabilityActive: Bool = false
     @Published private(set) var isFamilyLockActive: Bool = false
+    @Published private(set) var isScheduleContextActive: Bool = false
     @Published private(set) var activeFamilyLock: AccountabilityLock?
+    private var activeTimerWebsiteDomains: Set<String> = []
+    private var activeScheduleWebsiteDomains: Set<String> = []
+    #if os(iOS)
+    private var activeTimerAppSelection: FamilyActivitySelection?
+    #endif
+
+    // MARK: - Timer Mode Policy
+
+    func prepareTimerPolicy(mode: FocusMode?) {
+        activeTimerWebsiteDomains = normalizedDomains(from: mode?.websiteDomains ?? [])
+        #if os(iOS)
+        activeTimerAppSelection = mode?.appSelection
+        #endif
+    }
+
+    private func applyTimerStatePolicy(_ state: SharedTimerState) {
+        activeTimerWebsiteDomains = normalizedDomains(from: state.activeWebsiteDomains)
+        #if os(iOS)
+        if state.lastModifiedBy != DeviceInfo.currentDeviceId {
+            activeTimerAppSelection = nil
+        }
+        #endif
+    }
+
+    private func clearTimerPolicy() {
+        activeTimerWebsiteDomains = []
+        #if os(iOS)
+        activeTimerAppSelection = nil
+        #endif
+    }
+
+    private func normalizedDomains(from domains: [String]) -> Set<String> {
+        Set(domains.map(BlockedWebsite.normalizeDomain).filter { !$0.isEmpty })
+    }
 
     /// Activate accountability blocking (syncs across devices)
     func activateAccountability() {
@@ -268,17 +365,47 @@ final class BlockEnforcementManager: ObservableObject {
         } catch {
             enforcementError = error
         }
-        #elseif os(macOS)
-        // On macOS, block websites when accountability is active
-        // This ensures users can't bypass by using their Mac
-        let websites = websiteSyncManager.domains
-        networkExtensionManager.enableFilter(domains: websites)
-        macAppBlocker.startBlocking()
-        #endif
 
         if !isEnforcing {
             isEnforcing = true
         }
+
+        refreshSyncedWebsiteBlockingRules()
+        #elseif os(macOS)
+        let requestedWebsiteDomains = websiteSyncManager.domains
+        let hasWebsiteTargets = !requestedWebsiteDomains.isEmpty
+        let hasMacAppTargets = !macAppBlocker.blockedBundleIds.isEmpty
+
+        if hasMacAppTargets {
+            macAppBlocker.startBlocking()
+        }
+
+        isEnforcing = hasMacAppTargets
+
+        guard hasWebsiteTargets else {
+            refreshSyncedWebsiteBlockingRules()
+            return
+        }
+
+        Task { @MainActor in
+            let didEnableWebsites = await networkExtensionManager.enableFilterAndWait(domains: requestedWebsiteDomains, blockingIsActive: true)
+            await networkExtensionManager.loadFilterConfiguration()
+
+            let shouldKeepEnforcing = didEnableWebsites || hasMacAppTargets
+            isEnforcing = shouldKeepEnforcing
+
+            if didEnableWebsites {
+                enforcementError = nil
+                refreshSyncedWebsiteBlockingRules()
+            } else {
+                enforcementError = networkExtensionManager.error
+
+                if !hasMacAppTargets {
+                    networkExtensionManager.disableFilter()
+                }
+            }
+        }
+        #endif
     }
 
     /// Deactivate accountability blocking (after partner approval)
@@ -289,16 +416,86 @@ final class BlockEnforcementManager: ObservableObject {
         #if os(iOS)
         screenTimeEnforcer.removeAccountabilityBlocks()
         #elseif os(macOS)
-        // Only stop macOS blocking if no other context is active
-        if !(timerSyncManager.timerState?.isActive ?? false) && !isRegretPreventionActive {
-            networkExtensionManager.disableFilter()
-            macAppBlocker.stopBlocking()
-        }
+        // macOS accountability uses the same blockers as other contexts.
         #endif
 
-        // Only stop overall enforcement if nothing else is active
-        if !(timerSyncManager.timerState?.isActive ?? false) && !isRegretPreventionActive {
-            isEnforcing = false
+        stopEnforcementIfNoActiveBlockingContext()
+    }
+
+    // MARK: - Schedule Integration
+
+    func activateSchedule(_ schedule: FocusSchedule) {
+        isScheduleContextActive = true
+        activeScheduleWebsiteDomains = normalizedDomains(from: schedule.websiteDomains)
+
+        #if os(iOS)
+        if let appSelection = schedule.appSelection {
+            do {
+                try screenTimeEnforcer.applyScheduleBlocks(apps: appSelection)
+            } catch {
+                enforcementError = error
+            }
+        } else {
+            screenTimeEnforcer.removeScheduleBlocks()
+        }
+
+        if !isEnforcing {
+            isEnforcing = true
+        }
+
+        refreshSyncedWebsiteBlockingRules()
+        #elseif os(macOS)
+        let requestedWebsiteDomains = websiteSyncManager.domains.union(activeTimerWebsiteDomains).union(activeScheduleWebsiteDomains)
+        let hasWebsiteTargets = !requestedWebsiteDomains.isEmpty
+        let hasMacAppTargets = !macAppBlocker.blockedBundleIds.isEmpty
+
+        if hasMacAppTargets {
+            macAppBlocker.startBlocking()
+        }
+
+        isEnforcing = hasMacAppTargets
+
+        guard hasWebsiteTargets else {
+            refreshSyncedWebsiteBlockingRules()
+            return
+        }
+
+        Task { @MainActor in
+            let didEnableWebsites = await networkExtensionManager.enableFilterAndWait(domains: requestedWebsiteDomains, blockingIsActive: true)
+            await networkExtensionManager.loadFilterConfiguration()
+
+            let shouldKeepEnforcing = didEnableWebsites || hasMacAppTargets
+            isEnforcing = shouldKeepEnforcing
+
+            if didEnableWebsites {
+                enforcementError = nil
+                refreshSyncedWebsiteBlockingRules()
+            } else {
+                enforcementError = networkExtensionManager.error
+
+                if !hasMacAppTargets {
+                    networkExtensionManager.disableFilter()
+                }
+            }
+        }
+        #endif
+    }
+
+    func deactivateSchedule() {
+        guard isScheduleContextActive else { return }
+
+        isScheduleContextActive = false
+        activeScheduleWebsiteDomains = []
+
+        #if os(iOS)
+        screenTimeEnforcer.removeScheduleBlocks()
+        #elseif os(macOS)
+        // macOS schedule blocking uses the same app/filter primitives as other contexts.
+        #endif
+
+        stopEnforcementIfNoActiveBlockingContext()
+        if isEnforcing {
+            refreshSyncedWebsiteBlockingRules()
         }
     }
 
@@ -307,7 +504,8 @@ final class BlockEnforcementManager: ObservableObject {
         (timerSyncManager.timerState?.isActive ?? false) ||
         isRegretPreventionActive ||
         isAccountabilityActive ||
-        isFamilyLockActive
+        isFamilyLockActive ||
+        isScheduleContextActive
     }
 
     // MARK: - Family Plan Lock Integration
@@ -340,10 +538,7 @@ final class BlockEnforcementManager: ObservableObject {
             await notifications.notifyLockExpired()
         }
 
-        // Only stop enforcement if no other context is active
-        if !hasActiveBlockingContext {
-            stopEnforcement()
-        }
+        stopEnforcementIfNoActiveBlockingContext()
     }
 
     /// Schedule automatic deactivation when family lock expires

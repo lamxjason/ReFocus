@@ -186,10 +186,10 @@ final class SmartSchedulingManager: ObservableObject {
             suggestions.append(ScheduleSuggestion(
                 id: UUID(),
                 type: .deepWork,
-                title: "Afternoon Deep Work",
+                title: "Afternoon focus",
                 description: "Your completion rate peaks in the early afternoon",
                 schedule: FocusSchedule(
-                    id: UUID(), name: "Deep Work",
+                    id: UUID(), name: "Deep work",
                     startTime: TimeComponents(hour: best.startHour, minute: 0),
                     endTime: TimeComponents(hour: best.startHour + 3, minute: 0),
                     days: Set(Weekday.weekdays), isEnabled: true, isStrictMode: false,
@@ -234,10 +234,10 @@ final class SmartSchedulingManager: ObservableObject {
             ),
             ScheduleSuggestion(
                 id: UUID(), type: .deepWork,
-                title: "Afternoon Deep Work",
+                title: "Afternoon focus",
                 description: "Protect time for focused, uninterrupted work",
                 schedule: FocusSchedule(
-                    id: UUID(), name: "Deep Work",
+                    id: UUID(), name: "Deep work",
                     startTime: TimeComponents(hour: 14, minute: 0),
                     endTime: TimeComponents(hour: 17, minute: 0),
                     days: Set(Weekday.weekdays), isEnabled: true, isStrictMode: false,

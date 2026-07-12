@@ -26,39 +26,25 @@ struct ReFocusFocusFilter: SetFocusFilterIntent {
         DisplayRepresentation(
             title: "ReFocus",
             subtitle: autoStartSession ? "\(sessionDuration) min session" : "Blocking only",
-            image: .init(systemName: "brain.head.profile")
+            image: .init(systemName: "timer")
         )
     }
 
     /// Called when the Focus mode is enabled
     func perform() async throws -> some IntentResult {
+        let mode = await FocusTimerStartPolicy.mode(for: focusModeId)
+
         if autoStartSession {
-            await MainActor.run {
-                Task {
-                    // Get the focus mode if specified
-                    let modeName: String?
-                    let modeIcon: String?
-
-                    if let modeId = focusModeId,
-                       let mode = FocusModeManager.shared.modes.first(where: { $0.id.uuidString == modeId }) {
-                        modeName = mode.name
-                        modeIcon = mode.icon
-                    } else {
-                        modeName = nil
-                        modeIcon = nil
-                    }
-
-                    try? await TimerSyncManager.shared.startTimer(
-                        durationMinutes: sessionDuration,
-                        modeName: modeName,
-                        modeIcon: modeIcon
-                    )
-                }
-            }
+            let result = await FocusTimerStartPolicy.startSyncedOrLocalResult(
+                durationMinutes: sessionDuration,
+                mode: mode
+            )
+            _ = result
         } else {
             // Just activate blocking without a timer
-            await MainActor.run {
-                BlockEnforcementManager.shared.startEnforcement()
+            let snapshot = await FocusTimerStartPolicy.preparePolicy(mode: mode)
+            if snapshot.startRefusalReason == nil, snapshot.hasProtectionTargets {
+                await BlockEnforcementManager.shared.startEnforcement()
             }
         }
 

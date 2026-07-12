@@ -36,6 +36,19 @@ serve(async (req) => {
     return new Response("ok", { headers: corsHeaders });
   }
 
+  if (req.method !== "POST") {
+    return new Response(
+      JSON.stringify({
+        success: false,
+        error: "Method not allowed",
+      }),
+      {
+        headers: { ...corsHeaders, "Content-Type": "application/json" },
+        status: 405,
+      }
+    );
+  }
+
   try {
     // Create Supabase client with service role for admin access
     const supabaseUrl = Deno.env.get("SUPABASE_URL") ?? "";
@@ -69,12 +82,16 @@ serve(async (req) => {
 
     // Also reset daily streak freeze flag
     await resetDailyStreakFreezeFlags(supabase);
+    const summary = results.reduce<Record<string, number>>((counts, result) => {
+      counts[result.action] = (counts[result.action] ?? 0) + 1;
+      return counts;
+    }, {});
 
     return new Response(
       JSON.stringify({
         success: true,
         processed: results.length,
-        results: results,
+        summary,
         timestamp: new Date().toISOString(),
       }),
       {
@@ -87,7 +104,7 @@ serve(async (req) => {
     return new Response(
       JSON.stringify({
         success: false,
-        error: error.message,
+        error: "Streak protection failed",
       }),
       {
         headers: { ...corsHeaders, "Content-Type": "application/json" },

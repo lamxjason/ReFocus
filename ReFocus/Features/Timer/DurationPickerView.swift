@@ -12,7 +12,7 @@ struct DurationPickerView: View {
         guard let mode = modeManager.selectedMode else {
             return DesignSystem.Colors.accent
         }
-        return Color(hex: mode.color)
+        return mode.primaryColor
     }
 
     var body: some View {
@@ -28,7 +28,7 @@ struct DurationPickerView: View {
                     HStack(spacing: DesignSystem.Spacing.lg) {
                         // Hours
                         VStack(spacing: DesignSystem.Spacing.xs) {
-                            Text("HOURS")
+                            Text("Hours")
                                 .font(DesignSystem.Typography.caption)
                                 .foregroundStyle(DesignSystem.Colors.textTertiary)
 
@@ -50,7 +50,7 @@ struct DurationPickerView: View {
 
                         // Minutes
                         VStack(spacing: DesignSystem.Spacing.xs) {
-                            Text("MINUTES")
+                            Text("Minutes")
                                 .font(DesignSystem.Typography.caption)
                                 .foregroundStyle(DesignSystem.Colors.textTertiary)
 
@@ -86,7 +86,7 @@ struct DurationPickerView: View {
 
                     // Quick presets
                     VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                        Text("PRESETS")
+                        Text("Presets")
                             .sectionHeader()
                             .padding(.horizontal, DesignSystem.Spacing.xs)
 

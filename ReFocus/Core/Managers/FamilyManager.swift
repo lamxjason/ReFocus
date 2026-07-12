@@ -38,17 +38,26 @@ final class FamilyManager: ObservableObject {
     // MARK: - Dependencies
 
     private var supabase: SupabaseManager { .shared }
+    private var premium: PremiumManager { .shared }
     private var notifications: NotificationManager { .shared }
 
     private init() {}
 
     // MARK: - Real-time Subscriptions
 
-    private var realtimeChannel: Any?
+    private var realtimeChannel: RealtimeChannelV2?
+    private var lockChangesTask: Task<Void, Never>?
+    private var activityChangesTask: Task<Void, Never>?
+    private var memberChangesTask: Task<Void, Never>?
+    private var subscriptionID = UUID()
     private(set) var isConnected: Bool = false
 
     /// Subscribe to real-time updates for family data
     func subscribe() async {
+        await unsubscribe()
+        let subscriptionID = UUID()
+        self.subscriptionID = subscriptionID
+
         guard supabase.isAuthenticated, let group = familyGroup else { return }
 
         let channel = supabase.client.realtimeV2.channel("family-\(group.id.uuidString)")
@@ -58,7 +67,7 @@ final class FamilyManager: ObservableObject {
             AnyAction.self,
             schema: "public",
             table: "accountability_locks",
-            filter: "family_group_id=eq.\(group.id.uuidString)"
+            filter: .eq("family_group_id", value: group.id)
         )
 
         // Listen for activity feed changes
@@ -66,7 +75,7 @@ final class FamilyManager: ObservableObject {
             AnyAction.self,
             schema: "public",
             table: "family_activities",
-            filter: "family_group_id=eq.\(group.id.uuidString)"
+            filter: .eq("family_group_id", value: group.id)
         )
 
         // Listen for member changes
@@ -74,29 +83,40 @@ final class FamilyManager: ObservableObject {
             AnyAction.self,
             schema: "public",
             table: "family_members",
-            filter: "family_group_id=eq.\(group.id.uuidString)"
+            filter: .eq("family_group_id", value: group.id)
         )
 
-        await channel.subscribe()
+        do {
+            try await channel.subscribeWithError()
+        } catch {
+            self.error = error
+            isConnected = false
+            return
+        }
+
+        guard self.subscriptionID == subscriptionID else {
+            await channel.unsubscribe()
+            return
+        }
 
         // Handle lock changes
-        Task {
+        lockChangesTask = Task { [weak self] in
             for await change in lockChanges {
-                await handleLockChange(change)
+                await self?.handleLockChange(change)
             }
         }
 
         // Handle activity changes
-        Task {
+        activityChangesTask = Task { [weak self] in
             for await _ in activityChanges {
-                await fetchActivityFeed()
+                await self?.fetchActivityFeed()
             }
         }
 
         // Handle member changes
-        Task {
+        memberChangesTask = Task { [weak self] in
             for await _ in memberChanges {
-                await fetchFamilyGroup()
+                await self?.fetchFamilyGroup()
             }
         }
 
@@ -106,6 +126,14 @@ final class FamilyManager: ObservableObject {
 
     /// Unsubscribe from real-time updates
     func unsubscribe() async {
+        subscriptionID = UUID()
+        lockChangesTask?.cancel()
+        lockChangesTask = nil
+        activityChangesTask?.cancel()
+        activityChangesTask = nil
+        memberChangesTask?.cancel()
+        memberChangesTask = nil
+        await realtimeChannel?.unsubscribe()
         realtimeChannel = nil
         isConnected = false
     }
@@ -155,8 +183,6 @@ final class FamilyManager: ObservableObject {
             }
         case .delete:
             await fetchPendingLocks()
-        default:
-            break
         }
     }
 
@@ -211,7 +237,9 @@ final class FamilyManager: ObservableObject {
 
     func createFamilyGroup(name: String) async throws -> FamilyGroup {
         let userId = try supabase.requireUserId()
-        let stats = StatsManager.shared
+        guard premium.isPremium else {
+            throw FamilyError.premiumRequired
+        }
 
         let inviteCode = generateInviteCode()
 
@@ -702,6 +730,7 @@ enum FamilyError: LocalizedError {
     case alreadyInFamily
     case notAuthorized
     case memberNotFound
+    case premiumRequired
 
     var errorDescription: String? {
         switch self {
@@ -710,6 +739,7 @@ enum FamilyError: LocalizedError {
         case .alreadyInFamily: return "You're already in a family group."
         case .notAuthorized: return "You don't have permission to do this."
         case .memberNotFound: return "Member not found."
+        case .premiumRequired: return "The yearly plan is required to create a family protection group."
         }
     }
 }

@@ -2,8 +2,10 @@ import SwiftUI
 
 struct FamilyPlanView: View {
     @StateObject private var familyManager = FamilyManager.shared
+    @StateObject private var premiumManager = PremiumManager.shared
     @State private var showingCreateFamily = false
     @State private var showingJoinFamily = false
+    @State private var showingPaywall = false
     @State private var joinCode = ""
     @State private var familyName = ""
     @State private var showingLockRequest = false
@@ -26,9 +28,19 @@ struct FamilyPlanView: View {
                 }
             }
             .padding()
+            .padding(.bottom, scrollBottomPadding)
         }
         .background(AppTheme.background.ignoresSafeArea())
-        .navigationTitle("Family Plan")
+        .navigationTitle("Family locks")
+        .safeAreaInset(edge: .bottom) {
+            if !familyManager.isLoading && familyManager.familyGroup == nil {
+                familyActions
+                    .padding(.horizontal)
+                    .padding(.top, 10)
+                    .padding(.bottom, familyActionBottomPadding)
+                    .background(AppTheme.background.opacity(0.96))
+            }
+        }
         .task {
             await familyManager.fetchFamilyGroup()
             // Subscribe to real-time updates once we have the family group
@@ -46,19 +58,22 @@ struct FamilyPlanView: View {
             Button("Cancel", role: .cancel) { familyName = "" }
             Button("Create") { createFamily() }
         } message: {
-            Text("Create a family group to share your subscription with up to 5 people")
+            Text("Create a private group for trusted locks. The yearly plan is required for the group owner.")
         }
         .alert("Join Family", isPresented: $showingJoinFamily) {
-            TextField("Invite Code", text: $joinCode)
+            TextField("Invite code", text: $joinCode)
             Button("Cancel", role: .cancel) { joinCode = "" }
             Button("Join") { joinFamily() }
         } message: {
-            Text("Enter the invite code from your family owner")
+            Text("Enter the invite code from the group owner.")
         }
         .sheet(isPresented: $showingLockRequest) {
             if let member = selectedMemberForLock {
                 LockRequestSheet(member: member)
             }
+        }
+        .sheet(isPresented: $showingPaywall) {
+            PremiumPaywallView()
         }
         .alert("Error", isPresented: $showingError) {
             Button("OK", role: .cancel) {}
@@ -67,85 +82,137 @@ struct FamilyPlanView: View {
         }
     }
 
+    private var scrollBottomPadding: CGFloat {
+        #if os(iOS)
+        220
+        #else
+        0
+        #endif
+    }
+
+    private var familyActionBottomPadding: CGFloat {
+        #if os(iOS)
+        92
+        #else
+        0
+        #endif
+    }
+
     // MARK: - Not In Family View
 
     private var notInFamilyView: some View {
-        VStack(spacing: 32) {
-            // Header
-            VStack(spacing: 16) {
-                Image(systemName: "person.3.fill")
-                    .font(.system(size: 60))
+        VStack(spacing: DesignSystem.Spacing.lg) {
+            VStack(spacing: DesignSystem.Spacing.md) {
+                Image(systemName: "lock.shield")
+                    .font(.system(size: 44, weight: .semibold))
                     .foregroundStyle(DesignSystem.Colors.accent)
+                    .frame(width: 72, height: 72)
+                    .background {
+                        Circle()
+                            .fill(DesignSystem.Colors.accent.opacity(0.12))
+                    }
 
-                Text("Family Plan")
-                    .font(.title.bold())
+                VStack(spacing: DesignSystem.Spacing.xs) {
+                    Text("Family locks")
+                        .font(.system(size: 30, weight: .semibold, design: .rounded))
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+                        .multilineTextAlignment(.center)
 
-                Text("Share one subscription with up to 5 family members. Hold each other accountable and track progress together.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
+                    Text("Private help when someone asks to stay blocked. No rankings, challenges, or public feed.")
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
-            .padding(.top, 20)
+            .padding(.top, DesignSystem.Spacing.sm)
 
-            // Benefits
-            VStack(alignment: .leading, spacing: 16) {
-                benefitRow(icon: "dollarsign.circle", title: "Save Money", description: "One subscription for the whole family")
-                benefitRow(icon: "lock.shield", title: "Accountability Locks", description: "Family members can request focus locks for each other")
-                benefitRow(icon: "chart.bar", title: "Shared Progress", description: "See everyone's streaks and achievements")
-                benefitRow(icon: "bell.badge", title: "Activity Feed", description: "Celebrate wins together")
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+                familyTrustRow(
+                    icon: "lock.shield.fill",
+                    title: "Lock with consent",
+                    description: "Trusted members can request a bounded focus lock only when help is needed."
+                )
+
+                familyTrustRow(
+                    icon: "person.2",
+                    title: "Private group",
+                    description: "Invite by code. No public profile, leaderboard, or feed."
+                )
+
+                familyTrustRow(
+                    icon: "checkmark.seal",
+                    title: "Protection updates",
+                    description: "Activity stays about sessions and locks, not achievements or points."
+                )
             }
-            .padding()
+            .padding(DesignSystem.Spacing.md)
             .background {
-                RoundedRectangle(cornerRadius: 16)
-                    .fill(AppTheme.cardBackground)
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                    .fill(DesignSystem.Colors.backgroundCard)
             }
-
-            // Actions
-            VStack(spacing: 12) {
-                Button {
-                    showingCreateFamily = true
-                } label: {
-                    Text("Create Family")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(DesignSystem.Colors.accent)
-                        .foregroundStyle(.white)
-                        .cornerRadius(12)
-                }
-
-                Button {
-                    showingJoinFamily = true
-                } label: {
-                    Text("Join with Code")
-                        .font(.headline)
-                        .frame(maxWidth: .infinity)
-                        .padding()
-                        .background(AppTheme.cardBackground)
-                        .foregroundStyle(DesignSystem.Colors.accent)
-                        .cornerRadius(12)
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 12)
-                                .strokeBorder(DesignSystem.Colors.accent, lineWidth: 1)
-                        }
-                }
+            .overlay {
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                    .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
             }
         }
     }
 
-    private func benefitRow(icon: String, title: String, description: String) -> some View {
+    private var familyActions: some View {
+        VStack(spacing: 12) {
+            Button {
+                if premiumManager.isPremium {
+                    showingCreateFamily = true
+                } else {
+                    showingPaywall = true
+                }
+            } label: {
+                Text(premiumManager.isPremium ? "Create group" : "See plan")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(DesignSystem.Colors.accent)
+                    .foregroundStyle(DesignSystem.Colors.background)
+                    .cornerRadius(12)
+            }
+
+            Button {
+                showingJoinFamily = true
+            } label: {
+                Text("Join with code")
+                    .font(.headline)
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(AppTheme.cardBackground)
+                    .foregroundStyle(DesignSystem.Colors.accent)
+                    .cornerRadius(12)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 12)
+                            .strokeBorder(DesignSystem.Colors.accent, lineWidth: 1)
+                    }
+            }
+        }
+    }
+
+    private func familyTrustRow(icon: String, title: String, description: String) -> some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .font(.title2)
+                .font(.system(size: 16, weight: .semibold))
                 .foregroundStyle(DesignSystem.Colors.accent)
-                .frame(width: 32)
+                .frame(width: 34, height: 34)
+                .background {
+                    RoundedRectangle(cornerRadius: 9)
+                        .fill(DesignSystem.Colors.accent.opacity(0.12))
+                }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.subheadline.weight(.semibold))
+                    .font(DesignSystem.Typography.bodyMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
                 Text(description)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer()
@@ -156,28 +223,22 @@ struct FamilyPlanView: View {
 
     private func familyDashboard(_ group: FamilyGroup) -> some View {
         VStack(spacing: 24) {
-            // Header card with invite code
             familyHeaderCard(group)
 
-            // Pending lock requests
             if !familyManager.pendingLocks.isEmpty {
                 pendingLocksSection
             }
 
-            // Active locks
             if !familyManager.activeLocks.isEmpty {
                 activeLocksSection
             }
 
-            // Members
             membersSection(group)
 
-            // Activity feed
             if !familyManager.activityFeed.isEmpty {
                 activityFeedSection
             }
 
-            // Leave button
             if !familyManager.isOwner {
                 Button(role: .destructive) {
                     Task { @MainActor in
@@ -189,7 +250,7 @@ struct FamilyPlanView: View {
                         }
                     }
                 } label: {
-                    Text("Leave Family")
+                    Text("Leave group")
                         .font(.subheadline)
                 }
                 .padding(.top)
@@ -212,7 +273,7 @@ struct FamilyPlanView: View {
 
                 // Invite code
                 VStack(alignment: .trailing, spacing: 4) {
-                    Text("Invite Code")
+                    Text("Invite code")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Text(group.inviteCode)
@@ -231,7 +292,7 @@ struct FamilyPlanView: View {
                 NSPasteboard.general.setString(group.inviteCode, forType: .string)
                 #endif
             } label: {
-                Label("Copy Invite Code", systemImage: "doc.on.doc")
+                Label("Copy invite code", systemImage: "doc.on.doc")
                     .font(.subheadline)
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 10)
@@ -251,7 +312,7 @@ struct FamilyPlanView: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Pending Requests", systemImage: "exclamationmark.circle")
                 .font(.headline)
-                .foregroundStyle(.orange)
+                .foregroundStyle(DesignSystem.Colors.textPrimary)
 
             ForEach(familyManager.pendingLocks) { lock in
                 HStack {
@@ -284,7 +345,7 @@ struct FamilyPlanView: View {
                         } label: {
                             Image(systemName: "xmark")
                                 .padding(8)
-                                .background(Color.red.opacity(0.2))
+                                .background(DesignSystem.Colors.negative.opacity(0.12))
                                 .clipShape(Circle())
                         }
 
@@ -300,7 +361,7 @@ struct FamilyPlanView: View {
                         } label: {
                             Image(systemName: "checkmark")
                                 .padding(8)
-                                .background(Color.green.opacity(0.2))
+                                .background(DesignSystem.Colors.brand.opacity(0.12))
                                 .clipShape(Circle())
                         }
                     }
@@ -308,7 +369,11 @@ struct FamilyPlanView: View {
                 .padding()
                 .background {
                     RoundedRectangle(cornerRadius: 12)
-                        .fill(Color.orange.opacity(0.1))
+                        .fill(DesignSystem.Colors.backgroundSubtle)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 12)
+                                .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
+                        }
                 }
             }
         }
@@ -316,7 +381,7 @@ struct FamilyPlanView: View {
 
     private var activeLocksSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Label("Active Focus Lock", systemImage: "lock.fill")
+            Label("Active lock", systemImage: "lock.fill")
                 .font(.headline)
                 .foregroundStyle(DesignSystem.Colors.accent)
 
@@ -368,7 +433,7 @@ struct FamilyPlanView: View {
 
     private var activityFeedSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("RECENT ACTIVITY")
+            Text("RECENT UPDATES")
                 .font(.caption)
                 .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
@@ -396,13 +461,13 @@ struct FamilyPlanView: View {
     private func activityIcon(for type: FamilyActivity.ActivityType) -> some View {
         let (icon, color): (String, Color) = {
             switch type {
-            case .sessionCompleted: return ("checkmark.circle.fill", .green)
-            case .streakMilestone: return ("flame.fill", .orange)
-            case .levelUp: return ("star.fill", .yellow)
-            case .achievementUnlocked: return ("trophy.fill", .purple)
-            case .memberJoined: return ("person.badge.plus", .blue)
-            case .lockRequested: return ("lock.badge.clock", .orange)
-            case .lockApproved: return ("lock.fill", .green)
+            case .sessionCompleted: return ("checkmark.circle", DesignSystem.Colors.textSecondary)
+            case .streakMilestone: return ("calendar", DesignSystem.Colors.textSecondary)
+            case .levelUp: return ("clock", DesignSystem.Colors.textSecondary)
+            case .achievementUnlocked: return ("checkmark", DesignSystem.Colors.textSecondary)
+            case .memberJoined: return ("person.badge.plus", DesignSystem.Colors.textSecondary)
+            case .lockRequested: return ("lock.badge.clock", DesignSystem.Colors.textSecondary)
+            case .lockApproved: return ("lock", DesignSystem.Colors.textSecondary)
             }
         }()
 
@@ -414,9 +479,14 @@ struct FamilyPlanView: View {
 
     private func createFamily() {
         guard !familyName.isEmpty else { return }
+        guard premiumManager.isPremium else {
+            showingPaywall = true
+            return
+        }
+
         Task { @MainActor in
             do {
-                try await familyManager.createFamilyGroup(name: familyName)
+                _ = try await familyManager.createFamilyGroup(name: familyName)
                 familyName = ""
             } catch {
                 errorMessage = error.localizedDescription
@@ -465,7 +535,7 @@ struct FamilyMemberRowView: View {
                     if member.role == .owner {
                         Text("Owner")
                             .font(.caption)
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DesignSystem.Colors.background)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background(DesignSystem.Colors.accent)
@@ -478,13 +548,9 @@ struct FamilyMemberRowView: View {
                     }
                 }
 
-                HStack(spacing: 12) {
-                    Label("Lv.\(member.level)", systemImage: "star.fill")
-                    Label("\(member.currentStreak)d", systemImage: "flame.fill")
-                    Label(member.focusTimeFormatted, systemImage: "clock")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                Label(member.focusTimeFormatted, systemImage: "clock")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
 
             Spacer()
@@ -494,7 +560,7 @@ struct FamilyMemberRowView: View {
                 Button {
                     onRequestLock()
                 } label: {
-                    Image(systemName: "lock.badge.clock")
+                            Image(systemName: "lock")
                         .font(.title3)
                         .foregroundStyle(DesignSystem.Colors.accent)
                 }
@@ -542,17 +608,17 @@ struct LockRequestSheet: View {
                 }
 
                 Section("Message (optional)") {
-                    TextField("Why should they focus?", text: $reason, axis: .vertical)
+                    TextField("Add a note", text: $reason, axis: .vertical)
                         .lineLimit(3)
                 }
 
                 Section {
-                    Text("When \(member.username) accepts, their distracting apps will be blocked for the selected duration.")
+                    Text("When \(member.username) accepts, ReFocus prepares the trusted lock for the selected duration; their device still has to prove blocking.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
             }
-            .navigationTitle("Request Lock")
+            .navigationTitle("Request lock")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif

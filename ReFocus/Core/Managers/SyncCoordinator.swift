@@ -21,19 +21,29 @@ final class SyncCoordinator: ObservableObject {
     // MARK: - Dependencies
 
     private let supabase = SupabaseManager.shared
+    private let premium = PremiumManager.shared
     private var cancellables = Set<AnyCancellable>()
     private var syncTask: Task<Void, Never>?
 
     private init() {
-        // Listen for auth state changes
-        supabase.$isAuthenticated
-            .removeDuplicates()
-            .sink { [weak self] isAuthenticated in
-                Task { @MainActor in
-                    if isAuthenticated {
-                        await self?.subscribeAll()
+        // Paid sync requires both a signed-in account and an active subscription.
+        Publishers.CombineLatest(
+            supabase.$isAuthenticated.removeDuplicates(),
+            premium.$isPremium.removeDuplicates()
+        )
+            .sink { [weak self] isAuthenticated, isPremium in
+                self?.syncTask?.cancel()
+                self?.syncTask = Task { @MainActor in
+                    if self?.canSyncNow(authenticated: isAuthenticated, premium: isPremium) == true {
+                        do {
+                            try await self?.subscribeAll()
+                        } catch {
+                            Log.Sync.error("Paid sync subscription error", error: error)
+                            self?.syncStatus = .error
+                            self?.isFullySynced = false
+                        }
                     } else {
-                        await self?.unsubscribeAll()
+                        await self?.unsubscribeAll(cancelActiveTask: false)
                     }
                 }
             }
@@ -48,46 +58,54 @@ final class SyncCoordinator: ObservableObject {
     // MARK: - Subscribe All
 
     /// Subscribe all sync managers to realtime updates
-    func subscribeAll() async {
+    func subscribeAll() async throws {
         guard supabase.isAuthenticated else {
             syncStatus = .disconnected
-            return
+            isFullySynced = false
+            throw SupabaseError.notAuthenticated
         }
+        try requirePremiumSyncEntitlement()
 
         syncStatus = .connecting
+        isFullySynced = false
 
-        syncTask?.cancel()
-        syncTask = Task {
-            do {
-                // Subscribe all managers in parallel
-                async let websitesSub: () = WebsiteSyncManager.shared.subscribe()
-                async let timerSub: () = TimerSyncManager.shared.subscribe()
-                async let modesSub: () = FocusModeSyncManager.shared.subscribe()
-                async let schedulesSub: () = ScheduleSyncManager.shared.subscribe()
-                async let settingsSub: () = UserSettingsSyncManager.shared.subscribe()
-                async let statsSub: () = UserStatsSyncManager.shared.subscribe()
-                async let accountabilitySub: () = AccountabilityManager.shared.subscribe()
+        do {
+            // Subscribe all managers in parallel.
+            async let websitesSub: () = WebsiteSyncManager.shared.subscribe()
+            async let timerSub: () = TimerSyncManager.shared.subscribe()
+            async let modesSub: () = FocusModeSyncManager.shared.subscribe()
+            async let schedulesSub: () = ScheduleSyncManager.shared.subscribe()
+            async let settingsSub: () = UserSettingsSyncManager.shared.subscribe()
+            async let statsSub: () = UserStatsSyncManager.shared.subscribe()
+            async let accountabilitySub: () = AccountabilityManager.shared.subscribe()
+            async let devicesSub: () = DeviceRegistryManager.shared.subscribe()
 
-                // Wait for all subscriptions
-                _ = try await (websitesSub, timerSub, modesSub, schedulesSub, settingsSub, statsSub, accountabilitySub)
+            // Wait for all subscriptions and device registration before reporting synced.
+            _ = try await (websitesSub, timerSub, modesSub, schedulesSub, settingsSub, statsSub, accountabilitySub, devicesSub)
+            try await DeviceRegistryManager.shared.registerCurrentDevice()
 
-                syncStatus = .synced
-                isFullySynced = true
+            syncStatus = .synced
+            isFullySynced = true
 
-                Log.Sync.info("All managers subscribed successfully")
-
-            } catch {
-                Log.Sync.error("Subscription error", error: error)
-                syncStatus = .error
-                isFullySynced = false
-            }
+            Log.Sync.info("All managers subscribed successfully")
+        } catch {
+            Log.Sync.error("Subscription error", error: error)
+            syncStatus = .error
+            isFullySynced = false
+            throw error
         }
     }
 
     /// Unsubscribe all sync managers
     func unsubscribeAll() async {
-        syncTask?.cancel()
-        syncTask = nil
+        await unsubscribeAll(cancelActiveTask: true)
+    }
+
+    private func unsubscribeAll(cancelActiveTask: Bool) async {
+        if cancelActiveTask {
+            syncTask?.cancel()
+            syncTask = nil
+        }
 
         await WebsiteSyncManager.shared.unsubscribe()
         await TimerSyncManager.shared.unsubscribe()
@@ -96,6 +114,10 @@ final class SyncCoordinator: ObservableObject {
         await UserSettingsSyncManager.shared.unsubscribe()
         await UserStatsSyncManager.shared.unsubscribe()
         await AccountabilityManager.shared.unsubscribe()
+        await DeviceRegistryManager.shared.unsubscribe()
+        if !DeviceRegistryManager.shared.isUsingPreviewDevicesForQA {
+            DeviceRegistryManager.shared.clearLocalState()
+        }
 
         syncStatus = .disconnected
         isFullySynced = false
@@ -105,21 +127,76 @@ final class SyncCoordinator: ObservableObject {
 
     // MARK: - Manual Sync
 
+    /// Prepare this signed-in device for paid cross-device sync.
+    /// This is the recovery path used after sign-in, premium activation, and manual retry.
+    @discardableResult
+    func bootstrapDeviceSync() async throws -> Bool {
+        guard supabase.isAuthenticated else {
+            syncStatus = .disconnected
+            isFullySynced = false
+            throw SupabaseError.notAuthenticated
+        }
+        try requirePremiumSyncEntitlement()
+
+        syncTask?.cancel()
+        syncTask = nil
+        syncStatus = .connecting
+        isFullySynced = false
+
+        do {
+            try await pushAllLocalData()
+            try await subscribeAll()
+            return true
+        } catch {
+            Log.Sync.error("Device sync bootstrap error", error: error)
+            syncStatus = .error
+            isFullySynced = false
+            throw error
+        }
+    }
+
     /// Force refresh all synced data
     func refreshAll() async {
-        guard supabase.isAuthenticated else { return }
+        guard supabase.isAuthenticated, premium.isPremium else { return }
 
         // Refresh stats (calculated server-side)
         await UserStatsSyncManager.shared.refresh()
+        try? await DeviceRegistryManager.shared.registerCurrentDevice()
     }
 
     /// Push all local data to server (for initial sync)
     func pushAllLocalData() async throws {
         guard supabase.isAuthenticated else { return }
+        try requirePremiumSyncEntitlement()
 
+        try await WebsiteSyncManager.shared.pushAllLocalWebsites()
         try await FocusModeSyncManager.shared.pushAllModes()
         try await ScheduleSyncManager.shared.pushAllSchedules()
+        try await DeviceRegistryManager.shared.registerCurrentDevice()
 
         Log.Sync.info("Pushed all local data to server")
+    }
+
+    private func canSyncNow(authenticated isAuthenticated: Bool, premium isPremium: Bool) -> Bool {
+        isAuthenticated && isPremium
+    }
+
+    private func requirePremiumSyncEntitlement() throws {
+        guard premium.isPremium else {
+            syncStatus = .disconnected
+            isFullySynced = false
+            throw SyncCoordinatorError.premiumRequired
+        }
+    }
+}
+
+enum SyncCoordinatorError: LocalizedError {
+    case premiumRequired
+
+    var errorDescription: String? {
+        switch self {
+        case .premiumRequired:
+            return "An active yearly plan is required to sync across devices."
+        }
     }
 }

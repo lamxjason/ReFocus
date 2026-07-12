@@ -1,13 +1,24 @@
 import SwiftUI
 #if os(iOS)
 import FamilyControls
+import ManagedSettings
 #endif
 
 struct FocusModesView: View {
     @Environment(\.dismiss) private var dismiss
     @StateObject private var modeManager = FocusModeManager.shared
+    @StateObject private var modeSyncManager = FocusModeSyncManager.shared
     @State private var isAddingNew = false
     @State private var editingModeId: UUID?
+    @State private var isRetryingModeSync = false
+    @State private var recentlyAppliedStarterKit: FocusModeStarterKit?
+    @State private var recentlyAppliedStarterModeId: UUID?
+
+    private let initiallyAddingNew: Bool
+
+    init(initiallyAddingNew: Bool = false) {
+        self.initiallyAddingNew = initiallyAddingNew
+    }
 
     private var editingMode: FocusMode? {
         guard let id = editingModeId else { return nil }
@@ -16,10 +27,7 @@ struct FocusModesView: View {
 
     /// Dynamic accent color based on selected mode
     private var pageAccentColor: Color {
-        if let selected = modeManager.modes.first(where: { $0.id == modeManager.selectedModeId }) {
-            return selected.primaryColor
-        }
-        return DesignSystem.Colors.accent
+        DesignSystem.Colors.accent
     }
 
     var body: some View {
@@ -57,6 +65,27 @@ struct FocusModesView: View {
         }
         .animation(.easeInOut(duration: 0.25), value: isAddingNew)
         .animation(.easeInOut(duration: 0.25), value: editingModeId)
+        .onAppear {
+            if initiallyAddingNew && editingModeId == nil {
+                isAddingNew = true
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .refocusNavigationRequest)) { notification in
+            handleNavigationRequest(notification)
+        }
+    }
+
+    private func handleNavigationRequest(_ notification: Notification) {
+        let screen = (notification.userInfo?[ReFocusDeepLinkKey.screen] as? String)?.lowercased()
+        let modal = (notification.userInfo?[ReFocusDeepLinkKey.modal] as? String)?.lowercased()
+
+        switch modal ?? screen {
+        case "new-mode", "add-mode", "mode-editor", "focus-mode-editor":
+            editingModeId = nil
+            isAddingNew = true
+        default:
+            break
+        }
     }
 
     // MARK: - Modes List Content
@@ -66,8 +95,8 @@ struct FocusModesView: View {
             // Subtle gradient overlay based on selected mode
             LinearGradient(
                 colors: [
-                    pageAccentColor.opacity(0.15),
-                    pageAccentColor.opacity(0.08),
+                    pageAccentColor.opacity(0.04),
+                    pageAccentColor.opacity(0.02),
                     Color.clear
                 ],
                 startPoint: .top,
@@ -76,28 +105,56 @@ struct FocusModesView: View {
             .ignoresSafeArea()
 
             VStack(spacing: 0) {
-                // Header
-                HStack {
-                    Text("Focus Modes")
-                        .font(.system(size: 18, weight: .semibold))
-                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+                HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Routines")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.textPrimary)
 
-                    Spacer()
+                        Text("Reuse a setup.")
+                            .font(DesignSystem.Typography.caption)
+                            .foregroundStyle(DesignSystem.Colors.textTertiary)
+                    }
+
+                    Spacer(minLength: DesignSystem.Spacing.sm)
 
                     Button {
                         isAddingNew = true
                     } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .font(.system(size: 22))
+                        Image(systemName: "plus")
+                            .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(pageAccentColor)
+                            .frame(width: 38, height: 38)
+                            .background {
+                                Circle()
+                                    .fill(DesignSystem.Colors.backgroundCard)
+                            }
+                            .overlay {
+                                Circle()
+                                    .strokeBorder(pageAccentColor.opacity(0.28), lineWidth: 1)
+                            }
                     }
                     .buttonStyle(.plain)
+                    .accessibilityLabel("Create focus mode")
 
-                    Button("Done") {
+                    Button {
                         dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
+                            .frame(width: 38, height: 38)
+                            .background {
+                                Circle()
+                                    .fill(DesignSystem.Colors.backgroundCard)
+                            }
+                            .overlay {
+                                Circle()
+                                    .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
+                            }
                     }
-                    .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    .padding(.leading, DesignSystem.Spacing.sm)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Close focus modes")
                 }
                 .padding()
 
@@ -105,199 +162,702 @@ struct FocusModesView: View {
                     .background(DesignSystem.Colors.border)
 
                 ScrollView {
-                    VStack(spacing: DesignSystem.Spacing.lg) {
-                        // Modes Grid
-                        LazyVGrid(columns: [
-                            GridItem(.flexible()),
-                            GridItem(.flexible())
-                        ], spacing: DesignSystem.Spacing.md) {
-                            ForEach(modeManager.modes) { mode in
-                                FocusModeCard(
-                                    mode: mode,
-                                    isSelected: modeManager.selectedModeId == mode.id,
-                                    onSelect: {
-                                        withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
-                                            modeManager.selectMode(mode)
-                                        }
-                                    },
-                                    onEdit: {
-                                        withAnimation {
-                                            editingModeId = mode.id
-                                        }
-                                    }
-                                )
-                            }
+                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+                        if recentlyAppliedStarterKit != nil {
+                            starterKitAppliedHandoffCard
                         }
-                        .padding(.horizontal, DesignSystem.Spacing.lg)
+
+                        if shouldLeadWithStarterRoutines {
+                            starterRoutineKitsSection
+                            savedRoutinesSection
+                        } else {
+                            savedRoutinesSection
+                            starterRoutineKitsSection
+                        }
+
+                        modeSyncStatusCard
                     }
-                    .padding(.vertical)
+                    .frame(maxWidth: DesignSystem.Sizes.iOSReadableMaxWidth)
+                    .frame(maxWidth: .infinity)
+                    .padding(.horizontal, DesignSystem.Spacing.lg)
+                    .padding(.vertical, DesignSystem.Spacing.lg)
                 }
             }
         }
     }
+
+    private var shouldLeadWithStarterRoutines: Bool {
+        !modeManager.modes.isEmpty && modeManager.modes.allSatisfy { mode in
+            mode.websiteDomains.isEmpty && !modeHasLocalAppTargets(mode)
+        }
+    }
+
+    private func modeHasLocalAppTargets(_ mode: FocusMode) -> Bool {
+        #if os(iOS)
+        guard let selection = mode.appSelection else { return false }
+        return !selection.applicationTokens.isEmpty ||
+            !selection.categoryTokens.isEmpty ||
+            !selection.webDomainTokens.isEmpty
+        #else
+        return false
+        #endif
+    }
+
+    private var savedRoutinesSection: some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            Text("Saved")
+                .sectionHeader()
+
+            if modeManager.modes.isEmpty {
+                emptyState
+            } else {
+                VStack(spacing: DesignSystem.Spacing.sm) {
+                    ForEach(modeManager.modes) { mode in
+                        FocusModeRow(
+                            mode: mode,
+                            isSelected: modeManager.selectedMode?.id == mode.id,
+                            onSelect: {
+                                withAnimation(.spring(response: 0.3, dampingFraction: 0.8)) {
+                                    modeManager.selectMode(mode)
+                                }
+                            },
+                            onEdit: {
+                                withAnimation {
+                                    editingModeId = mode.id
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private var starterRoutineKitsSection: some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Starter routines")
+                    .font(DesignSystem.Typography.label)
+                    .foregroundStyle(DesignSystem.Colors.textTertiary)
+
+                Text("Pick one. Edit later.")
+                    .font(DesignSystem.Typography.bodyMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+            }
+
+            ForEach(FocusModeStarterKit.starterKits) { kit in
+                starterKitCard(kit)
+            }
+        }
+    }
+
+    private func starterKitCard(_ kit: FocusModeStarterKit) -> some View {
+        let kitColor = DesignSystem.Colors.accent
+        let existingMode = existingMode(for: kit)
+        let isSelectedKit = modeManager.selectedMode?.id == existingMode?.id
+
+        return HStack(alignment: .center, spacing: DesignSystem.Spacing.sm) {
+            RoutineTargetIconPreview(
+                domains: kit.websiteDomains,
+                fallbackSystemName: kit.icon,
+                accentColor: kitColor,
+                size: 30
+            )
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(kit.title)
+                    .font(DesignSystem.Typography.bodyMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.9)
+
+                Text(starterKitMetadata(kit))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(DesignSystem.Colors.textMuted)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.82)
+            }
+
+            Spacer(minLength: DesignSystem.Spacing.sm)
+
+            Button {
+                applyStarterKit(kit)
+            } label: {
+                Text(starterKitActionTitle(existingMode: existingMode, isSelectedKit: isSelectedKit))
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.background)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                    .frame(width: 78, height: 36)
+                    .background {
+                        Capsule(style: .continuous)
+                            .fill(DesignSystem.Colors.brand)
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(starterKitActionTitle(existingMode: existingMode, isSelectedKit: isSelectedKit)) \(kit.title)")
+        }
+        .padding(.horizontal, DesignSystem.Spacing.sm)
+        .padding(.vertical, 10)
+        .background {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+                .fill(DesignSystem.Colors.backgroundElevated)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+                .strokeBorder(isSelectedKit ? kitColor.opacity(0.55) : DesignSystem.Colors.border, lineWidth: isSelectedKit ? 1.5 : 1)
+        }
+    }
+
+    private func starterKitMetadata(_ kit: FocusModeStarterKit) -> String {
+        var parts = ["\(kit.durationLabel)", "\(kit.websiteDomains.count) sites"]
+        if kit.isStrictMode {
+            parts.append("locked")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private var starterKitAppliedHandoffCard: some View {
+        guard let kit = recentlyAppliedStarterKit else {
+            return AnyView(EmptyView())
+        }
+
+        let kitColor = DesignSystem.Colors.accent
+
+        return AnyView(
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+                HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
+                    Image(systemName: "checkmark.seal.fill")
+                        .font(.system(size: 22, weight: .semibold))
+                        .foregroundStyle(DesignSystem.Colors.success)
+                        .frame(width: 38, height: 38)
+                        .background {
+                            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+                                .fill(DesignSystem.Colors.success.opacity(0.14))
+                        }
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Routine ready")
+                            .font(DesignSystem.Typography.label)
+                            .foregroundStyle(DesignSystem.Colors.success)
+
+                        Text("\(kit.title) is selected")
+                            .font(DesignSystem.Typography.bodyMedium)
+                            .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                        Text(starterKitMetadata(kit).replacingOccurrences(of: " · ", with: ", "))
+                            .font(DesignSystem.Typography.caption)
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+
+                    Spacer(minLength: DesignSystem.Spacing.sm)
+
+                    Button {
+                        withAnimation {
+                            recentlyAppliedStarterKit = nil
+                            recentlyAppliedStarterModeId = nil
+                        }
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(DesignSystem.Colors.textTertiary)
+                            .frame(width: 28, height: 28)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Dismiss routine ready handoff")
+                }
+
+                HStack(spacing: DesignSystem.Spacing.sm) {
+                    Button {
+                        startFocusFromStarterKit()
+                    } label: {
+                        Label("Start Focus", systemImage: ReFocusIconography.Tab.focus)
+                            .font(DesignSystem.Typography.buttonSmall)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(kitColor)
+
+                    Button {
+                        editStarterKitRoutine()
+                    } label: {
+                        Label("Edit Routine", systemImage: "slider.horizontal.3")
+                            .font(DesignSystem.Typography.buttonSmall)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(kitColor)
+                }
+            }
+            .padding(DesignSystem.Spacing.md)
+            .background {
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                    .fill(kitColor.opacity(0.09))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                    .strokeBorder(kitColor.opacity(0.28), lineWidth: 1)
+            }
+        )
+    }
+
+    private func starterKitActionTitle(existingMode: FocusMode?, isSelectedKit: Bool) -> String {
+        existingMode == nil ? "Add" : (isSelectedKit ? "On" : "Use")
+    }
+
+    private func existingMode(for kit: FocusModeStarterKit) -> FocusMode? {
+        modeManager.modes.first { $0.name == kit.title }
+    }
+
+    private func applyStarterKit(_ kit: FocusModeStarterKit) {
+        if let existingMode = existingMode(for: kit) {
+            modeManager.selectMode(existingMode)
+            recentlyAppliedStarterKit = kit
+            recentlyAppliedStarterModeId = existingMode.id
+            return
+        }
+
+        let mode = kit.makeMode()
+        modeManager.addMode(mode)
+        modeManager.selectMode(mode)
+        recentlyAppliedStarterKit = kit
+        recentlyAppliedStarterModeId = mode.id
+    }
+
+    private func startFocusFromStarterKit() {
+        if let id = recentlyAppliedStarterModeId,
+           let mode = modeManager.modes.first(where: { $0.id == id }) {
+            modeManager.selectMode(mode)
+        }
+
+        NotificationCenter.default.post(
+            name: .refocusNavigationRequest,
+            object: nil,
+            userInfo: [
+                ReFocusDeepLinkKey.tab: "focus",
+                ReFocusDeepLinkKey.screen: "start-session"
+            ]
+        )
+        dismiss()
+    }
+
+    private func editStarterKitRoutine() {
+        guard let id = recentlyAppliedStarterModeId else { return }
+        withAnimation {
+            editingModeId = id
+        }
+    }
+
+    @ViewBuilder
+    private var modeSyncStatusCard: some View {
+        if modeSyncManager.hasModeSyncFailure || modeSyncManager.hasPendingModeSync {
+            let isFailure = modeSyncManager.hasModeSyncFailure
+            let statusColor = isFailure ? DesignSystem.Colors.warning : pageAccentColor
+
+            HStack(spacing: DesignSystem.Spacing.md) {
+                ZStack {
+                    RoundedRectangle(cornerRadius: DesignSystem.Radius.sm)
+                        .fill(statusColor.opacity(0.14))
+
+                    if isFailure {
+                        Image(systemName: "exclamationmark.icloud.fill")
+                            .font(.system(size: 18, weight: .semibold))
+                            .foregroundStyle(statusColor)
+                    } else {
+                        ProgressView()
+                            .controlSize(.small)
+                            .tint(statusColor)
+                    }
+                }
+                .frame(width: 40, height: 40)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(isFailure ? "Routine needs retry" : "Saving routine")
+                        .font(DesignSystem.Typography.captionMedium)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+                        .lineLimit(1)
+
+                    Text(isFailure
+                         ? "\(modeSyncManager.modeSyncIssueSummary) has not reached every device."
+                         : "\(modeSyncManager.modeSyncIssueSummary) is updating across Mac and iPhone.")
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .lineLimit(2)
+                }
+
+                Spacer(minLength: DesignSystem.Spacing.sm)
+
+                if isFailure {
+                    Button {
+                        retryModeSync()
+                    } label: {
+                        Label(isRetryingModeSync ? "Retrying" : "Retry", systemImage: "arrow.clockwise")
+                            .font(.system(size: 12, weight: .bold))
+                            .labelStyle(.titleAndIcon)
+                            .foregroundStyle(statusColor)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 7)
+                            .background {
+                                Capsule()
+                                    .fill(statusColor.opacity(0.12))
+                            }
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isRetryingModeSync)
+                    .accessibilityLabel("Retry routine sync")
+                }
+            }
+            .padding(DesignSystem.Spacing.md)
+            .background {
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                    .fill(DesignSystem.Colors.backgroundCard)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                    .strokeBorder(statusColor.opacity(isFailure ? 0.35 : 0.24), lineWidth: 1)
+            }
+        }
+    }
+
+    private func retryModeSync() {
+        guard !isRetryingModeSync else { return }
+        isRetryingModeSync = true
+
+        Task { @MainActor in
+            defer { isRetryingModeSync = false }
+
+            do {
+                _ = try? await SyncCoordinator.shared.bootstrapDeviceSync()
+                try await modeSyncManager.retryPendingModeMutations()
+            } catch {
+                Log.Sync.error("Failed to retry routine sync", error: error)
+            }
+        }
+    }
+
+    private var emptyState: some View {
+        VStack(spacing: DesignSystem.Spacing.md) {
+            Image(systemName: "rectangle.stack.badge.plus")
+                .font(.system(size: 34, weight: .medium))
+                .foregroundStyle(pageAccentColor)
+
+            VStack(spacing: DesignSystem.Spacing.xs) {
+                Text("Create your first routine")
+                    .font(DesignSystem.Typography.subheadline)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                Text("Save time, apps, and sites you can start again.")
+                    .font(DesignSystem.Typography.callout)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
+            }
+
+            Button {
+                isAddingNew = true
+            } label: {
+                Label("New Routine", systemImage: "plus")
+                    .font(DesignSystem.Typography.buttonSmall)
+                    .foregroundStyle(DesignSystem.Colors.background)
+                    .padding(.horizontal, DesignSystem.Spacing.md)
+                    .padding(.vertical, DesignSystem.Spacing.sm)
+                    .background {
+                        Capsule()
+                            .fill(DesignSystem.Colors.accent)
+                    }
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(DesignSystem.Spacing.xl)
+        .background {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                .fill(DesignSystem.Colors.backgroundCard)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
+        }
+    }
 }
 
-// MARK: - Focus Mode Card
+private struct RoutineTargetIconPreview: View {
+    let domains: [String]
+    let fallbackSystemName: String
+    let accentColor: Color
+    let size: CGFloat
+    #if os(iOS)
+    let appSelection: FamilyActivitySelection?
+    #endif
 
-struct FocusModeCard: View {
+    private let maxVisibleTargets = 3
+
+    init(
+        domains: [String],
+        fallbackSystemName: String,
+        accentColor: Color,
+        size: CGFloat
+    ) {
+        self.domains = domains
+        self.fallbackSystemName = fallbackSystemName
+        self.accentColor = accentColor
+        self.size = size
+        #if os(iOS)
+        self.appSelection = nil
+        #endif
+    }
+
+    #if os(iOS)
+    init(
+        domains: [String],
+        fallbackSystemName: String,
+        accentColor: Color,
+        size: CGFloat,
+        appSelection: FamilyActivitySelection? = nil
+    ) {
+        self.domains = domains
+        self.fallbackSystemName = fallbackSystemName
+        self.accentColor = accentColor
+        self.size = size
+        self.appSelection = appSelection
+    }
+    #endif
+
+    var body: some View {
+        #if os(iOS)
+        if hasScreenTimeTargets {
+            screenTimeTargetStack
+        } else if !domains.isEmpty {
+            websiteTargetStack
+        } else {
+            fallbackTile
+        }
+        #else
+        if !domains.isEmpty {
+            websiteTargetStack
+        } else {
+            fallbackTile
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    private var applicationTokens: [ApplicationToken] {
+        appSelection.map { Array($0.applicationTokens) } ?? []
+    }
+
+    private var categoryTokens: [ActivityCategoryToken] {
+        appSelection.map { Array($0.categoryTokens) } ?? []
+    }
+
+    private var webDomainTokens: [WebDomainToken] {
+        appSelection.map { Array($0.webDomainTokens) } ?? []
+    }
+
+    private var screenTimeTargetCount: Int {
+        applicationTokens.count + categoryTokens.count + webDomainTokens.count
+    }
+
+    private var hasScreenTimeTargets: Bool {
+        screenTimeTargetCount > 0
+    }
+
+    @ViewBuilder
+    private var screenTimeTargetStack: some View {
+        if let appSelection {
+            ReFocusScreenTimeTargetIcon(
+                selection: appSelection,
+                size: size,
+                tint: accentColor,
+                showsCountBadge: screenTimeTargetCount > 1,
+                fallbackSystemName: fallbackSystemName
+            )
+        }
+    }
+    #endif
+
+    private var websiteTargetStack: some View {
+        let visibleDomains = Array(domains.prefix(maxVisibleTargets))
+        let extraCount = max(0, domains.count - visibleDomains.count)
+
+        return HStack(spacing: -10) {
+            ForEach(Array(visibleDomains.enumerated()), id: \.offset) { offset, domain in
+                WebsiteFavicon(domain: domain, size: size, style: .standard)
+                    .zIndex(Double(maxVisibleTargets - offset))
+            }
+
+            if extraCount > 0 {
+                extraTargetTile(extraCount)
+                    .zIndex(0)
+            }
+        }
+        .frame(minWidth: size, alignment: .leading)
+    }
+
+    private func extraTargetTile(_ count: Int) -> some View {
+        Text("+\(count)")
+            .font(.system(size: max(10, size * 0.31), weight: .semibold, design: .rounded))
+            .foregroundStyle(DesignSystem.Colors.textMuted)
+            .padding(.horizontal, 4)
+            .frame(height: size)
+            .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private var fallbackTile: some View {
+        RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+            .fill(accentColor.opacity(0.12))
+            .frame(width: size, height: size)
+            .overlay {
+                Image(systemName: fallbackSystemName)
+                    .font(.system(size: size * 0.52, weight: .semibold))
+                    .foregroundStyle(accentColor)
+            }
+    }
+}
+
+// MARK: - Focus Mode Row
+
+struct FocusModeRow: View {
     let mode: FocusMode
     let isSelected: Bool
     let onSelect: () -> Void
     let onEdit: () -> Void
 
     private var modeColor: Color {
-        mode.primaryColor
+        DesignSystem.Colors.accent
     }
 
-    private var modeGradient: ThemeGradient {
-        mode.effectiveGradient
+    private var protectionSummary: String {
+        let websiteCount = mode.websiteDomains.count
+        #if os(iOS)
+        let appCount = mode.appSelection?.applicationTokens.count ?? 0
+        let categoryCount = mode.appSelection?.categoryTokens.count ?? 0
+        let localCount = appCount + categoryCount
+
+        switch (localCount, websiteCount) {
+        case (0, 0):
+            return "No sites yet"
+        case (let local, 0):
+            return "\(local) \(local == 1 ? "app" : "apps")"
+        case (0, let websites):
+            return "\(websites) \(websites == 1 ? "site" : "sites")"
+        case (let local, let websites):
+            return "\(local) \(local == 1 ? "app" : "apps") · \(websites) \(websites == 1 ? "site" : "sites")"
+        }
+        #else
+        if websiteCount == 0 {
+            return "No sites yet"
+        }
+        return "\(websiteCount) \(websiteCount == 1 ? "site" : "sites")"
+        #endif
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            // Main card - tap to select
+        HStack(spacing: DesignSystem.Spacing.xs) {
             Button {
                 onSelect()
             } label: {
-                VStack(spacing: DesignSystem.Spacing.sm) {
-                    // Icon with mode color
+                HStack(spacing: DesignSystem.Spacing.sm) {
                     ZStack {
-                        Image(systemName: mode.icon)
-                            .font(.system(size: 26, weight: .medium))
-                            .foregroundStyle(isSelected ? .white : modeColor)
+                        #if os(iOS)
+                        RoutineTargetIconPreview(
+                            domains: mode.websiteDomains,
+                            fallbackSystemName: mode.icon,
+                            accentColor: modeColor,
+                            size: 40,
+                            appSelection: mode.appSelection
+                        )
+                        #else
+                        RoutineTargetIconPreview(
+                            domains: mode.websiteDomains,
+                            fallbackSystemName: mode.icon,
+                            accentColor: modeColor,
+                            size: 40
+                        )
+                        #endif
+                    }
+                    .frame(width: 40, height: 40)
 
-                        // Strict mode lock badge
-                        if mode.isStrictMode {
-                            VStack {
-                                Spacer()
-                                HStack {
-                                    Spacer()
-                                    Image(systemName: "lock.fill")
-                                        .font(.system(size: 9))
-                                        .foregroundStyle(isSelected ? .white : modeColor)
-                                        .padding(3)
-                                        .background {
-                                            Circle()
-                                                .fill(isSelected ? modeColor : modeColor.opacity(0.2))
-                                        }
-                                        .offset(x: 4, y: 4)
-                                }
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: DesignSystem.Spacing.xs) {
+                            Text(mode.displayName)
+                                .font(DesignSystem.Typography.bodyMedium)
+                                .foregroundStyle(DesignSystem.Colors.textPrimary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.82)
+
+                            if isSelected {
+                                Image(systemName: "checkmark.circle.fill")
+                                    .font(.system(size: 15, weight: .semibold))
+                                    .foregroundStyle(modeColor)
+                                    .accessibilityHidden(true)
+                            }
+
+                            if mode.isStrictMode {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(DesignSystem.Colors.textTertiary)
+                                    .accessibilityLabel("Locked")
                             }
                         }
-                    }
-                    .frame(width: 52, height: 52)
-                    .background {
-                        Circle()
-                            .fill(
-                                isSelected
-                                    ? LinearGradient(
-                                        colors: [
-                                            Color(hex: modeGradient.primaryHex),
-                                            Color(hex: modeGradient.secondaryHex)
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                                    : LinearGradient(
-                                        colors: [
-                                            Color(hex: modeGradient.primaryHex).opacity(0.15),
-                                            Color(hex: modeGradient.secondaryHex).opacity(0.08)
-                                        ],
-                                        startPoint: .topLeading,
-                                        endPoint: .bottomTrailing
-                                    )
-                            )
-                    }
 
-                    // Name
-                    Text(mode.name)
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(AppTheme.textPrimary)
-                        .lineLimit(1)
-
-                    // Duration
-                    Text(mode.durationFormatted)
-                        .font(.system(size: 12))
-                        .foregroundStyle(AppTheme.textSecondary)
+                        Text("\(mode.durationFormatted) routine · \(protectionSummary)")
+                            .font(DesignSystem.Typography.caption)
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
+                            .lineLimit(2)
+                    }
+                    .frame(maxWidth: .infinity)
                 }
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, DesignSystem.Spacing.md)
-                .padding(.horizontal, DesignSystem.Spacing.sm)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
+            .accessibilityLabel("Select \(mode.name) focus mode")
 
-            // Action buttons row
-            HStack(spacing: 0) {
-                Button {
-                    onEdit()
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "pencil")
-                            .font(.system(size: 11))
-                        Text("Edit")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .foregroundStyle(modeColor.opacity(0.8))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, DesignSystem.Spacing.sm)
-                }
-                .buttonStyle(.plain)
-
-                Rectangle()
-                    .fill(modeColor.opacity(0.3))
-                    .frame(width: 1, height: 16)
-
-                Button {
-                    FocusModeManager.shared.duplicateMode(mode)
-                } label: {
-                    HStack(spacing: 4) {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 11))
-                        Text("Copy")
-                            .font(.system(size: 12, weight: .medium))
-                    }
-                    .foregroundStyle(modeColor.opacity(0.8))
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, DesignSystem.Spacing.sm)
-                }
-                .buttonStyle(.plain)
-            }
-            .background(Color(hex: modeGradient.primaryHex).opacity(0.1))
+            rowActionButton(systemName: "pencil", label: "Edit \(mode.name)", action: onEdit)
         }
+        .padding(DesignSystem.Spacing.sm)
         .background {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(
-                    LinearGradient(
-                        colors: isSelected
-                            ? [
-                                Color(hex: modeGradient.primaryHex).opacity(0.6),
-                                Color(hex: modeGradient.secondaryHex).opacity(0.4),
-                                Color(hex: modeGradient.tertiaryHex).opacity(0.25)
-                            ]
-                            : [
-                                Color(hex: modeGradient.primaryHex).opacity(0.25),
-                                Color(hex: modeGradient.secondaryHex).opacity(0.12),
-                                AppTheme.cardBackground
-                            ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                .fill(isSelected ? DesignSystem.Colors.backgroundCardHover : DesignSystem.Colors.backgroundCard)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(
-                    LinearGradient(
-                        colors: isSelected
-                            ? [modeColor, modeColor.opacity(0.7)]
-                            : [modeColor.opacity(0.4), modeColor.opacity(0.2)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: isSelected ? 2 : 1
-                )
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                .strokeBorder(isSelected ? modeColor.opacity(0.55) : DesignSystem.Colors.border, lineWidth: isSelected ? 1.5 : 1)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+    }
+
+    private func statusPill(_ title: String, color: Color, icon: String) -> some View {
+        Label(title, systemImage: icon)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(color)
+            .labelStyle(.titleAndIcon)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
+            .background {
+                Capsule()
+                    .fill(color.opacity(0.12))
+            }
+    }
+
+    private func rowActionButton(systemName: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .frame(width: 34, height: 34)
+                .background {
+                    Circle()
+                        .fill(DesignSystem.Colors.backgroundSubtle)
+                }
+                .overlay {
+                    Circle()
+                        .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 }
 
@@ -324,6 +884,7 @@ struct FocusModeEditorView: View {
     @State private var newWebsite: String = ""
     @State private var showingPaywall = false
     @State private var showingStrictModeWarning = false
+    @State private var showingStyleControls = false
     @StateObject private var premiumManager = PremiumManager.shared
 
     #if os(iOS)
@@ -354,8 +915,22 @@ struct FocusModeEditorView: View {
     }
 
     private var modeColor: Color {
-        Color(hex: selectedGradient.primaryHex)
+        DesignSystem.Colors.accent
     }
+
+    #if os(iOS)
+    private var hasAppSelection: Bool {
+        !appSelection.applicationTokens.isEmpty ||
+        !appSelection.categoryTokens.isEmpty ||
+        !appSelection.webDomainTokens.isEmpty
+    }
+
+    private var localScreenTimeTargetCount: Int {
+        appSelection.applicationTokens.count +
+        appSelection.categoryTokens.count +
+        appSelection.webDomainTokens.count
+    }
+    #endif
 
     var body: some View {
         NavigationStack {
@@ -364,16 +939,13 @@ struct FocusModeEditorView: View {
                     .ignoresSafeArea()
 
                 ScrollView {
-                    VStack(spacing: DesignSystem.Spacing.xl) {
-                        // Preview
-                        previewCard
-
+                    VStack(spacing: DesignSystem.Spacing.lg) {
                         // Name
                         VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
-                            Text("NAME")
+                            Text("Name")
                                 .sectionHeader()
 
-                            TextField("Mode name", text: $name)
+                            TextField("Routine name", text: $name)
                                 .textFieldStyle(.plain)
                                 .font(DesignSystem.Typography.body)
                                 .foregroundStyle(DesignSystem.Colors.textPrimary)
@@ -390,7 +962,7 @@ struct FocusModeEditorView: View {
 
                         // Duration
                         VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
-                            Text("DURATION")
+                            Text("Duration")
                                 .sectionHeader()
 
                             #if os(iOS)
@@ -403,147 +975,39 @@ struct FocusModeEditorView: View {
                                 label: "",
                                 hours: $hours,
                                 minutes: $minutes,
-                                accentColor: Color(hex: selectedGradient.primaryHex)
+                                accentColor: modeColor
                             )
                             #endif
-                        }
-
-                        // Icon
-                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                            Text("ICON")
-                                .sectionHeader()
-
-                            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: DesignSystem.Spacing.sm) {
-                                ForEach(FocusModeIcon.allCases, id: \.rawValue) { icon in
-                                    iconButton(icon: icon.rawValue)
-                                }
-                            }
-                        }
-
-                        // Color
-                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                            Text("COLOR")
-                                .sectionHeader()
-
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: DesignSystem.Spacing.sm) {
-                                    ForEach(ThemeGradient.allCases, id: \.self) { gradient in
-                                        gradientButton(gradient)
-                                    }
-                                }
-                                .padding(.horizontal, 2)
-                            }
-                        }
-
-                        // Strict Mode
-                        HStack {
-                            HStack {
-                                Image(systemName: "lock.fill")
-                                    .foregroundStyle(modeColor)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    HStack(spacing: DesignSystem.Spacing.xs) {
-                                        Text("Strict Mode")
-                                            .font(DesignSystem.Typography.bodyMedium)
-                                            .foregroundStyle(DesignSystem.Colors.textPrimary)
-
-                                        if !premiumManager.isPremium {
-                                            Text("PRO")
-                                                .font(.system(size: 9, weight: .bold))
-                                                .foregroundStyle(.white)
-                                                .padding(.horizontal, 6)
-                                                .padding(.vertical, 2)
-                                                .background {
-                                                    Capsule()
-                                                        .fill(modeColor)
-                                                }
-                                        }
-                                    }
-                                    Text("Can't end session early")
-                                        .font(DesignSystem.Typography.caption)
-                                        .foregroundStyle(DesignSystem.Colors.textSecondary)
-                                }
-                            }
-
-                            Spacer()
-
-                            Toggle("", isOn: Binding(
-                                get: { isStrictMode },
-                                set: { newValue in
-                                    if newValue {
-                                        if premiumManager.isPremium {
-                                            showingStrictModeWarning = true
-                                        } else {
-                                            showingPaywall = true
-                                        }
-                                    } else {
-                                        isStrictMode = false
-                                    }
-                                }
-                            ))
-                            .tint(modeColor)
-                            .labelsHidden()
-                        }
-                        .padding(DesignSystem.Spacing.md)
-                        .background {
-                            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                                .fill(DesignSystem.Colors.backgroundCard)
-                        }
-                        .sheet(isPresented: $showingPaywall) {
-                            PremiumPaywallView()
-                        }
-                        .alert("Enable Strict Mode?", isPresented: $showingStrictModeWarning) {
-                            Button("Cancel", role: .cancel) {}
-                            Button("Enable") {
-                                isStrictMode = true
-                            }
-                        } message: {
-                            Text("Once a session starts, you won't be able to end it early or disable blocking. This helps you stay committed to your focus goals.\n\nAre you sure you want to enable Strict Mode?")
                         }
 
                         // Apps to block (iOS only)
                         #if os(iOS)
                         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                            Text("BLOCK APPS")
-                                .sectionHeader()
+                            HStack {
+                                Text("Apps")
+                                    .sectionHeader()
+                            }
 
                             Button {
                                 showingAppPicker = true
                             } label: {
-                                HStack {
-                                    // Show app icons if any selected
-                                    if !appSelection.applicationTokens.isEmpty {
-                                        HStack(spacing: -6) {
-                                            ForEach(Array(appSelection.applicationTokens.prefix(4).enumerated()), id: \.offset) { _, token in
-                                                Label(token)
-                                                    .labelStyle(.iconOnly)
-                                                    .scaleEffect(0.55)
-                                                    .frame(width: 28, height: 28)
-                                                    .clipShape(Circle())
-                                            }
-                                            if appSelection.applicationTokens.count > 4 {
-                                                Text("+\(appSelection.applicationTokens.count - 4)")
-                                                    .font(.system(size: 10, weight: .semibold))
-                                                    .foregroundStyle(DesignSystem.Colors.textTertiary)
-                                                    .frame(width: 28, height: 28)
-                                                    .background {
-                                                        Circle()
-                                                            .fill(DesignSystem.Colors.backgroundElevated)
-                                                    }
-                                            }
-                                        }
-                                    } else {
-                                        Image(systemName: "app.badge")
-                                            .font(.system(size: 18))
-                                            .foregroundStyle(modeColor)
+                                    HStack(spacing: DesignSystem.Spacing.md) {
+                                        if hasAppSelection {
+                                            ReFocusScreenTimeTargetIcon(
+                                                selection: appSelection,
+                                                size: 34,
+                                                tint: modeColor
+                                            )
+                                        } else {
+                                            ReFocusTargetMark(kind: .apps, size: 34, tint: modeColor)
                                     }
 
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text("Select Apps")
+                                    VStack(alignment: .leading, spacing: 3) {
+                                        Text(hasAppSelection ? "Change apps" : "Choose apps")
                                             .font(DesignSystem.Typography.bodyMedium)
                                             .foregroundStyle(DesignSystem.Colors.textPrimary)
 
-                                        let appCount = appSelection.applicationTokens.count + appSelection.categoryTokens.count
-                                        Text(appCount > 0 ? "\(appCount) app\(appCount == 1 ? "" : "s") selected" : "No apps selected")
+                                        Text(hasAppSelection ? "\(localScreenTimeTargetCount) selected. Deselect below." : "Only iPhone.")
                                             .font(DesignSystem.Typography.caption)
                                             .foregroundStyle(DesignSystem.Colors.textSecondary)
                                     }
@@ -561,13 +1025,25 @@ struct FocusModeEditorView: View {
                                 }
                             }
                             .buttonStyle(.plain)
+                            .accessibilityLabel(hasAppSelection ? "Change \(localScreenTimeTargetCount) selected blockers. Deselect items below." : "Choose apps for this routine")
+
+                            if hasAppSelection {
+                                AppSelectionRemovalRail(
+                                    selection: appSelection,
+                                    accentColor: modeColor,
+                                    onClearAll: clearAppSelection,
+                                    onRemoveApplication: removeApplicationToken,
+                                    onRemoveCategory: removeCategoryToken,
+                                    onRemoveWebDomain: removeWebDomainToken
+                                )
+                            }
                         }
                         #endif
 
                         // Websites to block
                         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
                             HStack {
-                                Text("BLOCK WEBSITES")
+                                Text("Websites")
                                     .sectionHeader()
 
                                 Spacer()
@@ -582,7 +1058,7 @@ struct FocusModeEditorView: View {
                             }
 
                             if websiteDomains.isEmpty {
-                                Text("No websites added")
+                                Text("Add sites for Mac and iPhone.")
                                     .font(DesignSystem.Typography.caption)
                                     .foregroundStyle(DesignSystem.Colors.textTertiary)
                                     .frame(maxWidth: .infinity)
@@ -621,6 +1097,10 @@ struct FocusModeEditorView: View {
                             }
                         }
 
+                        strictModeSection
+
+                        routineStyleSection
+
                         // Delete button (only for existing modes)
                         if existingMode != nil, onDelete != nil {
                             Button(role: .destructive) {
@@ -628,7 +1108,7 @@ struct FocusModeEditorView: View {
                             } label: {
                                 HStack {
                                     Image(systemName: "trash")
-                                    Text("Delete Mode")
+                                    Text("Delete Routine")
                                 }
                                 .foregroundStyle(DesignSystem.Colors.destructive)
                             }
@@ -636,9 +1116,11 @@ struct FocusModeEditorView: View {
                         }
                     }
                     .padding(DesignSystem.Spacing.lg)
+                    .frame(maxWidth: DesignSystem.Sizes.iOSReadableMaxWidth)
+                    .frame(maxWidth: .infinity)
                 }
             }
-            .navigationTitle(existingMode == nil ? "New Mode" : "Edit Mode")
+            .navigationTitle(existingMode == nil ? "New Routine" : "Edit Routine")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -709,64 +1191,218 @@ struct FocusModeEditorView: View {
         newWebsite = ""
     }
 
-    private var previewCard: some View {
-        ZStack {
-            // Dynamic gradient based on selected gradient
-            RoundedRectangle(cornerRadius: 20)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(hex: selectedGradient.primaryHex),
-                            Color(hex: selectedGradient.secondaryHex).opacity(0.8),
-                            Color(hex: selectedGradient.tertiaryHex).opacity(0.6)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
+    #if os(iOS)
+    private func clearAppSelection() {
+        appSelection = FamilyActivitySelection()
+    }
 
-            VStack(spacing: DesignSystem.Spacing.sm) {
-                ZStack {
-                    Image(systemName: selectedIcon)
-                        .font(.system(size: 32, weight: .medium))
-                        .foregroundStyle(.white)
+    private func removeApplicationToken(_ token: ApplicationToken) {
+        var selection = appSelection
+        selection.applicationTokens.remove(token)
+        appSelection = selection
+    }
 
-                    if isStrictMode {
-                        VStack {
-                            Spacer()
-                            HStack {
-                                Spacer()
-                                Image(systemName: "lock.fill")
-                                    .font(.system(size: 10))
-                                    .foregroundStyle(.white)
-                                    .padding(4)
-                                    .background {
-                                        Circle()
-                                            .fill(.white.opacity(0.3))
-                                    }
-                                    .offset(x: 4, y: 4)
-                            }
+    private func removeCategoryToken(_ token: ActivityCategoryToken) {
+        var selection = appSelection
+        selection.categoryTokens.remove(token)
+        appSelection = selection
+    }
+
+    private func removeWebDomainToken(_ token: WebDomainToken) {
+        var selection = appSelection
+        selection.webDomainTokens.remove(token)
+        appSelection = selection
+    }
+    #endif
+
+    private var strictModeSection: some View {
+        HStack {
+            HStack {
+                Image(systemName: "lock.fill")
+                    .foregroundStyle(modeColor)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: DesignSystem.Spacing.xs) {
+                        Text("Strict Mode")
+                            .font(DesignSystem.Typography.bodyMedium)
+                            .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                        if !premiumManager.isPremium {
+                            Text("Plan")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.white)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background {
+                                    Capsule()
+                                        .fill(modeColor)
+                                }
                         }
                     }
-                }
-                .frame(width: 64, height: 64)
-                .background {
-                    Circle()
-                        .fill(.white.opacity(0.2))
-                }
 
-                Text(name.isEmpty ? "Mode Name" : name)
-                    .font(DesignSystem.Typography.bodyMedium)
-                    .foregroundStyle(.white)
-
-                Text(formatDuration())
-                    .font(DesignSystem.Typography.caption)
-                    .foregroundStyle(.white.opacity(0.8))
+                    Text("Can't end session early")
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                }
             }
-            .padding(DesignSystem.Spacing.lg)
+
+            Spacer()
+
+            Toggle("", isOn: Binding(
+                get: { isStrictMode },
+                set: { newValue in
+                    if newValue {
+                        if premiumManager.isPremium {
+                            showingStrictModeWarning = true
+                        } else {
+                            showingPaywall = true
+                        }
+                    } else {
+                        isStrictMode = false
+                    }
+                }
+            ))
+            .tint(modeColor)
+            .labelsHidden()
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 150)
+        .padding(DesignSystem.Spacing.md)
+        .background {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+                .fill(DesignSystem.Colors.backgroundCard)
+        }
+        .sheet(isPresented: $showingPaywall) {
+            PremiumPaywallView()
+        }
+        .alert("Enable Strict Mode?", isPresented: $showingStrictModeWarning) {
+            Button("Cancel", role: .cancel) {}
+            Button("Enable") {
+                isStrictMode = true
+            }
+        } message: {
+            Text("Once a session starts, you won't be able to end it early or disable blocking. This helps you stay committed to your focus goals.\n\nAre you sure you want to enable Strict Mode?")
+        }
+    }
+
+    private var routineStyleSection: some View {
+        DisclosureGroup(isExpanded: $showingStyleControls) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 6), spacing: DesignSystem.Spacing.sm) {
+                ForEach(FocusModeIcon.allCases, id: \.rawValue) { icon in
+                    iconButton(icon: icon.rawValue)
+                }
+            }
+            .padding(.top, DesignSystem.Spacing.sm)
+        } label: {
+            HStack(spacing: DesignSystem.Spacing.sm) {
+                Image(systemName: selectedIcon)
+                    .font(.system(size: 18, weight: .medium))
+                    .symbolRenderingMode(.monochrome)
+                    .foregroundStyle(modeColor)
+                    .frame(width: 28, height: 28)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Style")
+                        .font(DesignSystem.Typography.bodyMedium)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                    Text("Optional")
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textTertiary)
+                }
+
+                Spacer()
+            }
+        }
+        .font(DesignSystem.Typography.bodyMedium)
+        .tint(DesignSystem.Colors.textSecondary)
+        .padding(DesignSystem.Spacing.md)
+        .background {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+                .fill(DesignSystem.Colors.backgroundCard)
+        }
+    }
+
+    private var previewCard: some View {
+        HStack(spacing: DesignSystem.Spacing.md) {
+            ZStack {
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+                    .fill(modeColor.opacity(0.18))
+
+                Image(systemName: selectedIcon)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(modeColor)
+            }
+            .frame(width: 58, height: 58)
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: DesignSystem.Spacing.xs) {
+                    Text(name.isEmpty ? "New routine" : name)
+                        .font(DesignSystem.Typography.subheadline)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+                        .lineLimit(1)
+
+                    if isStrictMode {
+                        Image(systemName: "lock.fill")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.textTertiary)
+                            .accessibilityLabel("Locked")
+                    }
+                }
+
+                Text("\(formatDuration()) routine · \(editedProtectionSummary)")
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .lineLimit(2)
+
+                if !isValid {
+                    Text(name.trimmingCharacters(in: .whitespaces).isEmpty ? "Name this routine before saving." : "Choose a duration before saving.")
+                        .font(DesignSystem.Typography.captionMedium)
+                        .foregroundStyle(DesignSystem.Colors.caution)
+                }
+            }
+
+            Spacer(minLength: DesignSystem.Spacing.sm)
+
+            Text("Preview")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(modeColor)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background {
+                    Capsule()
+                        .fill(modeColor.opacity(0.12))
+                }
+        }
+        .padding(DesignSystem.Spacing.md)
+        .background {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                .fill(DesignSystem.Colors.backgroundCard)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                .strokeBorder(modeColor.opacity(0.36), lineWidth: 1)
+        }
+    }
+
+    private var editedProtectionSummary: String {
+        let websiteCount = websiteDomains.count
+        #if os(iOS)
+        let localCount = appSelection.applicationTokens.count + appSelection.categoryTokens.count
+        switch (localCount, websiteCount) {
+        case (0, 0):
+            return "No sites yet"
+        case (let local, 0):
+            return "\(local) \(local == 1 ? "app" : "apps")"
+        case (0, let websites):
+            return "\(websites) \(websites == 1 ? "site" : "sites")"
+        case (let local, let websites):
+            return "\(local) \(local == 1 ? "app" : "apps") · \(websites) \(websites == 1 ? "site" : "sites")"
+        }
+        #else
+        if websiteCount == 0 {
+            return "No sites yet"
+        }
+        return "\(websiteCount) \(websiteCount == 1 ? "site" : "sites")"
+        #endif
     }
 
     private func durationPicker(label: String, value: Binding<Int>, range: Range<Int>) -> some View {
@@ -807,44 +1443,12 @@ struct FocusModeEditorView: View {
                 .frame(width: 44, height: 44)
                 .background {
                     Circle()
-                        .fill(selectedIcon == icon ? Color(hex: selectedGradient.primaryHex) : DesignSystem.Colors.backgroundCard)
+                        .fill(selectedIcon == icon ? modeColor : DesignSystem.Colors.backgroundCard)
                 }
                 .overlay {
                     Circle()
                         .strokeBorder(selectedIcon == icon ? Color.clear : DesignSystem.Colors.border, lineWidth: 1)
                 }
-        }
-        .buttonStyle(.plain)
-    }
-
-    private func gradientButton(_ gradient: ThemeGradient) -> some View {
-        let isSelected = selectedGradient == gradient
-
-        return Button {
-            withAnimation(.spring(response: 0.2, dampingFraction: 0.8)) {
-                selectedGradient = gradient
-            }
-        } label: {
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(hex: gradient.primaryHex),
-                            Color(hex: gradient.secondaryHex),
-                            Color(hex: gradient.tertiaryHex)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: 44, height: 44)
-                .overlay {
-                    if isSelected {
-                        Circle()
-                            .strokeBorder(.white, lineWidth: 3)
-                    }
-                }
-                .shadow(color: Color(hex: gradient.primaryHex).opacity(isSelected ? 0.5 : 0), radius: 8)
         }
         .buttonStyle(.plain)
     }

@@ -13,19 +13,67 @@ final class FocusModeSyncManager: ObservableObject {
     @Published private(set) var isConnected: Bool = false
     @Published private(set) var syncError: Error?
     @Published private(set) var lastSyncedAt: Date?
+    @Published private(set) var pendingModeSyncIds: Set<UUID> = []
+    @Published private(set) var failedModeSyncIds: Set<UUID> = []
+    @Published private(set) var pendingRemoteDeleteModeIds: Set<UUID> = []
 
     // MARK: - Private
 
     private var realtimeChannel: RealtimeChannelV2?
+    private var realtimeTask: Task<Void, Never>?
+    private var subscriptionID = UUID()
     private let supabase = SupabaseManager.shared
+    private let premium = PremiumManager.shared
     private var modeManager: FocusModeManager { FocusModeManager.shared }
+    private static let pendingRemoteDeleteModeIdsKey = "pendingRemoteFocusModeDeletes"
 
-    private init() {}
+    private init() {
+        loadPendingRemoteDeleteModeIds()
+    }
+
+    // MARK: - Computed Properties
+
+    var canAttemptPremiumSync: Bool {
+        canUsePremiumSync
+    }
+
+    var focusModes: [FocusMode] {
+        modeManager.modes
+    }
+
+    var hasPendingModeSync: Bool {
+        !pendingModeSyncIds.isEmpty || !pendingRemoteDeleteModeIds.isEmpty
+    }
+
+    var hasModeSyncFailure: Bool {
+        !failedModeSyncIds.isEmpty || hasVisibleSyncError
+    }
+
+    var modeSyncIssueSummary: String {
+        if !failedModeSyncIds.isEmpty {
+            return modeSummary(failedModeSyncIds)
+        }
+
+        if !pendingRemoteDeleteModeIds.isEmpty {
+            return modeSummary(pendingRemoteDeleteModeIds)
+        }
+
+        if !pendingModeSyncIds.isEmpty {
+            return modeSummary(pendingModeSyncIds)
+        }
+
+        return "Routine changes"
+    }
 
     // MARK: - Subscription
 
     /// Subscribe to mode changes for the current user
     func subscribe() async throws {
+        await unsubscribe()
+        let subscriptionID = UUID()
+        self.subscriptionID = subscriptionID
+
+        try requirePremiumSyncEntitlement()
         let userId = try supabase.requireUserId()
 
         // First, sync modes from server
@@ -38,14 +86,19 @@ final class FocusModeSyncManager: ObservableObject {
             AnyAction.self,
             schema: "public",
             table: "focus_modes",
-            filter: "user_id=eq.\(userId.uuidString)"
+            filter: .eq("user_id", value: userId)
         )
 
-        await channel.subscribe()
+        try await channel.subscribeWithError()
 
-        Task {
+        guard self.subscriptionID == subscriptionID else {
+            await channel.unsubscribe()
+            return
+        }
+
+        realtimeTask = Task { [weak self] in
             for await change in changes {
-                await handleRealtimeChange(change)
+                await self?.handleRealtimeChange(change)
             }
         }
 
@@ -55,6 +108,9 @@ final class FocusModeSyncManager: ObservableObject {
 
     /// Unsubscribe from realtime updates
     func unsubscribe() async {
+        subscriptionID = UUID()
+        realtimeTask?.cancel()
+        realtimeTask = nil
         await realtimeChannel?.unsubscribe()
         realtimeChannel = nil
         isConnected = false
@@ -64,61 +120,122 @@ final class FocusModeSyncManager: ObservableObject {
 
     /// Push a new mode to the server
     func pushMode(_ mode: FocusMode) async throws {
+        try requirePremiumSyncEntitlement()
         guard let userId = supabase.currentUserId else { return }
 
-        let record = FocusModeRecord(from: mode, userId: userId)
-
-        try await supabase.client.from("focus_modes")
-            .upsert(record, onConflict: "id")
-            .execute()
-
-        lastSyncedAt = Date()
+        recordPendingModeSync(mode.id)
+        do {
+            try await upsertModeRemote(mode, userId: userId)
+            recordSuccessfulModeSync(mode.id)
+            lastSyncedAt = Date()
+        } catch {
+            recordFailedModeSync(mode.id, error: error)
+            throw error
+        }
     }
 
     /// Push updated mode to the server
     func updateMode(_ mode: FocusMode) async throws {
+        try requirePremiumSyncEntitlement()
         guard let userId = supabase.currentUserId else { return }
 
-        let record = FocusModeRecord(from: mode, userId: userId)
-
-        try await supabase.client.from("focus_modes")
-            .update(record)
-            .eq("id", value: mode.id.uuidString)
-            .execute()
-
-        lastSyncedAt = Date()
+        recordPendingModeSync(mode.id)
+        do {
+            try await updateModeRemote(mode, userId: userId)
+            recordSuccessfulModeSync(mode.id)
+            lastSyncedAt = Date()
+        } catch {
+            recordFailedModeSync(mode.id, error: error)
+            throw error
+        }
     }
 
     /// Delete mode from server
     func deleteMode(_ mode: FocusMode) async throws {
-        guard supabase.isAuthenticated else { return }
+        try requirePremiumSyncEntitlement()
+        guard let userId = supabase.currentUserId else { return }
 
-        try await supabase.client.from("focus_modes")
-            .delete()
-            .eq("id", value: mode.id.uuidString)
-            .execute()
+        pendingRemoteDeleteModeIds.insert(mode.id)
+        savePendingRemoteDeleteModeIds()
+        recordPendingModeSync(mode.id)
 
-        lastSyncedAt = Date()
+        do {
+            try await deleteModeRemote(id: mode.id, userId: userId)
+            pendingRemoteDeleteModeIds.remove(mode.id)
+            savePendingRemoteDeleteModeIds()
+            recordSuccessfulModeSync(mode.id)
+            lastSyncedAt = Date()
+        } catch {
+            recordFailedModeSync(mode.id, error: error)
+            throw error
+        }
     }
 
     /// Full sync - push all local modes to server
     func pushAllModes() async throws {
+        try requirePremiumSyncEntitlement()
         guard let userId = supabase.currentUserId else { return }
 
-        let records = modeManager.modes.map { FocusModeRecord(from: $0, userId: userId) }
+        var firstSyncError: Error?
+        do {
+            try await processPendingRemoteDeletes(userId: userId)
+        } catch {
+            firstSyncError = error
+        }
 
-        for record in records {
-            try await supabase.client.from("focus_modes")
-                .upsert(record, onConflict: "id")
-                .execute()
+        for mode in modeManager.modes where !pendingRemoteDeleteModeIds.contains(mode.id) {
+            recordPendingModeSync(mode.id)
+            do {
+                try await upsertModeRemote(mode, userId: userId)
+                recordSuccessfulModeSync(mode.id)
+            } catch {
+                recordFailedModeSync(mode.id, error: error)
+                if firstSyncError == nil {
+                    firstSyncError = error
+                }
+            }
         }
 
         lastSyncedAt = Date()
+
+        if let firstSyncError {
+            throw firstSyncError
+        }
+    }
+
+    /// Retry queued routine mutations that could not reach Supabase earlier.
+    func retryPendingModeMutations() async throws {
+        try requirePremiumSyncEntitlement()
+        guard let userId = supabase.currentUserId else { return }
+
+        var firstSyncError: Error?
+        do {
+            try await processPendingRemoteDeletes(userId: userId)
+        } catch {
+            firstSyncError = error
+        }
+
+        do {
+            try await pushAllModes()
+        } catch {
+            if firstSyncError == nil {
+                firstSyncError = error
+            }
+        }
+
+        if let firstSyncError {
+            throw firstSyncError
+        }
     }
 
     // MARK: - Private Methods
 
     private func syncFromServer(userId: UUID) async {
+        guard canUsePremiumSync else {
+            syncError = SyncCoordinatorError.premiumRequired
+            return
+        }
+
         do {
             let response: [FocusModeRecord] = try await supabase.client
                 .from("focus_modes")
@@ -129,7 +246,7 @@ final class FocusModeSyncManager: ObservableObject {
                 .value
 
             // Merge server modes with local (preserving local app selections)
-            await mergeServerModes(response)
+            await mergeServerModes(response.filter { !pendingRemoteDeleteModeIds.contains($0.id) })
             lastSyncedAt = Date()
         } catch {
             syncError = error
@@ -138,7 +255,7 @@ final class FocusModeSyncManager: ObservableObject {
     }
 
     private func mergeServerModes(_ serverRecords: [FocusModeRecord]) async {
-        var localModes = modeManager.modes
+        let localModes = modeManager.modes
 
         for record in serverRecords {
             if let localIndex = localModes.firstIndex(where: { $0.id == record.id }) {
@@ -147,19 +264,25 @@ final class FocusModeSyncManager: ObservableObject {
                 #if os(iOS)
                 updatedMode.appSelectionData = localModes[localIndex].appSelectionData
                 #endif
-                modeManager.updateMode(updatedMode)
+                modeManager.upsertModeFromSync(updatedMode)
             } else {
                 // New mode from server
-                modeManager.addMode(record.toFocusMode())
+                modeManager.upsertModeFromSync(record.toFocusMode())
             }
         }
 
         // Push local-only modes to server
         let serverIds = Set(serverRecords.map { $0.id })
-        let localOnlyModes = localModes.filter { !serverIds.contains($0.id) }
+        let localOnlyModes = localModes.filter {
+            !serverIds.contains($0.id) && !pendingRemoteDeleteModeIds.contains($0.id)
+        }
 
         for mode in localOnlyModes {
-            try? await pushMode(mode)
+            do {
+                try await pushMode(mode)
+            } catch {
+                Log.Sync.error("Failed to push local-only focus mode", error: error)
+            }
         }
     }
 
@@ -167,21 +290,25 @@ final class FocusModeSyncManager: ObservableObject {
         switch change {
         case .insert(let action):
             if let record = try? action.decodeRecord(as: FocusModeRecord.self, decoder: JSONDecoder()) {
+                guard !pendingRemoteDeleteModeIds.contains(record.id) else { return }
+
                 // Only add if not already present
                 if !modeManager.modes.contains(where: { $0.id == record.id }) {
-                    modeManager.addMode(record.toFocusMode())
+                    modeManager.upsertModeFromSync(record.toFocusMode())
                 }
             }
 
         case .update(let action):
             if let record = try? action.decodeRecord(as: FocusModeRecord.self, decoder: JSONDecoder()) {
+                guard !pendingRemoteDeleteModeIds.contains(record.id) else { return }
+
                 if let existingIndex = modeManager.modes.firstIndex(where: { $0.id == record.id }) {
                     var updatedMode = record.toFocusMode()
                     // Preserve local app selection
                     #if os(iOS)
                     updatedMode.appSelectionData = modeManager.modes[existingIndex].appSelectionData
                     #endif
-                    modeManager.updateMode(updatedMode)
+                    modeManager.upsertModeFromSync(updatedMode)
                 }
             }
 
@@ -189,13 +316,151 @@ final class FocusModeSyncManager: ObservableObject {
             let oldRecord = action.oldRecord
             if let idString = oldRecord["id"]?.stringValue,
                let id = UUID(uuidString: idString) {
-                if let mode = modeManager.modes.first(where: { $0.id == id }) {
-                    modeManager.deleteMode(mode)
+                if pendingRemoteDeleteModeIds.remove(id) != nil {
+                    savePendingRemoteDeleteModeIds()
+                    recordSuccessfulModeSync(id)
+                }
+                modeManager.deleteModeFromSync(id: id)
+            }
+        }
+    }
+
+    private func savePendingRemoteDeleteModeIds() {
+        let ids = pendingRemoteDeleteModeIds.map(\.uuidString).sorted()
+        guard let data = try? JSONEncoder().encode(ids) else { return }
+        UserDefaults.standard.set(data, forKey: Self.pendingRemoteDeleteModeIdsKey)
+    }
+
+    private func loadPendingRemoteDeleteModeIds() {
+        guard let data = UserDefaults.standard.data(forKey: Self.pendingRemoteDeleteModeIdsKey),
+              let idStrings = try? JSONDecoder().decode([String].self, from: data) else {
+            return
+        }
+
+        pendingRemoteDeleteModeIds = Set(idStrings.compactMap(UUID.init(uuidString:)))
+        pendingModeSyncIds.formUnion(pendingRemoteDeleteModeIds)
+    }
+
+    private func upsertModeRemote(_ mode: FocusMode, userId: UUID) async throws {
+        let record = FocusModeRecord(from: mode, userId: userId)
+
+        try await supabase.client.from("focus_modes")
+            .upsert(record, onConflict: "id")
+            .execute()
+    }
+
+    private func updateModeRemote(_ mode: FocusMode, userId: UUID) async throws {
+        let record = FocusModeRecord(from: mode, userId: userId)
+
+        try await supabase.client.from("focus_modes")
+            .update(record)
+            .eq("id", value: mode.id.uuidString)
+            .eq("user_id", value: userId.uuidString)
+            .execute()
+    }
+
+    private func deleteModeRemote(id: UUID, userId: UUID) async throws {
+        try await supabase.client.from("focus_modes")
+            .delete()
+            .eq("id", value: id.uuidString)
+            .eq("user_id", value: userId.uuidString)
+            .execute()
+    }
+
+    private func processPendingRemoteDeletes(userId: UUID) async throws {
+        guard !pendingRemoteDeleteModeIds.isEmpty else { return }
+
+        var firstSyncError: Error?
+        for id in pendingRemoteDeleteModeIds.sorted(by: { $0.uuidString < $1.uuidString }) {
+            recordPendingModeSync(id)
+            do {
+                try await deleteModeRemote(id: id, userId: userId)
+                pendingRemoteDeleteModeIds.remove(id)
+                savePendingRemoteDeleteModeIds()
+                recordSuccessfulModeSync(id)
+            } catch {
+                recordFailedModeSync(id, error: error)
+                if firstSyncError == nil {
+                    firstSyncError = error
                 }
             }
+        }
 
+        if let firstSyncError {
+            throw firstSyncError
+        }
+    }
+
+    private func recordPendingModeSync(_ id: UUID) {
+        pendingModeSyncIds.insert(id)
+        failedModeSyncIds.remove(id)
+    }
+
+    private func recordSuccessfulModeSync(_ id: UUID) {
+        pendingModeSyncIds.remove(id)
+        failedModeSyncIds.remove(id)
+
+        if failedModeSyncIds.isEmpty {
+            syncError = nil
+        }
+    }
+
+    private func recordFailedModeSync(_ id: UUID, error: Error) {
+        pendingModeSyncIds.remove(id)
+        failedModeSyncIds.insert(id)
+        syncError = error
+    }
+
+    private var hasVisibleSyncError: Bool {
+        guard let syncError else { return false }
+        return !isPremiumRequiredError(syncError)
+    }
+
+    private func isPremiumRequiredError(_ error: Error) -> Bool {
+        guard let coordinatorError = error as? SyncCoordinatorError else { return false }
+
+        switch coordinatorError {
+        case .premiumRequired:
+            return true
+        }
+    }
+
+    private func modeSummary(_ ids: Set<UUID>) -> String {
+        let names = ids.compactMap { id in
+            modeManager.modes
+                .first { $0.id == id }?
+                .name
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+            .filter { !$0.isEmpty }
+            .sorted()
+
+        switch ids.count {
+        case 0:
+            return "Routine changes"
+        case 1:
+            return names.first ?? "Deleted routine"
+        case 2:
+            if names.count == 2 {
+                return "\(names[0]) and \(names[1])"
+            }
+            return "2 routines"
         default:
-            break
+            if let firstName = names.first {
+                return "\(firstName) and \(ids.count - 1) other routines"
+            }
+            return "\(ids.count) routines"
+        }
+    }
+
+    private var canUsePremiumSync: Bool {
+        supabase.isAuthenticated && premium.isPremium
+    }
+
+    private func requirePremiumSyncEntitlement() throws {
+        guard canUsePremiumSync else {
+            syncError = SyncCoordinatorError.premiumRequired
+            throw SyncCoordinatorError.premiumRequired
         }
     }
 }
@@ -251,7 +516,7 @@ struct FocusModeRecord: Codable {
     }
 
     func toFocusMode() -> FocusMode {
-        var mode = FocusMode(
+        FocusMode(
             id: id,
             name: name,
             icon: icon,
@@ -261,8 +526,5 @@ struct FocusModeRecord: Codable {
             isStrictMode: isStrictMode,
             websiteDomains: websiteDomains
         )
-        // Note: createdAt and lastUsedAt are set in init, we need to override
-        // This is a limitation - the struct doesn't expose setters for these
-        return mode
     }
 }

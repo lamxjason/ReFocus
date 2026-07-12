@@ -9,7 +9,13 @@ ReFocus is a cross-platform iOS/macOS productivity app that blocks distracting a
 - **Screen Time API** (FamilyControls, ManagedSettings, DeviceActivity) for iOS enforcement
 - **Network Extension** for macOS website blocking (requires Apple approval)
 - **Safari Content Blocker** for synced website domain blocking
-- **Gamification** with XP, streaks, achievements, and variable rewards
+
+> **Product direction (read PRODUCT_PRINCIPLES.md first):** ReFocus is a calm,
+> minimal focus tool, not a game. Variable rewards, XP/level cards, achievement
+> grids, the FocusHero/companion RPG, and competitive social are **retired at the
+> source level** — do not reintroduce them. Streaks (with graceful recovery) and
+> simple progress tracking are the only retained "gamification." Design reference
+> language is **Opal and Calm only**; the paid tier is **Premium** (never "PRO").
 
 ## Architecture
 
@@ -26,14 +32,17 @@ ReFocus is a cross-platform iOS/macOS productivity app that blocks distracting a
 | App selections (iOS) | UserDefaults only | Device-local (opaque tokens) |
 | App selections (macOS) | UserDefaults only | Device-local (bundle IDs) |
 
-### Key Managers (20 Total)
+### Key Managers
 
 | Category | Managers |
 |----------|----------|
 | **Sync** | SupabaseManager, SyncCoordinator, TimerSyncManager, WebsiteSyncManager, FocusModeSyncManager, ScheduleSyncManager, UserSettingsSyncManager, UserStatsSyncManager, FocusSessionSyncManager |
-| **Local State** | FocusModeManager, ScheduleManager, StatsManager, BlockEnforcementManager |
-| **Feature** | FocusHeroManager, HardModeManager, RegretPreventionManager, DeepWorkCompanionManager, PremiumManager, RewardManager |
+| **Local State** | FocusModeManager, ScheduleManager, StatsManager, SessionReviewManager, BlockEnforcementManager |
+| **Feature** | HardModeManager, RegretPreventionManager, AccountabilityManager, FamilyManager, PremiumManager |
 | **Platform** | iOSBlockEnforcer, NetworkExtensionManager, MacAppBlocker, SafariContentBlockerManager |
+
+> `FocusHeroManager`, `DeepWorkCompanionManager`, and `RewardManager` were
+> **deleted** (RPG companion / variable-reward engines). Do not reference them.
 
 ### Platform Enforcement
 
@@ -80,8 +89,7 @@ ReFocus/
 │   ├── Apps/               # App selection
 │   ├── FocusModes/         # Mode presets
 │   ├── Settings/           # User preferences
-│   ├── Stats/              # XP, streaks, achievements
-│   ├── Hero/               # Companion system
+│   ├── Stats/              # Activity: focus time, sessions, streaks (no XP/achievements UI)
 │   ├── Premium/            # Premium features
 │   ├── HardMode/           # Strict mode
 │   └── RegretPrevention/   # Regret windows
@@ -115,14 +123,17 @@ Database:
 | `bonus_rewards` | Variable reward history |
 | `devices` | Device registration |
 
-## Reward System
+## Progress & Streaks (calm, not gamified)
 
-Based on gamification research (Duolingo: streaks +60% commitment, badges +30% completion):
+Progress is a quiet record, not a reward engine. Per PRODUCT_PRINCIPLES.md:
 
-- **XP Calculation**: 10 XP/minute base, multipliers for completion (1.5x), streaks (1.25-1.5x), hard mode (2x)
-- **Streak Protection**: Users get 2 streak freezes per month
-- **Variable Rewards**: 20% chance of bonus rewards per session
-- **Achievement Types**: Session count, streak length, total time, special (early bird, night owl, etc.)
+- **Retained:** streaks with graceful missed-day handling (2 streak freezes/month
+  via the `check-streaks` Edge Function), simple progress (focus time, sessions),
+  and post-session reviews (`SessionReviewManager`).
+- **Retired (do not restore):** variable/random rewards, XP and level cards,
+  achievement grids, milestone celebration modals, and competitive social. Legacy
+  `user_stats.total_xp`/`current_level` columns may still exist for storage
+  compatibility but must not drive reachable UI.
 
 ## Platform Constraints
 

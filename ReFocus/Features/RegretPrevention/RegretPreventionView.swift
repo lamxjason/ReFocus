@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Full-screen protection overlay shown when Regret Prevention is active
+/// Full-screen blocking overlay shown when a guard time is active.
 struct RegretPreventionView: View {
     @StateObject private var regretManager = RegretPreventionManager.shared
     @StateObject private var premiumManager = PremiumManager.shared
@@ -15,27 +15,22 @@ struct RegretPreventionView: View {
 
     var body: some View {
         ZStack {
-            // Rich background gradient based on protection type
             protectionGradient
                 .ignoresSafeArea()
 
             VStack(spacing: DesignSystem.Spacing.xl) {
                 Spacer()
 
-                // Protection icon with breathing animation
                 protectionIcon
 
-                // Header
                 headerSection
 
                 Spacer()
 
-                // Quote
                 quoteSection
 
                 Spacer()
 
-                // Status and actions
                 actionSection
             }
             .padding(DesignSystem.Spacing.lg)
@@ -56,14 +51,12 @@ struct RegretPreventionView: View {
 
     private var protectionIcon: some View {
         ZStack {
-            // Outer glow with gradient
             Circle()
                 .fill(protectionColor.opacity(0.15))
                 .frame(width: 150, height: 150)
                 .scaleEffect(breatheScale)
                 .blur(radius: 10)
 
-            // Inner circle with gradient
             ZStack {
                 Circle()
                     .fill(
@@ -82,10 +75,9 @@ struct RegretPreventionView: View {
                     .strokeBorder(protectionColor.opacity(0.5), lineWidth: 2)
                     .frame(width: 110, height: 110)
 
-                // Icon
-                Image(systemName: regretManager.activeProtection?.icon ?? "shield.checkered")
+                Image(systemName: regretManager.activeProtection?.icon ?? "shield")
                     .font(.system(size: 44, weight: .medium))
-                    .foregroundStyle(.white)
+                    .foregroundStyle(DesignSystem.Colors.accent)
             }
         }
     }
@@ -94,8 +86,13 @@ struct RegretPreventionView: View {
 
     private var headerSection: some View {
         VStack(spacing: DesignSystem.Spacing.md) {
+            Text("Guard time")
+                .font(DesignSystem.Typography.captionMedium)
+                .foregroundStyle(DesignSystem.Colors.textTertiary)
+                .textCase(.uppercase)
+
             Text(headerTitle)
-                .font(.system(size: 26, weight: .bold))
+                .font(.system(size: 26, weight: .semibold, design: .rounded))
                 .foregroundStyle(DesignSystem.Colors.textPrimary)
 
             Text(regretManager.activeProtection?.message ?? "Protection is active")
@@ -126,81 +123,23 @@ struct RegretPreventionView: View {
     }
 
     private var headerTitle: String {
-        guard let protection = regretManager.activeProtection else {
-            return "Protection Active"
-        }
-
-        switch protection.window.type {
-        case .lateNight:
-            return "Late Night Protection"
-        case .postSession:
-            return "Stay Protected"
-        case .custom:
-            return protection.window.name
-        }
+        "Blocks are on"
     }
 
     private var protectionColor: Color {
-        guard let protection = regretManager.activeProtection else {
-            return DesignSystem.Colors.accent
-        }
-
-        switch protection.window.type {
-        case .lateNight:
-            return Color(hex: "6B3FA0")  // Twilight purple
-        case .postSession:
-            return Color(hex: "4A8C5C")  // Forest green
-        case .custom:
-            return Color(hex: "2C8B9E")  // Ocean teal
-        }
+        DesignSystem.Colors.accentMuted
     }
 
     private var protectionGradient: some View {
-        Group {
-            if let protection = regretManager.activeProtection {
-                switch protection.window.type {
-                case .lateNight:
-                    LinearGradient(
-                        colors: [
-                            Color(hex: "0A0A10"),
-                            Color(hex: "2D1B4E"),
-                            Color(hex: "4A2C6A").opacity(0.8)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                case .postSession:
-                    LinearGradient(
-                        colors: [
-                            Color(hex: "0A0A10"),
-                            Color(hex: "1A2D1F"),
-                            Color(hex: "2D5A3D").opacity(0.6)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                case .custom:
-                    LinearGradient(
-                        colors: [
-                            Color(hex: "0A0A10"),
-                            Color(hex: "1A5276"),
-                            Color(hex: "2C8B9E").opacity(0.5)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                }
-            } else {
-                LinearGradient(
-                    colors: [
-                        Color(hex: "0A0A10"),
-                        Color(hex: "12121A")
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            }
-        }
+        LinearGradient(
+            colors: [
+                DesignSystem.Colors.background,
+                DesignSystem.Colors.backgroundSubtle,
+                DesignSystem.Colors.backgroundCardHover.opacity(0.42)
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     // MARK: - Quote Section
@@ -240,10 +179,10 @@ struct RegretPreventionView: View {
                     regretManager.cancelPostSessionProtection()
                     dismiss()
                 } label: {
-                    Text("End Protection Early")
-                }
-                .buttonStyle(.secondary)
+                Text("Turn Off Guard")
             }
+            .buttonStyle(.secondary)
+        }
 
             // Acknowledge button (doesn't dismiss for time windows)
             Button {
@@ -252,7 +191,7 @@ struct RegretPreventionView: View {
                 }
                 // For time windows, this just acknowledges but keeps protection active
             } label: {
-                Text(isPostSessionProtection ? "Keep Me Protected" : "I Understand")
+                Text("Keep Guard On")
             }
             .buttonStyle(.primary)
         }
@@ -265,20 +204,20 @@ struct RegretPreventionView: View {
                 switch protection.reason {
                 case .timeWindow:
                     VStack(spacing: DesignSystem.Spacing.xxs) {
-                        Text("Protection will end automatically")
+                        Text("This guard time is scheduled.")
                             .font(DesignSystem.Typography.caption)
                             .foregroundStyle(DesignSystem.Colors.textMuted)
 
                         if let window = regretManager.config.windows.first(where: { $0.id == protection.window.id }),
                            let endTime = window.endTime {
-                            Text("at \(endTime.displayString)")
+                            Text("Blocks stay on until \(endTime.displayString).")
                                 .font(DesignSystem.Typography.captionMedium)
                                 .foregroundStyle(DesignSystem.Colors.textSecondary)
                         }
                     }
 
                 case .postSession:
-                    Text("This window helps you maintain focus after deep work")
+                    Text("Blocks stay on while you come down from focus.")
                         .font(DesignSystem.Typography.caption)
                         .foregroundStyle(DesignSystem.Colors.textMuted)
                         .multilineTextAlignment(.center)

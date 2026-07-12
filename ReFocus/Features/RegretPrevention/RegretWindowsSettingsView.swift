@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings view for configuring Regret Prevention windows
+/// Settings view for configuring guard times.
 struct RegretWindowsSettingsView: View {
     @StateObject private var regretManager = RegretPreventionManager.shared
     @StateObject private var premiumManager = PremiumManager.shared
@@ -10,6 +10,12 @@ struct RegretWindowsSettingsView: View {
     @State private var showingAddCustomWindow = false
     @State private var editingWindow: RegretWindow?
 
+    private let initiallyShowingCustomEditor: Bool
+
+    init(initiallyShowingCustomEditor: Bool = false) {
+        self.initiallyShowingCustomEditor = initiallyShowingCustomEditor
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -17,25 +23,22 @@ struct RegretWindowsSettingsView: View {
                     .ignoresSafeArea()
 
                 ScrollView {
-                    VStack(spacing: DesignSystem.Spacing.xl) {
-                        // Enable toggle
-                        enableSection
+                    VStack(spacing: DesignSystem.Spacing.lg) {
+                        if regretManager.config.isEnabled {
+                            enableSection
+                        }
+
+                        guardTimesSection
 
                         if regretManager.config.isEnabled {
-                            // Current status
                             statusSection
-
-                            // Windows list
-                            windowsSection
-
-                            // Add custom window
                             addWindowSection
                         }
                     }
                     .padding(DesignSystem.Spacing.lg)
                 }
             }
-            .navigationTitle("Regret Prevention")
+            .navigationTitle("Guard times")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -66,8 +69,13 @@ struct RegretWindowsSettingsView: View {
                     }
                 )
             }
+            .onAppear {
+                if initiallyShowingCustomEditor {
+                    showingAddCustomWindow = true
+                }
+            }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
     }
 
     // MARK: - Enable Section
@@ -75,25 +83,28 @@ struct RegretWindowsSettingsView: View {
     private var enableSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             ZStack(alignment: .topTrailing) {
-                // Gradient card
                 RoundedRectangle(cornerRadius: 20)
-                    .fill(regretManager.config.isEnabled ? RichGradients.forest : RichGradients.midnight)
+                    .fill(DesignSystem.Colors.backgroundCard)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 20)
+                            .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
+                    }
                     .frame(height: 100)
 
                 HStack {
                     VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
                         HStack(spacing: DesignSystem.Spacing.xs) {
-                            Image(systemName: regretManager.config.isEnabled ? "shield.checkered" : "shield")
+                            Image(systemName: regretManager.config.isEnabled ? "shield.lefthalf.filled" : "shield")
                                 .font(.system(size: 18))
 
-                            Text("Regret Prevention")
+                            Text("Guard times")
                                 .font(.system(size: 17, weight: .semibold))
                         }
-                        .foregroundStyle(.white)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
 
-                        Text(regretManager.config.isEnabled ? "Protection windows active" : "Auto-block during vulnerable hours")
+                        Text("Extra blocks are set.")
                             .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(.white.opacity(0.7))
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
                     }
 
                     Spacer()
@@ -111,29 +122,25 @@ struct RegretWindowsSettingsView: View {
                             }
                         }
                     ))
-                    .tint(.white)
+                    .tint(DesignSystem.Colors.accent)
                     .labelsHidden()
                 }
                 .padding(DesignSystem.Spacing.lg)
 
-                // PRO badge
+                // Plan badge
                 if !premiumManager.isPremium {
-                    Text("PRO")
+                    Text("Plan")
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(.black)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background {
                             Capsule()
-                                .fill(Color(hex: "7DCEA0"))
+                                .fill(DesignSystem.Colors.brand)
                         }
                         .padding(12)
                 }
             }
-
-            Text("Blocking activates automatically during configured time windows to protect you from regretful browsing.")
-                .font(DesignSystem.Typography.caption)
-                .foregroundStyle(DesignSystem.Colors.textTertiary)
         }
     }
 
@@ -141,29 +148,22 @@ struct RegretWindowsSettingsView: View {
 
     private var statusSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            Text("STATUS")
+            Text("Now")
                 .sectionHeader()
 
             HStack(spacing: DesignSystem.Spacing.md) {
-                // Status icon with gradient when active
                 ZStack {
-                    if regretManager.isProtectionActive {
-                        Circle()
-                            .fill(RichGradients.forest)
-                            .frame(width: 44, height: 44)
-                    } else {
-                        Circle()
-                            .fill(DesignSystem.Colors.backgroundElevated)
-                            .frame(width: 44, height: 44)
-                    }
+                    Circle()
+                        .fill(regretManager.isProtectionActive ? DesignSystem.Colors.backgroundCardHover : DesignSystem.Colors.backgroundElevated)
+                        .frame(width: 44, height: 44)
 
-                    Image(systemName: regretManager.isProtectionActive ? "shield.checkered" : "shield")
+                    Image(systemName: "shield")
                         .font(.system(size: 20))
-                        .foregroundStyle(regretManager.isProtectionActive ? .white : DesignSystem.Colors.textMuted)
+                        .foregroundStyle(regretManager.isProtectionActive ? DesignSystem.Colors.accent : DesignSystem.Colors.textMuted)
                 }
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(regretManager.isProtectionActive ? "Protection Active" : "Not Currently Active")
+                    Text(regretManager.isProtectionActive ? "Blocking now" : "Set")
                         .font(DesignSystem.Typography.bodyMedium)
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
 
@@ -182,58 +182,60 @@ struct RegretWindowsSettingsView: View {
         }
     }
 
-    // MARK: - Windows Section
+    // MARK: - Guard Times
 
-    private var windowsSection: some View {
+    private var guardTimesSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            Text("PROTECTION WINDOWS")
-                .sectionHeader()
+            Text("Suggested")
+                .font(DesignSystem.Typography.captionMedium)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
 
             VStack(spacing: DesignSystem.Spacing.sm) {
-                ForEach(regretManager.config.windows) { window in
-                    windowRow(window)
+                ForEach(visibleGuardTimes) { window in
+                    guardTimeRow(window)
                 }
             }
         }
     }
 
-    private func windowRow(_ window: RegretWindow) -> some View {
-        let isActive = window.isCurrentlyActive && window.isEnabled
+    private var visibleGuardTimes: [RegretWindow] {
+        if regretManager.config.isEnabled {
+            return regretManager.config.windows
+        }
+
+        return regretManager.config.windows.filter { $0.type != .custom }
+    }
+
+    private func guardTimeRow(_ window: RegretWindow) -> some View {
+        let isActive = window.isCurrentlyActive && window.isEnabled && regretManager.config.isEnabled
+        let isReady = window.isEnabled && regretManager.config.isEnabled
 
         return HStack(spacing: DesignSystem.Spacing.md) {
-            // Icon with gradient when active
             ZStack {
-                if isActive {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(windowGradient(for: window.type))
-                        .frame(width: 40, height: 40)
-                } else {
-                    RoundedRectangle(cornerRadius: 10)
-                        .fill(window.isEnabled ? DesignSystem.Colors.backgroundElevated : DesignSystem.Colors.backgroundCard)
-                        .frame(width: 40, height: 40)
-                }
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(isReady ? DesignSystem.Colors.backgroundCardHover : DesignSystem.Colors.backgroundElevated)
+                    .frame(width: 40, height: 40)
 
                 Image(systemName: window.type.icon)
                     .font(.system(size: 18))
-                    .foregroundStyle(isActive ? .white : (window.isEnabled ? DesignSystem.Colors.accent : DesignSystem.Colors.textMuted))
+                    .foregroundStyle(isReady ? DesignSystem.Colors.accent : DesignSystem.Colors.textMuted)
             }
 
-            // Details
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: DesignSystem.Spacing.xs) {
-                    Text(window.name)
+                    Text(guardTimeTitle(for: window))
                         .font(DesignSystem.Typography.bodyMedium)
-                        .foregroundStyle(window.isEnabled ? DesignSystem.Colors.textPrimary : DesignSystem.Colors.textSecondary)
+                        .foregroundStyle(isReady ? DesignSystem.Colors.textPrimary : DesignSystem.Colors.textSecondary)
 
                     if isActive {
-                        Text("ACTIVE")
+                        Text("On now")
                             .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.white)
+                            .foregroundStyle(DesignSystem.Colors.background)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)
                             .background {
                                 Capsule()
-                                    .fill(Color(hex: "2D5A3D"))
+                                    .fill(DesignSystem.Colors.brand)
                             }
                     }
                 }
@@ -245,56 +247,110 @@ struct RegretWindowsSettingsView: View {
 
             Spacer()
 
-            // Actions
-            if window.type == .custom {
-                Button {
-                    editingWindow = window
-                } label: {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 14))
-                        .foregroundStyle(DesignSystem.Colors.textMuted)
+            if regretManager.config.isEnabled, premiumManager.isPremium {
+                if window.type == .custom {
+                    Button {
+                        editingWindow = window
+                    } label: {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 14))
+                            .foregroundStyle(DesignSystem.Colors.textMuted)
+                    }
                 }
-            }
 
-            Toggle("", isOn: Binding(
-                get: { window.isEnabled },
-                set: { _ in regretManager.toggleWindow(id: window.id) }
-            ))
-            .tint(DesignSystem.Colors.accent)
-            .labelsHidden()
+                Toggle("", isOn: Binding(
+                    get: {
+                        regretManager.config.windows.first(where: { $0.id == window.id })?.isEnabled ?? false
+                    },
+                    set: { newValue in
+                        setGuardTime(window, isEnabled: newValue)
+                    }
+                ))
+                .tint(DesignSystem.Colors.accent)
+                .labelsHidden()
+            } else {
+                Button(premiumManager.isPremium ? "Use" : "See plan") {
+                    enableGuardTimes(startingWith: window)
+                }
+                .font(DesignSystem.Typography.buttonSmall)
+                .foregroundStyle(DesignSystem.Colors.background)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 9)
+                .background {
+                    Capsule(style: .continuous)
+                        .fill(DesignSystem.Colors.accent)
+                }
+                .buttonStyle(.plain)
+            }
         }
         .padding(DesignSystem.Spacing.md)
         .background {
             RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(isActive ? windowBackgroundColor(for: window.type) : DesignSystem.Colors.backgroundCard)
+                .fill(isActive ? guardTimeBackgroundColor(for: window.type) : DesignSystem.Colors.backgroundCard)
         }
         .overlay {
             if isActive {
                 RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .strokeBorder(Color(hex: "2D5A3D").opacity(0.5), lineWidth: 1)
+                    .strokeBorder(DesignSystem.Colors.brand.opacity(0.24), lineWidth: 1)
             }
         }
     }
 
-    private func windowGradient(for type: RegretWindowType) -> LinearGradient {
-        switch type {
+    private func guardTimeTitle(for window: RegretWindow) -> String {
+        switch window.type {
         case .lateNight:
-            return RichGradients.midnight
+            return "Late night"
         case .postSession:
-            return RichGradients.twilight
+            return "After focus"
         case .custom:
-            return RichGradients.ocean
+            return window.name
         }
     }
 
-    private func windowBackgroundColor(for type: RegretWindowType) -> Color {
+    private func guardTimeBackgroundColor(for type: RegretWindowType) -> Color {
         switch type {
         case .lateNight:
-            return Color(hex: "1A2744").opacity(0.4)
+            return DesignSystem.Colors.backgroundCardHover.opacity(0.58)
         case .postSession:
-            return Color(hex: "2D5A3D").opacity(0.2)
+            return DesignSystem.Colors.brand.opacity(0.08)
         case .custom:
-            return Color(hex: "1A5276").opacity(0.3)
+            return DesignSystem.Colors.accentMuted.opacity(0.10)
+        }
+    }
+
+    private func enableGuardTimes(startingWith window: RegretWindow) {
+        guard premiumManager.isPremium else {
+            showingPaywall = true
+            return
+        }
+
+        var updatedConfig = regretManager.config
+        updatedConfig.isEnabled = true
+        if let index = updatedConfig.windows.firstIndex(where: { $0.id == window.id }) {
+            updatedConfig.windows[index].isEnabled = true
+        }
+
+        withAnimation(.spring(response: 0.3)) {
+            regretManager.config = updatedConfig
+            regretManager.checkProtection()
+        }
+    }
+
+    private func setGuardTime(_ window: RegretWindow, isEnabled: Bool) {
+        guard premiumManager.isPremium else {
+            showingPaywall = true
+            return
+        }
+
+        var updatedConfig = regretManager.config
+        updatedConfig.isEnabled = true
+        if let index = updatedConfig.windows.firstIndex(where: { $0.id == window.id }) {
+            updatedConfig.windows[index].isEnabled = isEnabled
+        }
+
+        withAnimation(.spring(response: 0.3)) {
+            regretManager.config = updatedConfig
+            regretManager.checkProtection()
         }
     }
 
@@ -320,7 +376,7 @@ struct RegretWindowsSettingsView: View {
         }
     }
 
-    // MARK: - Add Window Section
+    // MARK: - Add Guard Time
 
     private var addWindowSection: some View {
         Button {
@@ -330,7 +386,7 @@ struct RegretWindowsSettingsView: View {
                 Image(systemName: "plus.circle.fill")
                     .font(.system(size: 20))
 
-                Text("Add Custom Window")
+                Text("Add guard time")
                     .font(DesignSystem.Typography.bodyMedium)
 
                 Spacer()
@@ -346,7 +402,7 @@ struct RegretWindowsSettingsView: View {
     }
 }
 
-// MARK: - Custom Window Editor
+// MARK: - Custom Guard Time Editor
 
 struct CustomWindowEditorView: View {
     let window: RegretWindow?
@@ -371,19 +427,17 @@ struct CustomWindowEditorView: View {
 
                 ScrollView {
                     VStack(spacing: DesignSystem.Spacing.xl) {
-                        // Name
                         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                            Text("NAME")
+                            Text("Name")
                                 .sectionHeader()
 
-                            TextField("e.g., Morning Focus", text: $name)
+                            TextField("e.g., Morning", text: $name)
                                 .textFieldStyle(.roundedBorder)
                                 .font(DesignSystem.Typography.body)
                         }
 
-                        // Time Range
                         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                            Text("TIME RANGE")
+                            Text("Time")
                                 .sectionHeader()
 
                             #if os(iOS)
@@ -470,12 +524,11 @@ struct CustomWindowEditorView: View {
                             #endif
                         }
 
-                        // Message
                         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                            Text("MESSAGE (OPTIONAL)")
+                            Text("Message")
                                 .sectionHeader()
 
-                            TextField("Custom protection message...", text: $message, axis: .vertical)
+                            TextField("Optional note...", text: $message, axis: .vertical)
                                 .textFieldStyle(.roundedBorder)
                                 .font(DesignSystem.Typography.body)
                                 .lineLimit(3...6)
@@ -484,7 +537,7 @@ struct CustomWindowEditorView: View {
                     .padding(DesignSystem.Spacing.lg)
                 }
             }
-            .navigationTitle(isEditing ? "Edit Window" : "New Window")
+            .navigationTitle(isEditing ? "Edit guard time" : "New guard time")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -515,7 +568,7 @@ struct CustomWindowEditorView: View {
                 }
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
     }
 
     private func saveWindow() {

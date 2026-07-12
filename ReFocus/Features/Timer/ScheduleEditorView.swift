@@ -1,6 +1,7 @@
 import SwiftUI
 #if os(iOS)
 import FamilyControls
+import ManagedSettings
 #endif
 
 /// View for creating or editing a focus schedule
@@ -25,6 +26,7 @@ struct ScheduleEditorView: View {
     @State private var showingPaywall = false
     @State private var showingStrictModeWarning = false
     @State private var showingDeleteConfirm = false
+    @State private var showingStyleControls = false
 
     #if os(iOS)
     @State private var familyActivitySelection = FamilyActivitySelection()
@@ -59,29 +61,46 @@ struct ScheduleEditorView: View {
         #endif
     }
 
+    #if os(iOS)
+    private var hasAppSelection: Bool {
+        !familyActivitySelection.applicationTokens.isEmpty ||
+        !familyActivitySelection.categoryTokens.isEmpty ||
+        !familyActivitySelection.webDomainTokens.isEmpty
+    }
+
+    private var localScreenTimeTargetCount: Int {
+        familyActivitySelection.applicationTokens.count +
+        familyActivitySelection.categoryTokens.count +
+        familyActivitySelection.webDomainTokens.count
+    }
+    #endif
+
+    private var appBlockingButtonTitle: String {
+        #if os(iOS)
+        hasAppSelection ? "Change apps" : "Choose apps"
+        #else
+        "App Blocking Unavailable"
+        #endif
+    }
+
+    private var appBlockingButtonAccessibilityLabel: String {
+        #if os(iOS)
+        hasAppSelection ? "Change \(localScreenTimeTargetCount) selected blockers. Deselect items below." : "Choose apps for this schedule"
+        #else
+        "Screen Time app blocking is not available on macOS"
+        #endif
+    }
+
     var body: some View {
         ZStack {
-            // Dark background with gradient
             DesignSystem.Colors.background
                 .ignoresSafeArea()
 
-            // Gradient overlay matching selected color
-            LinearGradient(
-                colors: [
-                    Color(hex: selectedGradient.primaryHex).opacity(0.15),
-                    Color(hex: selectedGradient.secondaryHex).opacity(0.08),
-                    Color.clear
-                ],
-                startPoint: .top,
-                endPoint: .center
-            )
-            .ignoresSafeArea()
-
             ScrollView {
-                VStack(spacing: DesignSystem.Spacing.xl) {
+                VStack(spacing: DesignSystem.Spacing.lg) {
                     // Name
                     VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                        Text("SCHEDULE NAME")
+                        Text("Schedule name")
                             .font(DesignSystem.Typography.caption)
                             .foregroundStyle(DesignSystem.Colors.textTertiary)
 
@@ -95,31 +114,13 @@ struct ScheduleEditorView: View {
                             }
                             .overlay {
                                 RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                                    .strokeBorder(selectedColor.opacity(0.3), lineWidth: 1)
+                                    .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
                             }
-                    }
-
-                    // Color picker
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                        Text("COLOR THEME")
-                            .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(DesignSystem.Colors.textTertiary)
-
-                        gradientPicker
-                    }
-
-                    // Days selector
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                        Text("ACTIVE DAYS")
-                            .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(DesignSystem.Colors.textTertiary)
-
-                        daysPicker
                     }
 
                     // Time pickers
                     VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                        Text("TIME")
+                        Text("Time")
                             .font(DesignSystem.Typography.caption)
                             .foregroundStyle(DesignSystem.Colors.textTertiary)
 
@@ -136,6 +137,15 @@ struct ScheduleEditorView: View {
                         #endif
                     }
 
+                    // Days selector
+                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+                        Text("Active days")
+                            .font(DesignSystem.Typography.caption)
+                            .foregroundStyle(DesignSystem.Colors.textTertiary)
+
+                        daysPicker
+                    }
+
                     // App blocking section
                     appBlockingSection
 
@@ -145,8 +155,8 @@ struct ScheduleEditorView: View {
                     // Strict mode toggle
                     strictModeRow
 
-                    // Duration preview
-                    durationPreview
+                    // Cosmetic controls stay after the blocking flow.
+                    scheduleStyleSection
 
                     // Delete button (only when editing)
                     if isEditing {
@@ -163,6 +173,8 @@ struct ScheduleEditorView: View {
                     }
                 }
                 .padding()
+                .frame(maxWidth: DesignSystem.Sizes.iOSReadableMaxWidth)
+                .frame(maxWidth: .infinity)
             }
         }
         .navigationTitle(isEditing ? "Edit Schedule" : "New Schedule")
@@ -187,7 +199,7 @@ struct ScheduleEditorView: View {
                     saveSchedule()
                 }
                 .fontWeight(.semibold)
-                .foregroundStyle(selectedColor)
+                .foregroundStyle(isValid ? selectedColor : DesignSystem.Colors.textMuted)
                 .disabled(!isValid)
             }
         }
@@ -197,7 +209,7 @@ struct ScheduleEditorView: View {
             selection: $familyActivitySelection
         )
         .onChange(of: familyActivitySelection) { _, newSelection in
-            appSelectionData = try? JSONEncoder().encode(newSelection)
+            appSelectionData = hasTokens(in: newSelection) ? try? JSONEncoder().encode(newSelection) : nil
         }
         #endif
         .confirmationDialog(
@@ -219,13 +231,142 @@ struct ScheduleEditorView: View {
         } message: {
             Text("This will permanently delete this schedule.")
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
     }
 
     // MARK: - Gradient Picker
 
     private var selectedColor: Color {
-        Color(hex: selectedGradient.primaryHex)
+        DesignSystem.Colors.brand
+    }
+
+    private var editorSummaryCard: some View {
+        HStack(spacing: DesignSystem.Spacing.md) {
+            ZStack {
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+                    .fill(selectedColor.opacity(0.18))
+
+                Image(systemName: "calendar")
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(selectedColor)
+            }
+            .frame(width: 58, height: 58)
+
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: DesignSystem.Spacing.xs) {
+                    Text(name.trimmingCharacters(in: .whitespaces).isEmpty ? "New automation" : name)
+                        .font(DesignSystem.Typography.subheadline)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+                        .lineLimit(1)
+
+                    if isStrictMode {
+                        Label("Strict", systemImage: "lock.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundStyle(DesignSystem.Colors.caution)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background {
+                                Capsule()
+                                    .fill(DesignSystem.Colors.caution.opacity(0.12))
+                            }
+                    }
+                }
+
+                Text("\(timeRangePreview) · \(daysDescription) · \(calculateDuration())")
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .lineLimit(2)
+
+                if !isValid {
+                    Text(validationMessage)
+                        .font(DesignSystem.Typography.captionMedium)
+                        .foregroundStyle(DesignSystem.Colors.caution)
+                }
+            }
+
+            Spacer(minLength: DesignSystem.Spacing.sm)
+
+            Text("Rule")
+                .font(.system(size: 10, weight: .bold))
+                .foregroundStyle(selectedColor)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background {
+                    Capsule()
+                        .fill(selectedColor.opacity(0.12))
+                }
+        }
+        .padding(DesignSystem.Spacing.md)
+        .background {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                .fill(DesignSystem.Colors.backgroundCard)
+        }
+    }
+
+    private var scheduleStyleSection: some View {
+        DisclosureGroup(isExpanded: $showingStyleControls) {
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+                Text("Color")
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+
+                gradientPicker
+            }
+            .padding(.top, DesignSystem.Spacing.sm)
+        } label: {
+            HStack(spacing: DesignSystem.Spacing.sm) {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color(hex: selectedGradient.primaryHex),
+                                Color(hex: selectedGradient.secondaryHex)
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .frame(width: 22, height: 22)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Style")
+                        .font(DesignSystem.Typography.bodyMedium)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                    Text("Optional")
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textTertiary)
+                }
+
+                Spacer()
+            }
+        }
+        .font(DesignSystem.Typography.bodyMedium)
+        .tint(DesignSystem.Colors.textSecondary)
+        .padding()
+        .background {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+                .fill(DesignSystem.Colors.backgroundCard)
+        }
+    }
+
+    private var timeRangePreview: String {
+        let start = TimeComponents.from(date: startTime)
+        let end = TimeComponents.from(date: endTime)
+        return "\(start.formatted) - \(end.formatted)"
+    }
+
+    private var validationMessage: String {
+        if name.trimmingCharacters(in: .whitespaces).isEmpty {
+            return "Name this automation before saving."
+        }
+        if selectedDays.isEmpty {
+            return "Choose at least one active day."
+        }
+        if !(TimeComponents.from(date: startTime) < TimeComponents.from(date: endTime)) {
+            return "End time must be after start time."
+        }
+        return "Complete the required fields before saving."
     }
 
     private var gradientPicker: some View {
@@ -337,16 +478,7 @@ struct ScheduleEditorView: View {
                 .background {
                     if isSelected {
                         Circle()
-                            .fill(
-                                LinearGradient(
-                                    colors: [
-                                        Color(hex: selectedGradient.primaryHex),
-                                        Color(hex: selectedGradient.secondaryHex)
-                                    ],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                )
-                            )
+                            .fill(selectedColor)
                     } else {
                         Circle()
                             .fill(DesignSystem.Colors.backgroundCard)
@@ -402,7 +534,7 @@ struct ScheduleEditorView: View {
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
 
                     if !premiumManager.isPremium {
-                        Text("PRO")
+                        Text("Plan")
                             .font(.system(size: 9, weight: .bold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 6)
@@ -465,9 +597,11 @@ struct ScheduleEditorView: View {
 
     private var appBlockingSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            Text("BLOCK APPS")
-                .font(DesignSystem.Typography.caption)
-                .foregroundStyle(DesignSystem.Colors.textTertiary)
+            HStack {
+                Text("Apps")
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textTertiary)
+            }
 
             Button {
                 #if os(iOS)
@@ -475,24 +609,20 @@ struct ScheduleEditorView: View {
                 #endif
             } label: {
                 HStack {
-                    Image(systemName: "app.badge")
-                        .font(.system(size: 18))
-                        .foregroundStyle(selectedColor)
+                    appBlockingLeadingIcon
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Select Apps to Block")
+                        Text(appBlockingButtonTitle)
                             .font(DesignSystem.Typography.body)
                             .foregroundStyle(DesignSystem.Colors.textPrimary)
 
                         #if os(iOS)
-                        let appCount = familyActivitySelection.applicationTokens.count
-                        let categoryCount = familyActivitySelection.categoryTokens.count
-                        if appCount > 0 || categoryCount > 0 {
-                            Text("\(appCount) apps, \(categoryCount) categories selected")
+                        if hasAppSelection {
+                            Text("\(localScreenTimeTargetCount) selected. Deselect below.")
                                 .font(DesignSystem.Typography.caption)
                                 .foregroundStyle(selectedColor)
                         } else {
-                            Text("No apps selected")
+                            Text("Only iPhone.")
                                 .font(DesignSystem.Typography.caption)
                                 .foregroundStyle(DesignSystem.Colors.textTertiary)
                         }
@@ -514,27 +644,54 @@ struct ScheduleEditorView: View {
                     RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
                         .fill(DesignSystem.Colors.backgroundCard)
                 }
-                .overlay {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                        .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-                }
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(appBlockingButtonAccessibilityLabel)
+
+            #if os(iOS)
+            if hasAppSelection {
+                AppSelectionRemovalRail(
+                    selection: familyActivitySelection,
+                    accentColor: selectedColor,
+                    onClearAll: clearAppSelection,
+                    onRemoveApplication: removeApplicationToken,
+                    onRemoveCategory: removeCategoryToken,
+                    onRemoveWebDomain: removeWebDomainToken
+                )
+            }
+            #endif
         }
+    }
+
+    @ViewBuilder
+    private var appBlockingLeadingIcon: some View {
+        #if os(iOS)
+        if hasAppSelection {
+            ReFocusScreenTimeTargetIcon(
+                selection: familyActivitySelection,
+                size: 34,
+                tint: selectedColor
+            )
+        } else {
+            ReFocusTargetMark(kind: .apps, size: 34, tint: selectedColor)
+        }
+        #else
+        ReFocusTargetMark(kind: .apps, size: 34, tint: selectedColor)
+        #endif
     }
 
     // MARK: - Website Blocking Section
 
     private var websiteBlockingSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            Text("BLOCK WEBSITES")
+            Text("Websites")
                 .font(DesignSystem.Typography.caption)
                 .foregroundStyle(DesignSystem.Colors.textTertiary)
 
             VStack(spacing: DesignSystem.Spacing.sm) {
                 // Add website input
                 HStack(spacing: DesignSystem.Spacing.sm) {
-                    Image(systemName: "globe")
+                    Image(systemName: ReFocusIconography.Website.policy)
                         .font(.system(size: 16))
                         .foregroundStyle(DesignSystem.Colors.textMuted)
 
@@ -573,17 +730,7 @@ struct ScheduleEditorView: View {
                     VStack(spacing: 0) {
                         ForEach(websiteDomains, id: \.self) { domain in
                             HStack(spacing: DesignSystem.Spacing.sm) {
-                                // Favicon
-                                AsyncImage(url: URL(string: "https://www.google.com/s2/favicons?domain=\(domain)&sz=32")) { image in
-                                    image
-                                        .resizable()
-                                        .aspectRatio(contentMode: .fit)
-                                } placeholder: {
-                                    Image(systemName: "globe")
-                                        .foregroundStyle(DesignSystem.Colors.textMuted)
-                                }
-                                .frame(width: 20, height: 20)
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                                WebsiteFavicon(domain: domain, size: 24, style: .standard)
 
                                 Text(domain)
                                     .font(DesignSystem.Typography.body)
@@ -663,21 +810,7 @@ struct ScheduleEditorView: View {
         .padding()
         .background {
             RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(hex: selectedGradient.primaryHex).opacity(0.2),
-                            Color(hex: selectedGradient.secondaryHex).opacity(0.1),
-                            Color.clear
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(selectedColor.opacity(0.3), lineWidth: 1)
+                .fill(DesignSystem.Colors.backgroundCard)
         }
     }
 
@@ -713,6 +846,41 @@ struct ScheduleEditorView: View {
             return "\(remainingMinutes) minutes"
         }
     }
+
+    #if os(iOS)
+    private func hasTokens(in selection: FamilyActivitySelection) -> Bool {
+        !selection.applicationTokens.isEmpty ||
+        !selection.categoryTokens.isEmpty ||
+        !selection.webDomainTokens.isEmpty
+    }
+
+    private func clearAppSelection() {
+        updateAppSelection(FamilyActivitySelection())
+    }
+
+    private func removeApplicationToken(_ token: ApplicationToken) {
+        var selection = familyActivitySelection
+        selection.applicationTokens.remove(token)
+        updateAppSelection(selection)
+    }
+
+    private func removeCategoryToken(_ token: ActivityCategoryToken) {
+        var selection = familyActivitySelection
+        selection.categoryTokens.remove(token)
+        updateAppSelection(selection)
+    }
+
+    private func removeWebDomainToken(_ token: WebDomainToken) {
+        var selection = familyActivitySelection
+        selection.webDomainTokens.remove(token)
+        updateAppSelection(selection)
+    }
+
+    private func updateAppSelection(_ selection: FamilyActivitySelection) {
+        familyActivitySelection = selection
+        appSelectionData = hasTokens(in: selection) ? try? JSONEncoder().encode(selection) : nil
+    }
+    #endif
 
     // MARK: - Validation & Save
 

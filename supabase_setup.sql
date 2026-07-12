@@ -1,5 +1,8 @@
 -- ReFocus Supabase Database Setup
--- Run this in the Supabase SQL Editor: https://supabase.com/dashboard/project/hmqdcnxsbtfivyrdiolm/sql
+-- Run this in the Supabase SQL Editor: https://supabase.com/dashboard/project/trtysmntvmxawafvedyt/sql
+-- Legacy/partial bootstrap only. For production, apply the ordered files in
+-- supabase/migrations with `supabase db push --include-all`; this file does not
+-- include every current table, function, realtime publication, or policy.
 
 -- ============================================
 -- 1. CREATE TABLES
@@ -13,6 +16,10 @@ CREATE TABLE IF NOT EXISTS timer_states (
     start_time TIMESTAMPTZ,
     end_time TIMESTAMPTZ,
     planned_duration_seconds INTEGER,
+    mode_id UUID,
+    mode_name TEXT,
+    mode_icon TEXT,
+    active_website_domains TEXT[] NOT NULL DEFAULT '{}',
     last_modified_by TEXT,
     last_modified_at TIMESTAMPTZ DEFAULT NOW(),
     created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -49,6 +56,9 @@ CREATE TABLE IF NOT EXISTS devices (
     platform TEXT NOT NULL,
     os_version TEXT,
     last_seen_at TIMESTAMPTZ DEFAULT NOW(),
+    website_policy_domain_count INTEGER,
+    website_policy_fingerprint TEXT,
+    website_policy_updated_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     UNIQUE(user_id, device_id)
 );
@@ -62,6 +72,7 @@ CREATE INDEX IF NOT EXISTS idx_blocked_websites_user_id ON blocked_websites(user
 CREATE INDEX IF NOT EXISTS idx_focus_sessions_user_id ON focus_sessions(user_id);
 CREATE INDEX IF NOT EXISTS idx_focus_sessions_start_time ON focus_sessions(start_time DESC);
 CREATE INDEX IF NOT EXISTS idx_devices_user_id ON devices(user_id);
+CREATE INDEX IF NOT EXISTS idx_devices_user_policy_updated_at ON devices(user_id, website_policy_updated_at DESC);
 
 -- ============================================
 -- 3. ENABLE ROW LEVEL SECURITY (RLS)
@@ -155,6 +166,7 @@ CREATE POLICY "Users can delete own devices"
 -- Enable realtime for timer_states and blocked_websites
 ALTER PUBLICATION supabase_realtime ADD TABLE timer_states;
 ALTER PUBLICATION supabase_realtime ADD TABLE blocked_websites;
+ALTER PUBLICATION supabase_realtime ADD TABLE devices;
 
 -- ============================================
 -- 6. CREATE HELPER FUNCTIONS

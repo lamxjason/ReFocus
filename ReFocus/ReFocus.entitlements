@@ -12,6 +12,12 @@
 		<string>group.com.refocus.shared</string>
 	</array>
 
+	<!-- Shared account identity for Mac and iPhone sync -->
+	<key>com.apple.developer.applesignin</key>
+	<array>
+		<string>Default</string>
+	</array>
+
 	<!-- Keychain sharing for auth tokens -->
 	<key>keychain-access-groups</key>
 	<array>

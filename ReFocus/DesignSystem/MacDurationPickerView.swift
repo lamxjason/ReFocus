@@ -208,14 +208,14 @@ struct MacInlineTimeOfDayPicker: View {
             label: "Duration",
             hours: .constant(1),
             minutes: .constant(30),
-            accentColor: .purple
+            accentColor: DesignSystem.Colors.accent
         )
 
         MacInlineDurationPicker(
             label: "",
             hours: .constant(0),
             minutes: .constant(25),
-            accentColor: .blue,
+            accentColor: DesignSystem.Colors.info,
             minuteStep: 5
         )
 
@@ -223,7 +223,7 @@ struct MacInlineTimeOfDayPicker: View {
             label: "Start",
             hour: .constant(9),
             minute: .constant(0),
-            accentColor: .orange
+            accentColor: DesignSystem.Colors.info
         )
     }
     .padding(32)

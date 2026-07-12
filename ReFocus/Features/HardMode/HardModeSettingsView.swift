@@ -23,8 +23,8 @@ struct HardModeSettingsView: View {
                             // Commitment time selection
                             commitmentTimeSection
 
-                            // Weekly limit
-                            weeklyLimitSection
+                            // Commitment receipt
+                            commitmentReceiptSection
 
                             // Exit history
                             if !hardModeManager.exitHistory.isEmpty {
@@ -51,7 +51,7 @@ struct HardModeSettingsView: View {
                 PremiumPaywallView()
             }
         }
-        .preferredColorScheme(.dark)
+        .preferredColorScheme(.light)
     }
 
     // MARK: - Enable Section
@@ -66,9 +66,9 @@ struct HardModeSettingsView: View {
                             .foregroundStyle(DesignSystem.Colors.textPrimary)
 
                         if !premiumManager.isPremium {
-                            Text("PRO")
+                            Text("Plan")
                                 .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(DesignSystem.Colors.background)
                                 .padding(.horizontal, 4)
                                 .padding(.vertical, 2)
                                 .background {
@@ -78,7 +78,7 @@ struct HardModeSettingsView: View {
                         }
                     }
 
-                    Text("Lock sessions with paid emergency exit")
+                    Text("Lock sessions with one fixed emergency exit")
                         .font(DesignSystem.Typography.caption)
                         .foregroundStyle(DesignSystem.Colors.textSecondary)
                 }
@@ -105,7 +105,7 @@ struct HardModeSettingsView: View {
             }
 
             // Description
-            Text("Sessions are completely locked. After the commitment period, PRO users can pay $1.99 for an emergency exit.")
+            Text("Sessions stay locked by default. After the commitment period, yearly plan members can use one fixed $1.99 emergency exit safety valve.")
                 .font(DesignSystem.Typography.caption)
                 .foregroundStyle(DesignSystem.Colors.textTertiary)
         }
@@ -115,7 +115,7 @@ struct HardModeSettingsView: View {
 
     private var commitmentTimeSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            Text("MINIMUM COMMITMENT")
+            Text("Focus lock")
                 .sectionHeader()
 
             VStack(spacing: DesignSystem.Spacing.sm) {
@@ -177,48 +177,75 @@ struct HardModeSettingsView: View {
         .buttonStyle(.plain)
     }
 
-    // MARK: - Escalating Pricing Section
+    // MARK: - Commitment Receipt Section
 
-    private var weeklyLimitSection: some View {
+    private var commitmentReceiptSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            Text("EXIT PRICING")
+            Text("Lock summary")
                 .sectionHeader()
 
             VStack(spacing: DesignSystem.Spacing.sm) {
-                // Current price info
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("Current exit price")
-                            .font(DesignSystem.Typography.body)
-                            .foregroundStyle(DesignSystem.Colors.textPrimary)
+                receiptRow(
+                    icon: "lock.fill",
+                    title: "Minimum lock",
+                    detail: hardModeManager.config.minimumCommitmentMinutes == 0
+                        ? "No early exit; the session completes naturally."
+                        : "\(hardModeManager.config.minimumCommitmentMinutes) minutes before exit is available.",
+                    value: hardModeManager.config.minimumCommitmentMinutes == 0
+                        ? "Full session"
+                        : "\(hardModeManager.config.minimumCommitmentMinutes)m"
+                )
 
-                        Text("Price doubles with each use, max $50")
-                            .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    }
+                receiptRow(
+                    icon: "creditcard",
+                    title: "Fixed $1.99 exit",
+                    detail: "Same purchase every time.",
+                    value: hardModeManager.config.currentExitPriceFormatted
+                )
 
-                    Spacer()
-
-                    Text(hardModeManager.config.currentExitPriceFormatted)
-                        .font(.system(size: 20, weight: .semibold))
-                        .foregroundStyle(DesignSystem.Colors.accent)
-                }
-                .padding(DesignSystem.Spacing.md)
-                .background {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                        .fill(DesignSystem.Colors.backgroundCard)
-                }
-
-                // Monthly reset info
-                HStack(spacing: DesignSystem.Spacing.xs) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 12))
-
-                    Text("Resets to $2 each month • \(hardModeManager.config.exitsUsedThisMonth) exit\(hardModeManager.config.exitsUsedThisMonth == 1 ? "" : "s") this month")
-                        .font(DesignSystem.Typography.caption)
-                }
-                .foregroundStyle(DesignSystem.Colors.textTertiary)
+                receiptRow(
+                    icon: "checkmark.shield",
+                    title: "No price escalation",
+                    detail: "Exits are recorded for reflection and support, not used to raise the price.",
+                    value: "\(hardModeManager.config.exitsUsedThisMonth) this month"
+                )
             }
+        }
+    }
+
+    private func receiptRow(icon: String, title: String, detail: String, value: String) -> some View {
+        HStack(spacing: DesignSystem.Spacing.md) {
+            Image(systemName: icon)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(DesignSystem.Colors.accent)
+                .frame(width: 28, height: 28)
+                .background {
+                    RoundedRectangle(cornerRadius: DesignSystem.Radius.sm)
+                        .fill(DesignSystem.Colors.accentSoft)
+                }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(DesignSystem.Typography.bodyMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                Text(detail)
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: DesignSystem.Spacing.sm)
+
+            Text(value)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(DesignSystem.Colors.textPrimary)
+                .multilineTextAlignment(.trailing)
+        }
+        .padding(DesignSystem.Spacing.md)
+        .background {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+                .fill(DesignSystem.Colors.backgroundCard)
         }
     }
 
@@ -227,7 +254,7 @@ struct HardModeSettingsView: View {
     private var historySection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             HStack {
-                Text("EXIT HISTORY")
+                Text("Exit history")
                     .sectionHeader()
 
                 Spacer()

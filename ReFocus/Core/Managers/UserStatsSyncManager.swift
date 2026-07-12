@@ -27,7 +27,6 @@ final class UserStatsSyncManager: ObservableObject {
 
     /// XP needed for next level
     var xpToNextLevel: Int {
-        let currentLevelXP = (currentLevel - 1) * 1000
         let nextLevelXP = currentLevel * 1000
         return nextLevelXP - totalXP
     }
@@ -52,7 +51,10 @@ final class UserStatsSyncManager: ObservableObject {
     // MARK: - Private
 
     private var realtimeChannel: RealtimeChannelV2?
+    private var realtimeTask: Task<Void, Never>?
+    private var subscriptionID = UUID()
     private let supabase = SupabaseManager.shared
+    private let premium = PremiumManager.shared
     private static let localStorageKey = "localUserStats"
 
     private init() {
@@ -63,6 +65,11 @@ final class UserStatsSyncManager: ObservableObject {
 
     /// Subscribe to stats changes for the current user
     func subscribe() async throws {
+        await unsubscribe()
+        let subscriptionID = UUID()
+        self.subscriptionID = subscriptionID
+
+        try requirePremiumSyncEntitlement()
         let userId = try supabase.requireUserId()
 
         // First, sync stats from server
@@ -75,14 +82,19 @@ final class UserStatsSyncManager: ObservableObject {
             AnyAction.self,
             schema: "public",
             table: "user_stats",
-            filter: "user_id=eq.\(userId.uuidString)"
+            filter: .eq("user_id", value: userId)
         )
 
-        await channel.subscribe()
+        try await channel.subscribeWithError()
 
-        Task {
+        guard self.subscriptionID == subscriptionID else {
+            await channel.unsubscribe()
+            return
+        }
+
+        realtimeTask = Task { [weak self] in
             for await change in changes {
-                await handleRealtimeChange(change)
+                await self?.handleRealtimeChange(change)
             }
         }
 
@@ -92,6 +104,9 @@ final class UserStatsSyncManager: ObservableObject {
 
     /// Unsubscribe from realtime updates
     func unsubscribe() async {
+        subscriptionID = UUID()
+        realtimeTask?.cancel()
+        realtimeTask = nil
         await realtimeChannel?.unsubscribe()
         realtimeChannel = nil
         isConnected = false
@@ -101,13 +116,18 @@ final class UserStatsSyncManager: ObservableObject {
 
     /// Force refresh stats from server
     func refresh() async {
-        guard let userId = supabase.currentUserId else { return }
+        guard canUsePremiumSync, let userId = supabase.currentUserId else { return }
         await syncFromServer(userId: userId)
     }
 
     // MARK: - Private Methods
 
     private func syncFromServer(userId: UUID) async {
+        guard canUsePremiumSync else {
+            syncError = SyncCoordinatorError.premiumRequired
+            return
+        }
+
         do {
             let response: [UserStats] = try await supabase.client
                 .from("user_stats")
@@ -138,6 +158,7 @@ final class UserStatsSyncManager: ObservableObject {
             }
 
             lastSyncedAt = Date()
+            syncError = nil
         } catch {
             syncError = error
             print("UserStatsSyncManager: Failed to sync from server: \(error)")
@@ -150,17 +171,22 @@ final class UserStatsSyncManager: ObservableObject {
         case .insert(let action):
             if let newStats = try? action.decodeRecord(as: UserStats.self, decoder: JSONDecoder()) {
                 stats = newStats
+                lastSyncedAt = Date()
+                syncError = nil
                 saveLocalStats()
             }
 
         case .update(let action):
             if let newStats = try? action.decodeRecord(as: UserStats.self, decoder: JSONDecoder()) {
                 stats = newStats
+                lastSyncedAt = Date()
+                syncError = nil
                 saveLocalStats()
             }
 
-        default:
-            break
+        case .delete:
+            stats = nil
+            saveLocalStats()
         }
     }
 
@@ -177,6 +203,17 @@ final class UserStatsSyncManager: ObservableObject {
             return
         }
         stats = localStats
+    }
+
+    private var canUsePremiumSync: Bool {
+        supabase.isAuthenticated && premium.isPremium
+    }
+
+    private func requirePremiumSyncEntitlement() throws {
+        guard canUsePremiumSync else {
+            syncError = SyncCoordinatorError.premiumRequired
+            throw SyncCoordinatorError.premiumRequired
+        }
     }
 }
 

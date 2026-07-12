@@ -14,6 +14,7 @@ struct FocusSession: Codable, Identifiable, Sendable {
     let blockedAppCount: Int
     let blockedWebsites: [String]  // Actual domains that were blocked
     let modeName: String?          // Focus mode used for this session
+    let isHardMode: Bool           // Whether strict/hard mode was active
     let createdAt: Date
 
     enum CodingKeys: String, CodingKey {
@@ -29,6 +30,7 @@ struct FocusSession: Codable, Identifiable, Sendable {
         case blockedAppCount = "blocked_app_count"
         case blockedWebsites = "blocked_websites"
         case modeName = "mode_name"
+        case isHardMode = "is_hard_mode"
         case createdAt = "created_at"
     }
 
@@ -45,6 +47,7 @@ struct FocusSession: Codable, Identifiable, Sendable {
         blockedAppCount: Int = 0,
         blockedWebsites: [String] = [],
         modeName: String? = nil,
+        isHardMode: Bool = false,
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -59,7 +62,27 @@ struct FocusSession: Codable, Identifiable, Sendable {
         self.blockedAppCount = blockedAppCount
         self.blockedWebsites = blockedWebsites
         self.modeName = modeName
+        self.isHardMode = isHardMode
         self.createdAt = createdAt
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        userId = try container.decode(UUID.self, forKey: .userId)
+        deviceId = try container.decodeIfPresent(String.self, forKey: .deviceId) ?? "unknown-device"
+        startTime = try container.decode(Date.self, forKey: .startTime)
+        endTime = try container.decodeIfPresent(Date.self, forKey: .endTime)
+        plannedDurationSeconds = try container.decode(Int.self, forKey: .plannedDurationSeconds)
+        actualDurationSeconds = try container.decodeIfPresent(Int.self, forKey: .actualDurationSeconds)
+        wasCompleted = try container.decodeIfPresent(Bool.self, forKey: .wasCompleted) ?? false
+        blockedWebsiteCount = try container.decodeIfPresent(Int.self, forKey: .blockedWebsiteCount) ?? 0
+        blockedAppCount = try container.decodeIfPresent(Int.self, forKey: .blockedAppCount) ?? 0
+        blockedWebsites = try container.decodeIfPresent([String].self, forKey: .blockedWebsites) ?? []
+        modeName = try container.decodeIfPresent(String.self, forKey: .modeName)
+        isHardMode = try container.decodeIfPresent(Bool.self, forKey: .isHardMode) ?? false
+        createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? startTime
     }
 
     // MARK: - Computed Properties

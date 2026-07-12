@@ -35,30 +35,44 @@ final class DeviceActivityScheduler: ObservableObject {
     func registerSchedule(_ schedule: FocusSchedule) throws {
         guard schedule.isEnabled else { return }
 
-        let activityName = DeviceActivityName(schedule.id.uuidString)
+        let activityNames = activityNames(for: schedule)
+        var startedActivityNames: [DeviceActivityName] = []
 
-        // Convert FocusSchedule to DeviceActivitySchedule
-        let deviceSchedule = try createDeviceSchedule(from: schedule)
+        do {
+            for (weekday, activityName) in activityNames {
+                let deviceSchedule = try createDeviceSchedule(from: schedule, weekday: weekday)
 
-        // Save blocking data to shared defaults for the extension
-        saveScheduleData(schedule)
+                saveScheduleData(schedule, activityName: activityName.rawValue, weekday: weekday)
+                try center.startMonitoring(activityName, during: deviceSchedule)
 
-        // Register with DeviceActivityCenter
-        try center.startMonitoring(activityName, during: deviceSchedule)
+                startedActivityNames.append(activityName)
+                registeredSchedules.insert(activityName.rawValue)
+            }
 
-        registeredSchedules.insert(schedule.id.uuidString)
-        saveRegisteredSchedules()
-
-        lastError = nil
+            saveRegisteredSchedules()
+            lastError = nil
+        } catch {
+            for activityName in startedActivityNames {
+                center.stopMonitoring([activityName])
+                removeScheduleData(activityName.rawValue)
+                registeredSchedules.remove(activityName.rawValue)
+            }
+            saveRegisteredSchedules()
+            lastError = error
+            throw error
+        }
     }
 
     /// Unregister a schedule from DeviceActivityCenter
     func unregisterSchedule(_ scheduleId: UUID) {
-        let activityName = DeviceActivityName(scheduleId.uuidString)
-        center.stopMonitoring([activityName])
+        let activityNames = registeredSchedules.filter {
+            $0 == scheduleId.uuidString || $0.hasPrefix(scheduleId.uuidString)
+        }
 
-        removeScheduleData(scheduleId.uuidString)
-        registeredSchedules.remove(scheduleId.uuidString)
+        for rawName in activityNames {
+            unregisterActivity(named: rawName)
+        }
+
         saveRegisteredSchedules()
     }
 
@@ -73,11 +87,10 @@ final class DeviceActivityScheduler: ObservableObject {
     /// Register all enabled schedules
     func registerAllSchedules(_ schedules: [FocusSchedule]) {
         // First, unregister all current schedules
-        for scheduleId in registeredSchedules {
-            if let uuid = UUID(uuidString: scheduleId) {
-                unregisterSchedule(uuid)
-            }
+        for activityName in Array(registeredSchedules) {
+            unregisterActivity(named: activityName)
         }
+        saveRegisteredSchedules()
 
         // Register all enabled schedules
         for schedule in schedules where schedule.isEnabled {
@@ -91,22 +104,34 @@ final class DeviceActivityScheduler: ObservableObject {
 
     /// Unregister all schedules
     func unregisterAllSchedules() {
-        for scheduleId in registeredSchedules {
-            if let uuid = UUID(uuidString: scheduleId) {
-                unregisterSchedule(uuid)
-            }
+        for activityName in Array(registeredSchedules) {
+            unregisterActivity(named: activityName)
         }
+        saveRegisteredSchedules()
     }
 
     // MARK: - DeviceActivitySchedule Creation
 
-    private func createDeviceSchedule(from schedule: FocusSchedule) throws -> DeviceActivitySchedule {
+    private func activityNames(for schedule: FocusSchedule) -> [(weekday: Weekday, activityName: DeviceActivityName)] {
+        schedule.days
+            .sorted { $0.rawValue < $1.rawValue }
+            .map { weekday in
+                (
+                    weekday,
+                    DeviceActivityName("\(schedule.id.uuidString)-weekday-\(weekday.rawValue)")
+                )
+            }
+    }
+
+    private func createDeviceSchedule(from schedule: FocusSchedule, weekday: Weekday) throws -> DeviceActivitySchedule {
         // Create DateComponents for start and end times
         var startComponents = DateComponents()
+        startComponents.weekday = weekday.rawValue
         startComponents.hour = schedule.startTime.hour
         startComponents.minute = schedule.startTime.minute
 
         var endComponents = DateComponents()
+        endComponents.weekday = weekday.rawValue
         endComponents.hour = schedule.endTime.hour
         endComponents.minute = schedule.endTime.minute
 
@@ -124,13 +149,14 @@ final class DeviceActivityScheduler: ObservableObject {
 
     // MARK: - Shared Data Management
 
-    private func saveScheduleData(_ schedule: FocusSchedule) {
+    private func saveScheduleData(_ schedule: FocusSchedule, activityName: String, weekday: Weekday) {
         guard let defaults = sharedDefaults else { return }
 
         var sharedData = SharedScheduleData(
             scheduleId: schedule.id.uuidString,
             scheduleName: schedule.name,
-            isStrictMode: schedule.isStrictMode
+            isStrictMode: schedule.isStrictMode,
+            weekdayRawValue: weekday.rawValue
         )
 
         // Encode the FamilyActivitySelection tokens
@@ -142,7 +168,7 @@ final class DeviceActivityScheduler: ObservableObject {
 
         // Load existing schedules, add/update this one
         var allSchedules = loadAllScheduleData()
-        allSchedules[schedule.id.uuidString] = sharedData
+        allSchedules[activityName] = sharedData
 
         // Save back
         if let data = try? JSONEncoder().encode(allSchedules) {
@@ -168,6 +194,13 @@ final class DeviceActivityScheduler: ObservableObject {
             return [:]
         }
         return schedules
+    }
+
+    private func unregisterActivity(named rawName: String) {
+        let activityName = DeviceActivityName(rawName)
+        center.stopMonitoring([activityName])
+        removeScheduleData(rawName)
+        registeredSchedules.remove(rawName)
     }
 
     // MARK: - Persistence

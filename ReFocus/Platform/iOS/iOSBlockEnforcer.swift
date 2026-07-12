@@ -122,9 +122,13 @@ final class iOSBlockEnforcer: ObservableObject {
             store.shield.applicationCategories = nil
         }
 
-        // Apply website blocks from FamilyActivitySelection (device-specific tokens)
+        // Apply website blocks from FamilyActivitySelection (device-specific tokens).
+        // Clear when empty so a re-apply with no web tokens cannot leave stale
+        // domain shields behind (apps/categories above already clear on empty).
         if !apps.webDomainTokens.isEmpty {
             store.shield.webDomains = apps.webDomainTokens
+        } else {
+            store.shield.webDomains = nil
         }
 
         activeStores.insert(storeName)

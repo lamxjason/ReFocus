@@ -220,7 +220,7 @@ final class RegretPreventionManager: ObservableObject {
     /// Message explaining current protection status
     var statusMessage: String {
         guard config.isEnabled else {
-            return "Regret Prevention is disabled"
+            return "Guard times are off"
         }
 
         if let protection = activeProtection {
@@ -230,10 +230,10 @@ final class RegretPreventionManager: ObservableObject {
         // Check upcoming windows
         let enabledCount = config.enabledWindows.count
         if enabledCount > 0 {
-            return "\(enabledCount) protection window\(enabledCount == 1 ? "" : "s") configured"
+            return "\(enabledCount) guard time\(enabledCount == 1 ? "" : "s") ready"
         }
 
-        return "No protection windows configured"
+        return "No guard times selected"
     }
 
     // MARK: - Window Management

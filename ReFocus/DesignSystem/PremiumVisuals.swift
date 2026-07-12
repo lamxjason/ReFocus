@@ -1,32 +1,32 @@
 import SwiftUI
 
 // MARK: - Premium Visual Identity for ReFocus
-// "Aurora Flow" - Representing the flow state of deep focus
+// Quiet premium visuals. Premium should feel like the same product with less friction, not a separate rainbow skin.
 
 enum PremiumPalette {
-    // Core gradient colors - Aurora spectrum
-    static let auroraStart = Color(hex: "667EEA")     // Soft violet
-    static let auroraMid = Color(hex: "5B86E5")       // Ocean blue
-    static let auroraEnd = Color(hex: "36D1DC")       // Teal cyan
+    // Compatibility names kept for older call sites. Values follow the global ink/white/signal system.
+    static let auroraStart = DesignSystem.Colors.accent
+    static let auroraMid = DesignSystem.Colors.backgroundCardHover
+    static let auroraEnd = DesignSystem.Colors.info
 
     // Alternative accent gradients for modes
-    static let deepWorkStart = Color(hex: "764BA2")   // Deep purple
-    static let deepWorkEnd = Color(hex: "667EEA")     // Violet
+    static let deepWorkStart = DesignSystem.Colors.backgroundCardHover
+    static let deepWorkEnd = DesignSystem.Colors.info
 
-    static let zenStart = Color(hex: "11998E")        // Teal
-    static let zenEnd = Color(hex: "38EF7D")          // Mint green
+    static let zenStart = DesignSystem.Colors.brand
+    static let zenEnd = DesignSystem.Colors.accentMuted
 
-    static let fireStart = Color(hex: "F2994A")       // Orange
-    static let fireEnd = Color(hex: "F2C94C")         // Gold
+    static let fireStart = DesignSystem.Colors.info
+    static let fireEnd = DesignSystem.Colors.brand
 
     // Glow colors
-    static let glowPrimary = Color(hex: "667EEA").opacity(0.5)
-    static let glowSecondary = Color(hex: "36D1DC").opacity(0.4)
+    static let glowPrimary = DesignSystem.Colors.accent.opacity(0.18)
+    static let glowSecondary = DesignSystem.Colors.info.opacity(0.10)
 
     // Premium gradients
     static var auroraGradient: LinearGradient {
         LinearGradient(
-            colors: [auroraStart, auroraMid, auroraEnd],
+            colors: [Color(hex: "FFFFFF"), Color(hex: "82AFFF")],
             startPoint: .topLeading,
             endPoint: .bottomTrailing
         )
@@ -34,7 +34,7 @@ enum PremiumPalette {
 
     static var auroraVertical: LinearGradient {
         LinearGradient(
-            colors: [auroraStart, auroraEnd],
+            colors: [Color(hex: "FFFFFF"), Color(hex: "82AFFF")],
             startPoint: .top,
             endPoint: .bottom
         )
@@ -55,16 +55,16 @@ struct MeshGradientView: View {
             Canvas { context, size in
                 let time = timeline.date.timeIntervalSinceReferenceDate
 
-                // Create flowing aurora effect
+                // Quiet premium wash, not a multicolor status background.
                 for i in 0..<3 {
                     let offset = Double(i) * 0.3
                     let x = sin(time * 0.5 + offset) * size.width * 0.3 + size.width * 0.5
                     let y = cos(time * 0.3 + offset) * size.height * 0.2 + size.height * 0.4
 
                     let gradient = Gradient(colors: [
-                        PremiumPalette.auroraStart.opacity(0.3),
-                        PremiumPalette.auroraMid.opacity(0.2),
-                        PremiumPalette.auroraEnd.opacity(0.1),
+                        PremiumPalette.auroraStart.opacity(0.12),
+                        PremiumPalette.auroraMid.opacity(0.08),
+                        PremiumPalette.auroraEnd.opacity(0.05),
                         .clear
                     ])
 
@@ -167,8 +167,8 @@ struct FocusOrb: View {
                 .fill(
                     RadialGradient(
                         colors: [
-                            Color(hex: "1a1a2e"),
-                            Color(hex: "0f0f1a")
+                            DesignSystem.Colors.backgroundCard,
+                            DesignSystem.Colors.backgroundSubtle
                         ],
                         center: .center,
                         startRadius: 0,
@@ -258,7 +258,7 @@ struct GlowingTimerRing: View {
                 .trim(from: 0, to: progress)
                 .stroke(
                     LinearGradient(
-                        colors: [accentColor, PremiumPalette.auroraEnd],
+                        colors: [accentColor, PremiumPalette.auroraEnd.opacity(0.72)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     ),
@@ -278,7 +278,7 @@ struct PremiumCardStyle: ViewModifier {
         content
             .background {
                 RoundedRectangle(cornerRadius: 16)
-                    .fill(Color(hex: "0f0f1a"))
+                    .fill(DesignSystem.Colors.backgroundCard)
                     .overlay {
                         RoundedRectangle(cornerRadius: 16)
                             .stroke(
@@ -327,13 +327,13 @@ struct PremiumButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(.white)
+            .foregroundStyle(Color.black.opacity(0.88))
             .frame(maxWidth: .infinity)
             .padding(.vertical, 16)
             .background {
                 RoundedRectangle(cornerRadius: 14)
                     .fill(gradient)
-                    .shadow(color: PremiumPalette.auroraStart.opacity(0.4), radius: 12, x: 0, y: 6)
+                    .shadow(color: PremiumPalette.auroraStart.opacity(0.16), radius: 12, x: 0, y: 6)
             }
             .scaleEffect(configuration.isPressed ? 0.97 : 1.0)
             .animation(.easeInOut(duration: 0.15), value: configuration.isPressed)
@@ -450,7 +450,7 @@ struct CompletionParticles: View {
     }
 }
 
-#Preview("Premium Button") {
+#Preview("Plan Button") {
     ZStack {
         Color.black.ignoresSafeArea()
         Button("Start Focus") {}

@@ -1,6 +1,10 @@
 import AppIntents
 import Foundation
 
+private func intentDialog(_ message: String) -> IntentDialog {
+    IntentDialog(stringLiteral: message)
+}
+
 // MARK: - Start Focus Session Intent
 
 struct StartFocusIntent: AppIntent {
@@ -17,13 +21,10 @@ struct StartFocusIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         // Validate duration
         let validDuration = max(5, min(duration, 180))
-        
-        // Start the session via TimerSyncManager
-        await MainActor.run {
-            let timerSync = TimerSyncManager.shared
-            Task {
-                try? await timerSync.startTimer(durationMinutes: validDuration)
-            }
+
+        let result = await FocusTimerStartPolicy.startSyncedOrLocalResult(durationMinutes: validDuration)
+        guard result.didStart else {
+            return .result(dialog: intentDialog(result.refusalDialog))
         }
         
         return .result(dialog: "Starting a \(validDuration) minute focus session. Stay focused!")
@@ -39,13 +40,21 @@ struct StopFocusIntent: AppIntent {
     static let description = IntentDescription("Stop the current focus session")
     
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        await MainActor.run {
-            let timerSync = TimerSyncManager.shared
-            Task {
-                try? await timerSync.stopTimer()
-            }
+        let timerSync = await MainActor.run { TimerSyncManager.shared }
+
+        // A locked strict session cannot be ended by an external quick-stop.
+        // Send the user to the in-app emergency exit instead of silently
+        // bypassing the commitment they set.
+        if await MainActor.run(body: { timerSync.isActiveSessionStrictLocked }) {
+            return .result(dialog: "Your strict session is locked. Open ReFocus to use the emergency exit.")
         }
-        
+
+        do {
+            try await timerSync.stopTimer(completed: false)
+        } catch {
+            await timerSync.stopLocalTimer(completed: false)
+        }
+
         return .result(dialog: "Focus session ended.")
     }
 }
@@ -59,21 +68,23 @@ struct CheckStreakIntent: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let stats = await MainActor.run { StatsManager.shared }
         let streak = await MainActor.run { stats.currentStreak }
-        let level = await MainActor.run { stats.level }
-        
+
+        // Report the streak as a plain fact. No level/XP vanity metric — those
+        // are a retired gamification surface (see PRODUCT_PRINCIPLES.md).
         if streak > 0 {
-            return .result(dialog: "You have a \(streak) day streak! You're level \(level). Keep it up!")
+            let dayWord = streak == 1 ? "day" : "days"
+            return .result(dialog: "You've focused \(streak) \(dayWord) in a row.")
         } else {
-            return .result(dialog: "You don't have an active streak yet. Start a focus session to begin!")
+            return .result(dialog: "No active streak yet. Start a focus session to begin one.")
         }
     }
 }
 
-// MARK: - Quick Focus Intent (15, 25, 45 min presets)
+// MARK: - Focus Preset Intent (15, 25, 45 min presets)
 
 struct QuickFocusIntent: AppIntent {
-    static let title: LocalizedStringResource = "Quick Focus"
-    static let description = IntentDescription("Start a quick focus session with preset duration")
+    static let title: LocalizedStringResource = "Focus"
+    static let description = IntentDescription("Start Focus with a preset duration")
     
     @Parameter(title: "Duration")
     var preset: FocusDurationPreset
@@ -83,11 +94,9 @@ struct QuickFocusIntent: AppIntent {
     }
     
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        await MainActor.run {
-            let timerSync = TimerSyncManager.shared
-            Task {
-                try? await timerSync.startTimer(durationMinutes: preset.minutes)
-            }
+        let result = await FocusTimerStartPolicy.startSyncedOrLocalResult(durationMinutes: preset.minutes)
+        guard result.didStart else {
+            return .result(dialog: intentDialog(result.refusalDialog))
         }
         
         return .result(dialog: "Starting a \(preset.minutes) minute focus session!")
@@ -132,16 +141,16 @@ struct ReFocusShortcuts: AppShortcutsProvider {
                 "Help me focus with \(.applicationName)"
             ],
             shortTitle: "Start Focus",
-            systemImageName: "brain.head.profile"
+            systemImageName: "timer"
         )
         
         AppShortcut(
             intent: QuickFocusIntent(),
             phrases: [
-                "Quick focus with \(.applicationName)",
-                "Start quick focus in \(.applicationName)"
+                "Start preset focus with \(.applicationName)",
+                "Start a timed focus in \(.applicationName)"
             ],
-            shortTitle: "Quick Focus",
+            shortTitle: "Focus",
             systemImageName: "play.circle"
         )
         

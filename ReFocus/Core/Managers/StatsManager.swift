@@ -10,8 +10,6 @@ final class StatsManager: ObservableObject {
 
     @Published var sessions: [FocusSession] = []
     @Published var achievements: [Achievement] = []
-    @Published var newlyUnlockedAchievements: [Achievement] = []
-    @Published var pendingLevelUp: Int?  // Track level ups for celebration
     @Published var currentStreak: Int = 0
     @Published var longestStreak: Int = 0
     @Published var streakFreezesAvailable: Int = 2  // Default 2 freezes
@@ -27,6 +25,7 @@ final class StatsManager: ObservableObject {
     private let xpPerMinute = 10
     private let xpPerLevel = 1000
     private let streakBonusMultiplier = 1.5
+    private let hardModeMultiplier = 2.0
 
     // MARK: - Computed Stats
 
@@ -131,6 +130,10 @@ final class StatsManager: ObservableObject {
     // MARK: - Session Recording
 
     func recordSession(_ session: FocusSession) {
+        guard !sessions.contains(where: { $0.id == session.id }) else {
+            return
+        }
+
         sessions.append(session)
 
         // Award XP
@@ -142,12 +145,8 @@ final class StatsManager: ObservableObject {
             earnedXP = Int(Double(earnedXP) * streakBonusMultiplier)
         }
 
-        // Double XP bonus (from variable rewards - disabled in minimal mode)
-        // Minimal mode users never earn doubleXP rewards, so this is effectively a no-op for them
-        if !LocalPreferencesManager.shared.isMinimalModeEnabled {
-            if RewardManager.shared.consumeDoubleXP() {
-                earnedXP *= 2
-            }
+        if session.isHardMode {
+            earnedXP = Int(Double(earnedXP) * hardModeMultiplier)
         }
 
         xp += earnedXP
@@ -155,36 +154,14 @@ final class StatsManager: ObservableObject {
         // Level up check
         let newLevel = (xp / xpPerLevel) + 1
         if newLevel > level {
-            pendingLevelUp = newLevel
             level = newLevel
-            
-            // Send level up notification
-            let title: String = {
-                switch newLevel {
-                case 1...5: return "Beginner"
-                case 6...10: return "Focused"
-                case 11...20: return "Dedicated"
-                case 21...35: return "Master"
-                case 36...50: return "Expert"
-                case 51...75: return "Legend"
-                case 76...100: return "Grandmaster"
-                default: return "Transcendent"
-                }
-            }()
-            NotificationManager.shared.sendLevelUpNotification(
-                newLevel: newLevel,
-                title: title
-            )
         }
 
         calculateStats()
         checkAchievements()
         saveData()
 
-        // Sync hero progression (disabled in minimal mode - hero system is deprecated)
-        if !LocalPreferencesManager.shared.isMinimalModeEnabled {
-            FocusHeroManager.shared.syncWithStats()
-        }
+        // FocusHero progression is deprecated; focus sessions now update history and proof only.
     }
 
     // MARK: - Calculations
@@ -243,7 +220,7 @@ final class StatsManager: ObservableObject {
         let previousStreak = currentStreak
         currentStreak = streak
         longestStreak = max(longestStreak, maxStreak)
-        
+
         // Check for streak milestones
         let milestones = [7, 14, 30, 60, 100, 365]
         for milestone in milestones {
@@ -299,43 +276,20 @@ final class StatsManager: ObservableObject {
             newAchievements.append(Achievement.sessions100)
         }
 
+        let hardModeCompletedCount = sessions.filter { $0.wasCompleted && $0.isHardMode }.count
+        if hardModeCompletedCount >= 10 && !hasAchievement(.hardModeHero) {
+            newAchievements.append(Achievement.hardModeHero)
+        }
+
         // Weekly goal
         if weeklyGoalProgress >= 1.0 && !hasAchievementThisWeek(.weeklyGoal) {
             newAchievements.append(Achievement.weeklyGoal)
         }
 
-        // Add to achievements list and track newly unlocked
+        // Add to achievements list for quiet history/progress views.
         if !newAchievements.isEmpty {
             achievements.append(contentsOf: newAchievements)
-            newlyUnlockedAchievements.append(contentsOf: newAchievements)
-            
-            // Send notifications for each new achievement
-            for achievement in newAchievements {
-                NotificationManager.shared.sendAchievementNotification(
-                    title: achievement.name,
-                    description: achievement.description,
-                    xpEarned: achievement.xpReward
-                )
-            }
         }
-    }
-
-    /// Clear newly unlocked achievements after displaying them
-    func clearNewlyUnlockedAchievements() {
-        newlyUnlockedAchievements.removeAll()
-    }
-
-    /// Get and clear the first newly unlocked achievement (for sequential display)
-    func popNextUnlockedAchievement() -> Achievement? {
-        guard !newlyUnlockedAchievements.isEmpty else { return nil }
-        return newlyUnlockedAchievements.removeFirst()
-    }
-
-    /// Get and clear pending level up for celebration
-    func popPendingLevelUp() -> Int? {
-        guard let levelUp = pendingLevelUp else { return nil }
-        pendingLevelUp = nil
-        return levelUp
     }
 
     private func hasAchievement(_ type: AchievementType) -> Bool {
@@ -398,7 +352,7 @@ final class StatsManager: ObservableObject {
         UserDefaults.standard.set(weeklyGoal, forKey: "weeklyGoal")
         UserDefaults.standard.set(streakFreezesAvailable, forKey: "streakFreezesAvailable")
         UserDefaults.standard.set(streakFreezeUsedToday, forKey: "streakFreezeUsedToday")
-        
+
         // Update widget data
         let todayMinutes = todaySessions.reduce(0) { $0 + ($1.actualDurationSeconds ?? 0) } / 60
         let totalMinutes = Int(totalFocusTime / 60)
@@ -611,7 +565,7 @@ struct Achievement: Identifiable, Codable {
         type: .hours50,
         name: "50 Hours",
         description: "Total accumulated",
-        icon: "clock.badge.checkmark",
+        icon: "clock",
         xpReward: 1500
     )
 
@@ -643,7 +597,7 @@ struct Achievement: Identifiable, Codable {
         type: .hardModeHero,
         name: "Hard Mode Hero",
         description: "10 sessions in hard mode",
-        icon: "bolt.shield.fill",
+        icon: "shield",
         xpReward: 1000
     )
 

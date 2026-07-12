@@ -1,4 +1,5 @@
 import Foundation
+import CryptoKit
 
 /// Represents a blocked website domain synced across all devices
 struct BlockedWebsite: Codable, Identifiable, Equatable, Hashable, Sendable {
@@ -22,25 +23,14 @@ struct BlockedWebsite: Codable, Identifiable, Equatable, Hashable, Sendable {
         self.createdAt = createdAt
     }
 
-    /// Normalizes a domain string by removing protocol, www prefix, and trailing content
+    /// Normalizes a domain string by removing protocol, common prefixes, ports, and trailing URL content.
     static func normalizeDomain(_ input: String) -> String {
-        var domain = input.lowercased()
-            .replacingOccurrences(of: "https://", with: "")
-            .replacingOccurrences(of: "http://", with: "")
-            .replacingOccurrences(of: "www.", with: "")
-
-        // Remove path and query string
-        if let slashIndex = domain.firstIndex(of: "/") {
-            domain = String(domain[..<slashIndex])
-        }
-
-        return domain.trimmingCharacters(in: .whitespacesAndNewlines)
+        WebsiteDomainMatcher.normalize(input)
     }
 
     /// Checks if a given URL host matches this blocked domain
     func matches(host: String) -> Bool {
-        let normalizedHost = host.lowercased()
-        return normalizedHost == domain || normalizedHost.hasSuffix(".\(domain)")
+        WebsiteDomainMatcher.matches(host: host, blockedDomain: domain)
     }
 }
 
@@ -55,5 +45,25 @@ extension Collection where Element == BlockedWebsite {
     /// Checks if any blocked website matches the given host
     func containsMatch(for host: String) -> Bool {
         contains { $0.matches(host: host) }
+    }
+}
+
+/// Privacy-preserving proof that a device has seen a specific website policy.
+struct WebsitePolicySnapshot: Equatable, Sendable {
+    let domainCount: Int
+    let fingerprint: String
+    let updatedAt: Date
+
+    init(domains: Set<String>, updatedAt: Date = Date()) {
+        let normalizedDomains = domains
+            .map(BlockedWebsite.normalizeDomain)
+            .filter { !$0.isEmpty }
+            .sorted()
+        let policyInput = normalizedDomains.joined(separator: "\n")
+        let digest = SHA256.hash(data: Data(policyInput.utf8))
+
+        self.domainCount = normalizedDomains.count
+        self.fingerprint = digest.map { String(format: "%02x", $0) }.joined()
+        self.updatedAt = updatedAt
     }
 }

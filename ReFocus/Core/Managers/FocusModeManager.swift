@@ -31,39 +31,74 @@ final class FocusModeManager: ObservableObject {
 
     // MARK: - Mode Management
 
-    func addMode(_ mode: FocusMode) {
+    func addMode(_ mode: FocusMode, syncToServer: Bool = true) {
         modes.append(mode)
         saveModes()
 
-        // Sync to server
-        Task {
-            try? await FocusModeSyncManager.shared.pushMode(mode)
-        }
-    }
-
-    func updateMode(_ mode: FocusMode) {
-        if let index = modes.firstIndex(where: { $0.id == mode.id }) {
-            modes[index] = mode
-            saveModes()
-
+        if syncToServer && FocusModeSyncManager.shared.canAttemptPremiumSync {
             // Sync to server
             Task {
-                try? await FocusModeSyncManager.shared.updateMode(mode)
+                do {
+                    try await FocusModeSyncManager.shared.pushMode(mode)
+                } catch {
+                    Log.Sync.error("Failed to sync new focus mode", error: error)
+                }
             }
         }
     }
 
-    func deleteMode(_ mode: FocusMode) {
+    func updateMode(_ mode: FocusMode, syncToServer: Bool = true) {
+        if let index = modes.firstIndex(where: { $0.id == mode.id }) {
+            modes[index] = mode
+            saveModes()
+
+            if syncToServer && FocusModeSyncManager.shared.canAttemptPremiumSync {
+                // Sync to server
+                Task {
+                    do {
+                        try await FocusModeSyncManager.shared.updateMode(mode)
+                    } catch {
+                        Log.Sync.error("Failed to sync updated focus mode", error: error)
+                    }
+                }
+            }
+        }
+    }
+
+    func deleteMode(_ mode: FocusMode, syncToServer: Bool = true) {
         modes.removeAll { $0.id == mode.id }
         if selectedModeId == mode.id {
             selectedModeId = nil
         }
         saveModes()
 
-        // Sync to server
-        Task {
-            try? await FocusModeSyncManager.shared.deleteMode(mode)
+        if syncToServer && FocusModeSyncManager.shared.canAttemptPremiumSync {
+            // Sync to server
+            Task {
+                do {
+                    try await FocusModeSyncManager.shared.deleteMode(mode)
+                } catch {
+                    Log.Sync.error("Failed to sync deleted focus mode", error: error)
+                }
+            }
         }
+    }
+
+    func upsertModeFromSync(_ mode: FocusMode) {
+        if let index = modes.firstIndex(where: { $0.id == mode.id }) {
+            modes[index] = mode
+        } else {
+            modes.append(mode)
+        }
+        saveModes()
+    }
+
+    func deleteModeFromSync(id: UUID) {
+        modes.removeAll { $0.id == id }
+        if selectedModeId == id {
+            selectedModeId = nil
+        }
+        saveModes()
     }
 
     func selectMode(_ mode: FocusMode?) {
@@ -84,8 +119,27 @@ final class FocusModeManager: ObservableObject {
         newMode.name = "\(mode.name) Copy"
         newMode.createdAt = Date()
         newMode.lastUsedAt = nil
-        modes.append(newMode)
-        saveModes()
+        addMode(newMode)
+    }
+
+    func clearLocalAppSelections() -> Int {
+        var clearedCount = 0
+
+        #if os(iOS)
+        for index in modes.indices {
+            guard modes[index].appSelectionData != nil else { continue }
+            var mode = modes[index]
+            mode.appSelectionData = nil
+            modes[index] = mode
+            clearedCount += 1
+        }
+
+        if clearedCount > 0 {
+            saveModes()
+        }
+        #endif
+
+        return clearedCount
     }
 
     // MARK: - Persistence
@@ -133,12 +187,12 @@ final class FocusModeManager: ObservableObject {
             // Map known default modes by name to their proper gradients
             let gradient: ThemeGradient?
             switch modes[index].name {
-            case "Quick Focus":
+            case "Focus", "Quick Focus":
                 gradient = .amber
-            case "Deep Work":
+            case "Deep work", "Deep Work":
                 gradient = .violet
-            case "Dream Session":
-                gradient = .teal
+            case "Quiet hour", "Dream Session":
+                gradient = .slate
             default:
                 // For custom modes, derive gradient from color
                 gradient = ThemeGradient.from(hex: modes[index].color)
@@ -158,7 +212,7 @@ final class FocusModeManager: ObservableObject {
     func createMode(
         name: String,
         icon: String = "timer",
-        color: String = "8B5CF6",
+        color: String = "DDE3F1",
         duration: TimeInterval,
         isStrictMode: Bool = false
     ) -> FocusMode {

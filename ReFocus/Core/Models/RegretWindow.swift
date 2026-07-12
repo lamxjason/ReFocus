@@ -12,28 +12,28 @@ enum RegretWindowType: String, Codable, CaseIterable, Identifiable {
 
     var defaultName: String {
         switch self {
-        case .lateNight: return "Late Night Protection"
-        case .postSession: return "Post-Session Shield"
-        case .custom: return "Custom Window"
+        case .lateNight: return "Late night"
+        case .postSession: return "After focus"
+        case .custom: return "Custom time"
         }
     }
 
     var defaultMessage: String {
         switch self {
         case .lateNight:
-            return "You tend to regret late-night browsing. Stay protected until morning."
+            return "Late-night blocks are on until morning."
         case .postSession:
-            return "You just finished focusing. Stay protected during the vulnerability window."
+            return "Keep the next few minutes clear after focus."
         case .custom:
-            return "Protection is active during this scheduled window."
+            return "Blocks are on for this guard time."
         }
     }
 
     var icon: String {
         switch self {
-        case .lateNight: return "moon.stars.fill"
-        case .postSession: return "shield.checkered"
-        case .custom: return "clock.badge.checkmark"
+        case .lateNight: return "moon"
+        case .postSession: return "shield"
+        case .custom: return "clock"
         }
     }
 }

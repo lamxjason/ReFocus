@@ -1,22 +1,35 @@
 import Foundation
 import StoreKit
 
-/// Manages premium subscription and strict mode feature
+/// Manages premium subscriptions and paid escape-hatch purchases.
 @MainActor
 final class PremiumManager: ObservableObject {
     static let shared = PremiumManager()
 
     // MARK: - Product IDs
 
-    static let strictModeProductId = "com.refocus.premium.strictmode"
+    static let legacyStrictModeProductId = "com.refocus.premium.strictmode"
     static let monthlyProductId = "com.refocus.premium.monthly"
     static let yearlyProductId = "com.refocus.premium.yearly"
+    static let subscriptionProductIds = [
+        yearlyProductId,
+        monthlyProductId
+    ]
+    static let legacyPremiumProductIds = [
+        legacyStrictModeProductId
+    ]
 
     // Consumable product for emergency exit (strict mode escape hatch)
     static let emergencyExitProductId = "com.refocus.emergency.exit"  // $1.99
+    static let consumableProductIds = [
+        emergencyExitProductId
+    ]
 
     // Legacy aliases
+    @available(*, deprecated, message: "Use legacyStrictModeProductId for grandfathered entitlements only.")
+    static let strictModeProductId = legacyStrictModeProductId
     static let overrideSingleProductId = emergencyExitProductId
+    @available(*, deprecated, message: "Override packs are no longer sold; keep only for old code references.")
     static let overridePack5ProductId = "com.refocus.override.pack5"  // Deprecated
 
     // MARK: - Published State
@@ -26,12 +39,18 @@ final class PremiumManager: ObservableObject {
     @Published private(set) var products: [Product] = []
     @Published private(set) var overrideProducts: [Product] = []
     @Published private(set) var purchaseError: String?
+    @Published private(set) var purchaseSystemDetail: String?
+    @Published private(set) var syncActivationError: String?
     @Published private(set) var isLoading: Bool = false
 
     // MARK: - Private
 
     private var transactionListener: Task<Void, Never>?
     private static let strictModeKey = "strictModeEnabled"
+    #if DEBUG
+    nonisolated static let qaPreviewPremiumAccessKey = "refocus.qa.previewPremiumAccess"
+    nonisolated static let qaForceUnpaidPremiumAccessKey = "refocus.qa.forceUnpaidPremiumAccess"
+    #endif
 
     private init() {
         // Load local strict mode preference
@@ -55,28 +74,26 @@ final class PremiumManager: ObservableObject {
 
     func loadProducts() async {
         isLoading = true
+        purchaseError = nil
+        purchaseSystemDetail = nil
 
         do {
-            // Load subscription products
-            let subscriptionIds = [
-                Self.strictModeProductId,
-                Self.monthlyProductId,
-                Self.yearlyProductId
-            ]
+            let fetchedProducts = try await Product.products(for: Self.subscriptionProductIds)
+            products = Self.sortedSubscriptionProducts(fetchedProducts)
 
-            products = try await Product.products(for: subscriptionIds)
-            products.sort { $0.price < $1.price }
+            let fetchedProductIds = Set(fetchedProducts.map(\.id))
+            let missingProductIds = Set(Self.subscriptionProductIds).subtracting(fetchedProductIds)
+            if !missingProductIds.isEmpty {
+                print("Missing subscription products: \(missingProductIds.sorted().joined(separator: ", "))")
+            }
 
-            // Load override consumable products
-            let overrideIds = [
-                Self.overrideSingleProductId,
-                Self.overridePack5ProductId
-            ]
-
-            overrideProducts = try await Product.products(for: overrideIds)
+            // Load active consumable products only. Deprecated override packs are not sold.
+            overrideProducts = try await Product.products(for: Self.consumableProductIds)
             overrideProducts.sort { $0.price < $1.price }
         } catch {
             print("Failed to load products: \(error)")
+            purchaseSystemDetail = error.localizedDescription
+            purchaseError = "Yearly plan did not load. Try again."
         }
 
         isLoading = false
@@ -93,7 +110,7 @@ final class PremiumManager: ObservableObject {
     /// Purchase emergency exit for strict mode session
     func purchaseEmergencyExit() async -> Bool {
         guard let product = emergencyExitProduct else {
-            purchaseError = "Emergency exit not available"
+            purchaseError = "Emergency exit is not available."
             return false
         }
 
@@ -110,6 +127,7 @@ final class PremiumManager: ObservableObject {
     func purchase(_ product: Product) async -> Bool {
         isLoading = true
         purchaseError = nil
+        purchaseSystemDetail = nil
 
         do {
             let result = try await product.purchase()
@@ -119,6 +137,9 @@ final class PremiumManager: ObservableObject {
                 let transaction = try checkVerified(verification)
                 await transaction.finish()
                 await checkPremiumStatus()
+                if Self.isSubscriptionProductId(transaction.productID), isPremium {
+                    await activatePremiumSync()
+                }
                 isLoading = false
                 return true
 
@@ -127,7 +148,7 @@ final class PremiumManager: ObservableObject {
                 return false
 
             case .pending:
-                purchaseError = "Purchase is pending approval"
+                purchaseError = "Purchase pending. Check the App Store."
                 isLoading = false
                 return false
 
@@ -136,35 +157,95 @@ final class PremiumManager: ObservableObject {
                 return false
             }
         } catch {
-            purchaseError = error.localizedDescription
+            purchaseSystemDetail = error.localizedDescription
+            purchaseError = "Purchase did not finish. Try again or restore."
             isLoading = false
             return false
         }
     }
 
-    func restorePurchases() async {
+    @discardableResult
+    func restorePurchases() async -> Bool {
         isLoading = true
+        purchaseError = nil
+        purchaseSystemDetail = nil
 
         do {
             try await AppStore.sync()
             await checkPremiumStatus()
+            if isPremium {
+                await activatePremiumSync()
+            } else {
+                purchaseError = "No active subscription found for this Apple ID."
+            }
         } catch {
-            purchaseError = "Failed to restore purchases: \(error.localizedDescription)"
+            purchaseSystemDetail = error.localizedDescription
+            purchaseError = "Could not check your purchase. Try again."
         }
 
         isLoading = false
+        return isPremium
+    }
+
+    /// Activate the cross-device sync users pay for after a premium entitlement is confirmed.
+    @discardableResult
+    func activatePremiumSync() async -> Bool {
+        guard isPremium else {
+            syncActivationError = "Subscription required for Mac and iPhone saved sites."
+            return false
+        }
+
+        syncActivationError = nil
+
+        do {
+            try await SupabaseManager.shared.enableSync()
+            try await SyncCoordinator.shared.bootstrapDeviceSync()
+            syncActivationError = nil
+            return true
+        } catch {
+            let message = SupabaseManager.shared.isAuthenticated
+                ? "Could not save this device. Try again."
+                : "Subscription active. Sign in with Apple for Mac and iPhone."
+            syncActivationError = message
+            Log.Auth.error(message, error: error)
+            return false
+        }
+    }
+
+    func markPremiumSyncNeedsRetryAfterSignIn() {
+        syncActivationError = "Could not save this device. Try again."
+    }
+
+    func clearSyncActivationError() {
+        syncActivationError = nil
     }
 
     // MARK: - Entitlements
 
     func checkPremiumStatus() async {
+        #if DEBUG
+        if UserDefaults.standard.bool(forKey: Self.qaForceUnpaidPremiumAccessKey) {
+            isPremium = false
+            syncActivationError = nil
+            if isStrictModeEnabled {
+                isStrictModeEnabled = false
+                UserDefaults.standard.set(false, forKey: Self.strictModeKey)
+            }
+            return
+        }
+
+        if UserDefaults.standard.bool(forKey: Self.qaPreviewPremiumAccessKey) {
+            isPremium = true
+            return
+        }
+        #endif
+
         var hasPremium = false
+        let premiumEntitlementIds = Set(Self.subscriptionProductIds + Self.legacyPremiumProductIds)
 
         for await result in Transaction.currentEntitlements {
             if case .verified(let transaction) = result {
-                if transaction.productID == Self.strictModeProductId ||
-                   transaction.productID == Self.monthlyProductId ||
-                   transaction.productID == Self.yearlyProductId {
+                if premiumEntitlementIds.contains(transaction.productID) {
                     hasPremium = true
                     break
                 }
@@ -179,6 +260,31 @@ final class PremiumManager: ObservableObject {
             UserDefaults.standard.set(false, forKey: Self.strictModeKey)
         }
     }
+
+    #if DEBUG
+    func seedPreviewPremiumAccessForQA() {
+        UserDefaults.standard.set(false, forKey: Self.qaForceUnpaidPremiumAccessKey)
+        UserDefaults.standard.set(true, forKey: Self.qaPreviewPremiumAccessKey)
+        isPremium = true
+        purchaseError = nil
+        purchaseSystemDetail = nil
+        syncActivationError = nil
+        isLoading = false
+    }
+
+    func seedForcedUnpaidAccessForQA() {
+        UserDefaults.standard.set(false, forKey: Self.qaPreviewPremiumAccessKey)
+        UserDefaults.standard.set(true, forKey: Self.qaForceUnpaidPremiumAccessKey)
+        isPremium = false
+        purchaseError = nil
+        purchaseSystemDetail = nil
+        syncActivationError = nil
+        if isStrictModeEnabled {
+            isStrictModeEnabled = false
+            UserDefaults.standard.set(false, forKey: Self.strictModeKey)
+        }
+    }
+    #endif
 
     // MARK: - Strict Mode
 
@@ -203,9 +309,17 @@ final class PremiumManager: ObservableObject {
             for await result in Transaction.updates {
                 if case .verified(let transaction) = result {
                     await transaction.finish()
-                    await self.checkPremiumStatus()
+                    await self.handleVerifiedTransaction(productId: transaction.productID)
                 }
             }
+        }
+    }
+
+    private func handleVerifiedTransaction(productId: String) async {
+        await checkPremiumStatus()
+
+        if Self.isSubscriptionProductId(productId), isPremium {
+            await activatePremiumSync()
         }
     }
 
@@ -216,6 +330,24 @@ final class PremiumManager: ObservableObject {
         case .verified(let safe):
             return safe
         }
+    }
+
+    private static func sortedSubscriptionProducts(_ products: [Product]) -> [Product] {
+        products.sorted { lhs, rhs in
+            productPriority(lhs.id) < productPriority(rhs.id)
+        }
+    }
+
+    private static func productPriority(_ productId: String) -> Int {
+        switch productId {
+        case yearlyProductId: return 0
+        case monthlyProductId: return 1
+        default: return 2
+        }
+    }
+
+    private static func isSubscriptionProductId(_ productId: String) -> Bool {
+        subscriptionProductIds.contains(productId)
     }
 }
 

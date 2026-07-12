@@ -9,8 +9,8 @@ final class LocalPreferencesManager: ObservableObject {
 
     // MARK: - Published Properties
 
-    /// When enabled, disables gamification elements (reward popups, level celebrations, XP displays)
-    /// This aligns with users who want a calm, tool-like experience without engagement loops
+    /// When enabled, hides optional progress details and keeps the app tool-like.
+    /// Reward popups, level celebrations, and companion gameplay stay disabled in every mode.
     @Published var isMinimalModeEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isMinimalModeEnabled, forKey: Keys.minimalMode)
@@ -34,24 +34,11 @@ final class LocalPreferencesManager: ObservableObject {
 
     // MARK: - Computed Properties
 
-    /// Should show reward popups (disabled in minimal mode)
+    /// Should show reward popups.
+    /// Variable rewards are disabled for every experience mode because random drops
+    /// undermine the calm, tool-like focus promise.
     var shouldShowRewardPopups: Bool {
-        !isMinimalModeEnabled
-    }
-
-    /// Should show achievement celebrations (disabled in minimal mode)
-    var shouldShowAchievementPopups: Bool {
-        !isMinimalModeEnabled
-    }
-
-    /// Should show level up celebrations (disabled in minimal mode)
-    var shouldShowLevelUpCelebrations: Bool {
-        !isMinimalModeEnabled
-    }
-
-    /// Should display XP/level in the UI (hidden in minimal mode)
-    var shouldShowXPDisplay: Bool {
-        !isMinimalModeEnabled
+        return false
     }
 
     // MARK: - Private
@@ -99,7 +86,7 @@ final class LocalPreferencesManager: ObservableObject {
         showStreakWarnings = false
     }
 
-    /// Disable minimal mode - restores gamification features
+    /// Disable minimal mode - restores optional progress details without companion gameplay
     func disableMinimalMode() {
         isMinimalModeEnabled = false
         showStreakWarnings = true

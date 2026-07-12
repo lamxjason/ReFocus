@@ -56,6 +56,12 @@ The app should feel:
 - **Effortless to use** - minimal decisions required
 - **Emotionally grounding** - no anxiety, urgency, or competition
 
+Design wording and design language should use **Opal and Calm only** as current
+reference products. Opal is the reference for focus/blocking object language:
+selected blockers, saved sites, focused states, and one clear action. Calm is the
+reference for account, plan, settings, and quiet support rows. Do not introduce
+new product-language references from non-Opal/Calm apps.
+
 ### 5. Apple-Level Polish
 
 - UI must feel premium, minimal, and timeless
@@ -63,7 +69,39 @@ The app should feel:
 - Animations should be subtle and purposeful
 - Dark mode as the primary (and possibly only) appearance
 
-### 6. Trust Over Growth
+### 6. Recognizable Blockers
+
+When the interface is about a selected or currently blocked target, the target's
+own identity comes first. Apps should use the native app icon where the platform
+exposes it, websites should use the site favicon, and Mac apps should use the
+installed or stored app icon. ReFocus symbols are fallback/setup marks only.
+
+On iPhone, Screen Time app tokens are opaque, so selected apps/categories/web
+domains should render through Apple's token labels instead of fake app icons.
+Before selection, keep placeholders neutral rather than pretending specific apps
+were chosen.
+
+Target icons are content, not decoration. A paywall hero, setup prompt, or status
+header should use a product/state mark; the real app icon or favicon belongs in
+the row that represents the selected blocker. Do not repeat the same app/site icon
+in nearby helper chrome.
+
+The launcher icon follows the same rule. It should be one clean ReFocus object on
+a calm field, with no fake outer frame, badge shell, or decorative distraction
+fragments competing with the mark.
+
+### 7. One Paid Sync Story
+
+Cross-device sync is the paid wedge, but it should not shout twice. An unpaid
+screen gets one clear Mac/iPhone upgrade action in the first relevant viewport.
+Detailed device-sync status, diagnostics, and handoff controls belong behind
+active Premium, explicit routes, or disclosure rows.
+
+Support controls still matter. Billing, privacy export, setup diagnostics, and
+delete-account actions must stay reachable, but they should not be wrapped in a
+second sales card that repeats the same promise.
+
+### 8. Trust Over Growth
 
 We optimize for:
 - User trust and long-term well-being
@@ -105,41 +143,56 @@ Before adding any feature, answer these questions:
 
 ---
 
+## Accountability Stance
+
+ReFocus can support trusted accountability through friends, family plans, and shared locks when those features make protection more reliable. The paid core is not leaderboards, public challenges, or competition loops. The $99/year promise is calm cross-device blocking, sync proof, and repairable protection.
+
+Family group creation requires the yearly plan, while invitees can join by code without turning family into a competition loop. The current app should present family as private protection and trusted locks, not savings-first subscription sharing, shared achievements, or social celebration.
+
+Competitive social backend retired: friends and family accountability remain, but public rankings, challenge creation/joining, challenge XP, and level badges are not active product/source paths. Legacy database cleanup can happen separately, but the app should not compile or fetch public competition loops as part of the paid experience.
+
+Retired game deep-link aliases are not compatibility routes. old reward, achievement, level-up, hero, and companion links should not open app surfaces; they should fall through instead of selecting Focus or Settings, because a deprecated engagement loop should not be reachable through QA links, stale notifications, or old URLs.
+
+## Premium Language Consistency
+
+Premium is the paid tier label across ReFocus. User-facing upgrade badges, gated strict-mode controls, billing copy, and emergency-exit explanations should say Premium instead of PRO so the product feels like a serious subscription service rather than a cheap feature unlock. Internal identifiers may keep legacy names when renaming them would create noise, but visible UI and trust copy must use Premium.
+
+## Hard Mode Commitment Trust
+
+Hard Mode is a commitment device, not a punishment engine. The emergency exit is a fixed $1.99 emergency exit aligned with the StoreKit consumable, with no price escalation, monthly reset pressure, or surprise fee ladder. Exit usage can still be recorded for reflection and support, but the app should never use repeated struggle to raise the price.
+
+## Guard Times Simplicity
+
+Guard Times should read as a simple list of moments the user recognizes: Late night, After focus, and any custom time they add. The first screen should show those rows immediately with one `Use` or `Upgrade` action, not a protection dashboard, risk diagnosis, or shame copy. The premium value is predictable extra blocking at chosen times while keeping the honest boundary that apps are selected locally on each device.
+
+---
+
 ## Current Technical Debt (To Address)
 
-### Critical: Remove Variable Rewards System ✅ DISABLED
+### Critical: Remove Variable Rewards System ✅ REMOVED
 
-**Status:** Disabled for new users (minimal mode default). Code remains but is not executed.
+**Status:** Variable rewards are removed from focus completion on iOS and macOS. `RewardManager.swift` and `RewardPopupView.swift` have been deleted, `StatsManager` no longer consumes double-XP reward bonuses, and `LocalPreferencesManager.shouldShowRewardPopups` returns false in every mode.
 
-The `RewardManager` implements literal gambling mechanics:
-- 20% base chance of reward, scaling up to 40% with streaks
-- Rarity tiers: Common (60%), Uncommon (25%), Rare (12%), Legendary (3%)
-- Random rolls with weighted probabilities
-- "Variable rewards to maintain anticipation" (per docstring)
-
-**Current Mitigation:**
-- `checkForReward()` only called when `shouldShowRewardPopups` is true (not in minimal mode)
-- `consumeDoubleXP()` explicitly skipped in minimal mode
-- New users never see or experience this system
-
-**Future Action:**
-- Remove `RewardManager.swift` entirely
-- Remove `RewardPopupView.swift`
-- Clean up related UI code
+The deleted reward system used gambling-style mechanics that do not fit a trusted blocker:
+- Random session reward rolls
+- Rarity tiers
+- Double-XP bonus consumption
+- Post-session reward popups
 
 **Alternative approach (already implemented):**
 - Simple, predictable progress tracking (focus time, sessions completed)
 - Streaks (research-backed, graceful handling)
 - No random rewards, no gambling mechanics
 
-### High: Simplify Gamification
-Current XP/Level system creates engagement loops. Consider:
-- Remove levels entirely, OR
-- Make levels purely informational (no celebrations, no multipliers)
-- Remove achievement popups (show in a quiet "History" section instead)
+### High: Simplify Gamification ✅ NON-GAME ACTIVITY
+Achievement and level-up popups are removed from focus completion. XP, levels, and achievements are deprecated from reachable Activity UI. Progress lives in Activity/Stats history as protected time, completed sessions, streaks, weekly protection receipts, sync freshness, and session logs without modal celebration loops.
 
-### High: Remove FocusHero System
-The FocusHero system is a full RPG-style character system with hero classes, equipment slots (weapon, armor, accessory, aura), evolution tiers, and character customization.
+Compatibility boundary:
+- Legacy XP and achievement data may remain readable for compatibility with local storage, server stats, and older migrations.
+- The current product should not expose XP/Level cards, achievement grids, or milestone drawers as a paid-core Activity surface.
+
+### High: Remove FocusHero System ✅ SOURCE RETIRED
+FocusHero source retired: avatar, equipment, class, evolution, and RPG source files are removed from the app source. The old system was a full RPG-style character system with hero classes, equipment slots (weapon, armor, accessory, aura), evolution tiers, and character customization.
 
 **Analysis:** This system fundamentally contradicts our North Star:
 - It's gamification for engagement, not focus
@@ -148,10 +201,13 @@ The FocusHero system is a full RPG-style character system with hero classes, equ
 - Character customization adds cognitive overhead
 - It doesn't help users focus at all
 
-**Recommendation:** Deprecate and remove entirely. In the interim:
-- Disable hero sync when minimal mode is enabled (default)
-- Do not expose Hero UI to new users
-- Consider removing in a future version
+**Current state:**
+- FocusHero user-facing routes are deprecated from Settings
+- Companion lifecycle source is removed
+- Disable hero sync entirely; completed sessions update focus history and proof only
+- The old avatar/RPG source files are deleted, not just hidden
+- Session reviews persist through `SessionReviewManager` as calm work records, not Companion gameplay
+- Activity now surfaces recent session review records so saved worth-it outcomes remain visible after the review sheet closes
 
 ### Medium: Reduce Code Complexity
 - FocusSessionView is 2500+ lines - split into smaller components
@@ -202,21 +258,23 @@ The subscription should feel like paying for a tool, not unlocking a game.
 
 ## Future Improvements (UX Polish)
 
-### One-Tap Activation
-Currently, `selectedDuration` resets to 25 minutes on each app launch. For true one-tap activation:
+### One-Tap Activation ✅ IMPLEMENTED
+Focus restores the user's last useful setup:
 - Persist last selected duration in UserDefaults
 - Persist last selected focus mode
 - One tap = start with user's preferred settings
 
+Runtime Proof Test sessions intentionally do not overwrite the user's preferred duration.
+
 ### UI Simplification
 - Consider removing Timer vs Schedule toggle (unified experience)
-- Evaluate circular schedule clock complexity
+- Circular schedule clock overlay is removed from Focus Schedule mode; Schedule uses rows, status text, and one Manage/Create action instead of a 24-hour arc widget
 - Explore "quick start" presets for frequent durations
 
 ### Code Cleanup
-- Remove deprecated code (RewardManager, FocusHero) once stable
+- Continue shrinking the post-session review surface now that `SessionReviewManager` persistence is visible in broader Activity/history flows
 - Split FocusSessionView into smaller components (~2500 lines currently)
-- Fix unused variable warnings in LevelUpCelebrationView
+- Continue simplifying optional progress surfaces
 
 ---
 
@@ -233,7 +291,8 @@ Currently, `selectedDuration` resets to 25 minutes on each app launch. For true 
   - Level up celebrations
   - Achievement popups
   - Streak warning banners
-  - FocusHero system sync
+  - FocusHero source retired and sync disabled
+  - Companion session prompts and haptic milestones
 - [x] PRODUCT_PRINCIPLES.md comprehensive documentation
 - [x] iOS and macOS builds verified
 
@@ -245,14 +304,12 @@ New users now get a **calm, tool-like focus app** with:
 - Simple stats: focus time, sessions, streaks
 - No dark patterns or engagement loops
 
-### For Users Who Want Gamification
-Users can disable Minimal Mode in Settings to restore:
-- XP/Level tracking
-- Achievement celebrations
-- Reward popups (variable rewards)
-- FocusHero progression
+### Legacy Progress Data
+XP, level, and achievement records may still exist in storage for compatibility with previous builds and server-calculated stats. They are not part of the current reachable Activity UI.
+
+Variable reward, achievement, and level-up popups do not return in non-minimal mode.
 
 ---
 
-*Last updated: 2026-01-08*
+*Last updated: 2026-06-26*
 *This document guides all product decisions. When in doubt, refer here.*

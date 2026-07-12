@@ -8,8 +8,8 @@ final class SupabaseManager: ObservableObject {
 
     // MARK: - Configuration
 
-    private static let supabaseURL = "https://hmqdcnxsbtfivyrdiolm.supabase.co"
-    private static let supabaseAnonKey = "sb_publishable_UVq62Le756s_IN4P9bm_mg_2XhK_Wo3"
+    private static let supabaseURL = "https://trtysmntvmxawafvedyt.supabase.co"
+    private static let supabaseAnonKey = "sb_publishable_pAJFvkv8ZYqGuqxup1GnHg_nx9TfOMf"
 
     // MARK: - Published State
 
@@ -17,6 +17,7 @@ final class SupabaseManager: ObservableObject {
     @Published private(set) var currentUserId: UUID?
     @Published private(set) var isLoading: Bool = false
     @Published private(set) var authError: String?
+    @Published private(set) var isSyncEnabled: Bool
 
     // MARK: - Supabase Client
 
@@ -29,13 +30,21 @@ final class SupabaseManager: ObservableObject {
 
     /// Fallback URL used when configuration is invalid (compile-time constant)
     private static let fallbackURL = URL(string: "https://placeholder.supabase.co")
+    private static let offlineSyncMessage = "Sync is not available in this build. You can still use ReFocus on this device."
+    private static let syncEnabledKey = "supabase.syncEnabled"
 
     private init() {
+        isSyncEnabled = UserDefaults.standard.bool(forKey: Self.syncEnabledKey)
+
         // Safely construct URL with proper fallback
         let configuredURL = URL(string: Self.supabaseURL)
         let url: URL
+        let hasValidConfiguration = Self.hasValidConfiguration(
+            url: configuredURL,
+            key: Self.supabaseAnonKey
+        )
 
-        if let validURL = configuredURL, !Self.supabaseAnonKey.isEmpty {
+        if let validURL = configuredURL, hasValidConfiguration {
             url = validURL
         } else {
             // Use fallback - guaranteed to be valid at compile time
@@ -44,47 +53,42 @@ final class SupabaseManager: ObservableObject {
                 Log.Auth.error("Critical: Fallback URL invalid")
                 url = URL(string: "https://example.com")!
                 isConfigured = false
-                authError = "Supabase is not configured correctly. The app will work offline only."
+                authError = Self.offlineSyncMessage
                 client = SupabaseClient(supabaseURL: url, supabaseKey: "invalid")
                 return
             }
             url = fallback
             isConfigured = false
-            authError = "Supabase is not configured correctly. The app will work offline only."
+            authError = Self.offlineSyncMessage
             Log.Auth.error("Supabase configuration invalid, running in offline mode")
         }
 
         client = SupabaseClient(
             supabaseURL: url,
-            supabaseKey: Self.supabaseAnonKey
+            supabaseKey: hasValidConfiguration ? Self.supabaseAnonKey : "invalid"
         )
 
-        // Check for existing session on launch (only if configured)
-        if isConfigured {
+        // Check for existing session on launch only after sync was explicitly enabled.
+        if isConfigured && isSyncEnabled {
             Task {
                 await checkExistingSession()
             }
         }
     }
 
-    // MARK: - Auth Methods
-
-    /// Sign in anonymously (for testing or guest mode)
-    func signInAnonymously() async throws {
-        isLoading = true
+    #if DEBUG
+    /// Seeds an in-memory authenticated state so routed UI QA can inspect sync recovery.
+    /// This intentionally does not persist `isSyncEnabled` or create a real Supabase session.
+    func seedPreviewAuthenticatedSessionForQA() {
+        currentUserId = UUID(uuidString: "11111111-2222-4333-8444-555555555555")
+        isAuthenticated = true
+        isSyncEnabled = true
+        isLoading = false
         authError = nil
-
-        do {
-            let response = try await client.auth.signInAnonymously()
-            currentUserId = response.user.id
-            isAuthenticated = true
-            isLoading = false
-        } catch {
-            authError = error.localizedDescription
-            isLoading = false
-            throw error
-        }
     }
+    #endif
+
+    // MARK: - Auth Methods
 
     /// Sign in with Apple
     func signInWithApple(idToken: String, nonce: String) async throws {
@@ -101,6 +105,7 @@ final class SupabaseManager: ObservableObject {
             )
             currentUserId = response.user.id
             isAuthenticated = true
+            setSyncEnabled(true)
             isLoading = false
         } catch {
             authError = error.localizedDescription
@@ -117,10 +122,73 @@ final class SupabaseManager: ObservableObject {
             try await client.auth.signOut()
             currentUserId = nil
             isAuthenticated = false
+            setSyncEnabled(false)
             isLoading = false
         } catch {
             isLoading = false
             throw error
+        }
+    }
+
+    /// Delete the current Supabase auth account and synced ReFocus data.
+    func deleteAccount() async throws {
+        isLoading = true
+        authError = nil
+
+        do {
+            _ = try requireUserId()
+            let request = DeleteAccountRequest(confirmDeleteAccount: true)
+            let response: DeleteAccountResponse = try await client.functions.invoke(
+                "delete-account",
+                options: FunctionInvokeOptions(body: request)
+            )
+
+            guard response.success else {
+                throw SupabaseError.accountDeletionFailed
+            }
+
+            currentUserId = nil
+            isAuthenticated = false
+            setSyncEnabled(false)
+            isLoading = false
+        } catch {
+            authError = error.localizedDescription
+            isLoading = false
+            throw error
+        }
+    }
+
+    /// Enable sync by reusing an existing cross-device session.
+    func enableSync() async throws {
+        if isAuthenticated {
+            setSyncEnabled(true)
+            return
+        }
+
+        do {
+            try await refreshSession()
+        } catch {
+            authError = "Sign in with Apple to sync ReFocus across Mac and iPhone."
+            setSyncEnabled(false)
+            throw SupabaseError.signInRequired
+        }
+    }
+
+    /// Disable cloud sync on this device.
+    func disableSync() async {
+        setSyncEnabled(false)
+
+        guard isAuthenticated else {
+            currentUserId = nil
+            return
+        }
+
+        do {
+            try await signOut()
+        } catch {
+            authError = error.localizedDescription
+            currentUserId = nil
+            isAuthenticated = false
         }
     }
 
@@ -148,6 +216,7 @@ final class SupabaseManager: ObservableObject {
         let session = try await client.auth.session
         currentUserId = session.user.id
         isAuthenticated = true
+        setSyncEnabled(true)
     }
 
     // MARK: - Database Helpers
@@ -159,6 +228,25 @@ final class SupabaseManager: ObservableObject {
         }
         return userId
     }
+
+    private func setSyncEnabled(_ enabled: Bool) {
+        isSyncEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.syncEnabledKey)
+    }
+
+    private static func hasValidConfiguration(url: URL?, key: String) -> Bool {
+        guard let url,
+              url.scheme == "https",
+              let host = url.host?.lowercased(),
+              !host.isEmpty,
+              !host.contains("placeholder"),
+              !key.isEmpty,
+              key.hasPrefix("sb_publishable_") || key.hasPrefix("eyJ") else {
+            return false
+        }
+
+        return true
+    }
 }
 
 // MARK: - Errors
@@ -166,13 +254,27 @@ final class SupabaseManager: ObservableObject {
 enum SupabaseError: LocalizedError {
     case notAuthenticated
     case invalidConfiguration
+    case signInRequired
+    case accountDeletionFailed
 
     var errorDescription: String? {
         switch self {
         case .notAuthenticated:
             return "You must be signed in to perform this action."
         case .invalidConfiguration:
-            return "Supabase is not configured correctly."
+            return "Sync is not available in this build."
+        case .signInRequired:
+            return "Sign in with Apple to sync ReFocus across Mac and iPhone."
+        case .accountDeletionFailed:
+            return "ReFocus could not delete this account. Try again or contact support."
         }
     }
+}
+
+private struct DeleteAccountRequest: Encodable {
+    let confirmDeleteAccount: Bool
+}
+
+private struct DeleteAccountResponse: Decodable {
+    let success: Bool
 }

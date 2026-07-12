@@ -89,14 +89,6 @@ enum AccessibilityLabels {
         "\(days) day\(days == 1 ? "" : "s") streak"
     }
 
-    static func xp(_ points: Int) -> String {
-        "\(points) experience points"
-    }
-
-    static func level(_ level: Int) -> String {
-        "Level \(level)"
-    }
-
     // Schedule
     static let viewSchedules = "View schedules"
     static let createSchedule = "Create new schedule"
@@ -112,6 +104,4 @@ enum AccessibilityLabels {
 
     // Social
     static let viewFriends = "View friends"
-    static let viewChallenges = "View challenges"
-    static let viewLeaderboard = "View leaderboard"
 }

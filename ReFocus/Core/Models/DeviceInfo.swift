@@ -1,19 +1,31 @@
 import Foundation
 
-#if os(iOS)
-import UIKit
-#elseif os(macOS)
+#if os(macOS)
 import IOKit
 import AppKit
 #endif
 
 /// Represents the current device for multi-device tracking
-struct DeviceInfo: Codable, Sendable {
-    let id: String
+struct DeviceInfo: Codable, Sendable, Identifiable {
+    let rowId: UUID?
+    let deviceId: String
     var userId: UUID
     let deviceName: String
     let platform: Platform
+    let osVersion: String?
     var lastSeenAt: Date
+    let websitePolicyDomainCount: Int?
+    let websitePolicyFingerprint: String?
+    let websitePolicyUpdatedAt: Date?
+    let createdAt: Date?
+
+    var id: String { deviceId }
+
+    var hasWebsitePolicySnapshot: Bool {
+        websitePolicyDomainCount != nil &&
+            websitePolicyFingerprint != nil &&
+            websitePolicyUpdatedAt != nil
+    }
 
     enum Platform: String, Codable, Sendable {
         case ios
@@ -21,47 +33,76 @@ struct DeviceInfo: Codable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id
+        case rowId = "id"
+        case deviceId = "device_id"
         case userId = "user_id"
         case deviceName = "device_name"
         case platform
+        case osVersion = "os_version"
         case lastSeenAt = "last_seen_at"
+        case websitePolicyDomainCount = "website_policy_domain_count"
+        case websitePolicyFingerprint = "website_policy_fingerprint"
+        case websitePolicyUpdatedAt = "website_policy_updated_at"
+        case createdAt = "created_at"
     }
 
-    init(id: String, userId: UUID, deviceName: String, platform: Platform, lastSeenAt: Date = Date()) {
-        self.id = id
+    init(
+        rowId: UUID? = nil,
+        deviceId: String,
+        userId: UUID,
+        deviceName: String,
+        platform: Platform,
+        osVersion: String? = nil,
+        lastSeenAt: Date = Date(),
+        websitePolicyDomainCount: Int? = nil,
+        websitePolicyFingerprint: String? = nil,
+        websitePolicyUpdatedAt: Date? = nil,
+        createdAt: Date? = nil
+    ) {
+        self.rowId = rowId
+        self.deviceId = deviceId
         self.userId = userId
         self.deviceName = deviceName
         self.platform = platform
+        self.osVersion = osVersion
         self.lastSeenAt = lastSeenAt
+        self.websitePolicyDomainCount = websitePolicyDomainCount
+        self.websitePolicyFingerprint = websitePolicyFingerprint
+        self.websitePolicyUpdatedAt = websitePolicyUpdatedAt
+        self.createdAt = createdAt
     }
 
     /// Creates a DeviceInfo for the current device
-    static func current(userId: UUID) -> DeviceInfo {
-        DeviceInfo(
-            id: currentDeviceId,
+    static func current(userId: UUID, websiteDomains: Set<String>? = nil) -> DeviceInfo {
+        let policySnapshot = websiteDomains.map { WebsitePolicySnapshot(domains: $0) }
+        return DeviceInfo(
+            deviceId: currentDeviceId,
             userId: userId,
             deviceName: currentDeviceName,
             platform: currentPlatform,
-            lastSeenAt: Date()
+            osVersion: currentOSVersion,
+            lastSeenAt: Date(),
+            websitePolicyDomainCount: policySnapshot?.domainCount,
+            websitePolicyFingerprint: policySnapshot?.fingerprint,
+            websitePolicyUpdatedAt: policySnapshot?.updatedAt
         )
     }
 
     /// Unique identifier for this device
     static var currentDeviceId: String {
         #if os(iOS)
-        return UIDevice.current.identifierForVendor?.uuidString ?? "unknown-ios-\(UUID().uuidString)"
+        return stableFallbackDeviceId(prefix: "ios")
         #elseif os(macOS)
-        return macHardwareUUID ?? "unknown-mac-\(UUID().uuidString)"
+        return macHardwareUUID ?? stableFallbackDeviceId(prefix: "mac")
         #else
-        return "unknown-\(UUID().uuidString)"
+        return stableFallbackDeviceId(prefix: "unknown")
         #endif
     }
 
     /// Human-readable device name
     static var currentDeviceName: String {
         #if os(iOS)
-        return UIDevice.current.name
+        return "iOS device"
         #elseif os(macOS)
         return Host.current().localizedName ?? "Mac"
         #else
@@ -78,6 +119,34 @@ struct DeviceInfo: Codable, Sendable {
         #else
         return .ios
         #endif
+    }
+
+    /// Current OS version for device registry display.
+    static var currentOSVersion: String {
+        #if os(iOS)
+        return processOSVersion
+        #elseif os(macOS)
+        return processOSVersion
+        #else
+        return "Unknown"
+        #endif
+    }
+
+    private static var processOSVersion: String {
+        let version = ProcessInfo.processInfo.operatingSystemVersion
+        return "\(version.majorVersion).\(version.minorVersion).\(version.patchVersion)"
+    }
+
+    private static func stableFallbackDeviceId(prefix: String) -> String {
+        let key = "refocus.deviceRegistry.fallbackDeviceId.\(prefix)"
+
+        if let existingId = UserDefaults.standard.string(forKey: key) {
+            return existingId
+        }
+
+        let newId = "unknown-\(prefix)-\(UUID().uuidString)"
+        UserDefaults.standard.set(newId, forKey: key)
+        return newId
     }
 
     #if os(macOS)

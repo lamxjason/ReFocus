@@ -11,7 +11,7 @@ SELECT cron.schedule(
   '0 23 * * *',
   $$
   SELECT net.http_post(
-    url := 'https://hmqdcnxsbtfivyrdiolm.supabase.co/functions/v1/check-streaks',
+    url := 'https://trtysmntvmxawafvedyt.supabase.co/functions/v1/check-streaks',
     headers := '{"Content-Type": "application/json"}'::jsonb,
     body := '{}'::jsonb
   )

@@ -3,6 +3,7 @@ import Foundation
 #if os(macOS)
 import AppKit
 import UserNotifications
+import ApplicationServices
 
 /// Manages app blocking on macOS using NSWorkspace observation
 /// This is device-local blocking, not synced between devices
@@ -15,6 +16,7 @@ final class MacAppBlocker: ObservableObject {
     @Published var isEnabled: Bool = false
     @Published var blockedBundleIds: Set<String> = []
     @Published private(set) var blockedApps: [BlockedMacApp] = []
+    @Published private(set) var hasAccessibilityPermission: Bool = false
 
     // MARK: - Private
 
@@ -22,6 +24,54 @@ final class MacAppBlocker: ObservableObject {
 
     private init() {
         loadSavedState()
+        checkAccessibilityPermission()
+    }
+
+    // MARK: - Accessibility Permission
+
+    /// Check if app has Accessibility permission (needed for force terminate)
+    func checkAccessibilityPermission() {
+        hasAccessibilityPermission = AXIsProcessTrusted()
+    }
+
+    /// Request Accessibility permission - triggers system dialog
+    func requestAccessibilityPermission() {
+        NSLog("🔐 requestAccessibilityPermission() called")
+
+        // First, try the standard prompt approach
+        let promptKey = "AXTrustedCheckOptionPrompt" as CFString
+        let options = [promptKey: true] as CFDictionary
+        var result = AXIsProcessTrustedWithOptions(options)
+        NSLog("🔐 AXIsProcessTrustedWithOptions returned: %@", result ? "YES" : "NO")
+
+        // If that didn't work, try to actually USE an Accessibility API
+        // This forces macOS to show the permission dialog
+        if !result {
+            NSLog("🔐 Attempting to use AX API to trigger permission dialog...")
+
+            // Try to get the frontmost application - this requires Accessibility
+            let systemWide = AXUIElementCreateSystemWide()
+            var focusedApp: AnyObject?
+            let error = AXUIElementCopyAttributeValue(systemWide, kAXFocusedApplicationAttribute as CFString, &focusedApp)
+            NSLog("🔐 AXUIElementCopyAttributeValue error code: %d", error.rawValue)
+
+            // Check again after the API call
+            result = AXIsProcessTrusted()
+            NSLog("🔐 After AX API call, AXIsProcessTrusted: %@", result ? "YES" : "NO")
+        }
+
+        // Check again after a delay to see if user granted permission
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+            self?.checkAccessibilityPermission()
+            NSLog("🔐 After delay, hasAccessibilityPermission: %@", (self?.hasAccessibilityPermission ?? false) ? "YES" : "NO")
+        }
+    }
+
+    /// Open System Preferences to Accessibility pane
+    func openAccessibilityPreferences() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     // MARK: - Blocking Control
@@ -82,6 +132,21 @@ final class MacAppBlocker: ObservableObject {
         saveState()
     }
 
+    func removeAllBlockedApps() -> Int {
+        let clearedCount = blockedApps.count
+        guard clearedCount > 0 else { return 0 }
+
+        blockedApps.removeAll()
+        blockedBundleIds.removeAll()
+        saveState()
+
+        if isEnabled {
+            stopBlocking()
+        }
+
+        return clearedCount
+    }
+
     // MARK: - Private Methods
 
     private func handleAppLaunch(bundleId: String, app: NSRunningApplication, appName: String) {
@@ -112,20 +177,16 @@ final class MacAppBlocker: ObservableObject {
     private func showBlockedNotification(appName: String) {
         let content = UNMutableNotificationContent()
         content.title = "App Blocked"
-        content.body = "\(appName) is blocked during your focus session."
+        content.body = "\(appName) is blocked during this focus session."
         content.sound = nil
 
         let request = UNNotificationRequest(
-            identifier: UUID().uuidString,
+            identifier: "blocked-app-\(UUID().uuidString)",
             content: content,
             trigger: nil
         )
 
-        UNUserNotificationCenter.current().add(request) { error in
-            if let error = error {
-                print("Failed to show blocked notification: \(error)")
-            }
-        }
+        UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
     }
 
     // MARK: - Persistence

@@ -1,0 +1,86 @@
+{
+  "products" : [
+    {
+      "displayPrice" : "1.99",
+      "familyShareable" : false,
+      "internalID" : "refocus-emergency-exit",
+      "localizations" : [
+        {
+          "description" : "One emergency exit from an active strict focus session.",
+          "displayName" : "Emergency Exit",
+          "locale" : "en_US"
+        }
+      ],
+      "productID" : "com.refocus.emergency.exit",
+      "referenceName" : "Emergency Exit",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+  },
+  "subscriptionGroups" : [
+    {
+      "id" : "refocus-premium",
+      "localizations" : [
+        {
+          "customAppName" : "ReFocus",
+          "locale" : "en_US",
+          "name" : "ReFocus Premium"
+        }
+      ],
+      "name" : "ReFocus Premium",
+      "subscriptions" : [
+        {
+          "adHocOffers" : [
+          ],
+          "codeOffers" : [
+          ],
+          "displayPrice" : "99.00",
+          "familyShareable" : true,
+          "groupNumber" : 1,
+          "internalID" : "refocus-premium-yearly",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Saved sites on Mac and iPhone.",
+              "displayName" : "ReFocus Annual",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.refocus.premium.yearly",
+          "recurringSubscriptionPeriod" : "P1Y",
+          "referenceName" : "ReFocus Annual",
+          "subscriptionGroupID" : "refocus-premium",
+          "type" : "RecurringSubscription"
+        },
+        {
+          "adHocOffers" : [
+          ],
+          "codeOffers" : [
+          ],
+          "displayPrice" : "12.99",
+          "familyShareable" : true,
+          "groupNumber" : 2,
+          "internalID" : "refocus-premium-monthly",
+          "introductoryOffer" : null,
+          "localizations" : [
+            {
+              "description" : "Saved sites on Mac and iPhone, billed monthly.",
+              "displayName" : "ReFocus Monthly",
+              "locale" : "en_US"
+            }
+          ],
+          "productID" : "com.refocus.premium.monthly",
+          "recurringSubscriptionPeriod" : "P1M",
+          "referenceName" : "ReFocus Monthly",
+          "subscriptionGroupID" : "refocus-premium",
+          "type" : "RecurringSubscription"
+        }
+      ]
+    }
+  ],
+  "version" : {
+    "major" : 2,
+    "minor" : 0
+  }
+}

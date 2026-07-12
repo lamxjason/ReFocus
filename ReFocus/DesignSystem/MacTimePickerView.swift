@@ -197,8 +197,8 @@ struct TimeSegmentButton: View {
 #Preview {
     VStack(spacing: 24) {
         HStack(spacing: 16) {
-            MacInlineTimePicker(label: "Start", time: .constant(Date()), accentColor: .purple)
-            MacInlineTimePicker(label: "End", time: .constant(Date()), accentColor: .purple)
+            MacInlineTimePicker(label: "Start", time: .constant(Date()), accentColor: DesignSystem.Colors.accent)
+            MacInlineTimePicker(label: "End", time: .constant(Date()), accentColor: DesignSystem.Colors.accent)
         }
     }
     .padding(32)

@@ -1,91 +1,31 @@
+import FamilyControls
 import ManagedSettings
 import ManagedSettingsUI
+import SwiftUI
 import UIKit
 
-/// Provides custom shield configuration for blocked apps and websites
-/// Shows dream-focused messaging to encourage users to stay focused
+/// Provides custom shield configuration for blocked apps and websites.
+/// Keeps the blocked object visible first, with plain copy around it.
 class ShieldConfigurationExtension: ShieldConfigurationDataSource {
 
-    // MARK: - Shield Quotes
-    // Organized by psychological category for maximum effectiveness
-    // Based on research: Loss aversion, goal visualization, and self-identity are key drivers
-
-    private static let quotes = [
-        // Goal-Focused (visualization)
-        "Your dreams are worth more than this distraction.",
-        "Every moment of focus brings you closer to your goals.",
-        "Your goals deserve your full attention.",
-        "What you do now defines who you become.",
-        "Success is built one focused moment at a time.",
-        "Your vision requires your full presence.",
-
-        // Future Self (temporal motivation)
-        "Stay focused. Your future self will thank you.",
-        "The future belongs to those who focus today.",
-        "Today's focus is tomorrow's freedom.",
-        "Your future is shaped by what you do right now.",
-        "Build the life you want, one session at a time.",
-        "The best time to focus is now.",
-
-        // Loss Aversion (protecting progress)
-        "This distraction fades. Your achievements last forever.",
-        "Don't trade your dreams for temporary comfort.",
-        "Every distraction costs more than you think.",
-        "Your streak is worth protecting.",
-        "Progress lost is harder to regain.",
-        "Protect what you've built.",
-
-        // Self-Identity (who you are)
-        "You chose focus. Trust that choice.",
-        "Focused people don't give up this easily.",
-        "This is who you're becoming.",
-        "Champions are made in moments like these.",
-        "Discipline is choosing what you want most over what you want now.",
-        "You're stronger than this urge.",
-
-        // Potential (growth mindset)
-        "Your potential is limitless. Protect it.",
-        "Small sacrifices lead to big dreams.",
-        "Focus now. Celebrate later.",
-        "Deep work unlocks extraordinary results.",
-        "Consistency beats intensity.",
-        "Excellence is a habit, not an act."
-    ]
-
-    private static let dreamMessages = [
-        // Encouraging
-        "Remember why you started",
-        "Dream bigger",
-        "Your dreams are waiting",
-        "Stay the course",
-        "Keep building",
-        "You've got this",
-
-        // Action-oriented
-        "One more minute of focus",
-        "Stay in the zone",
-        "Almost there",
-        "Keep going",
-        "Trust the process",
-        "Eyes on the prize",
-
-        // Identity-reinforcing
-        "You're a focused person",
-        "This is your time",
-        "Make it count",
-        "Stay committed"
-    ]
+    private static let titleColor = UIColor.white
+    private static let subtitleColor = UIColor(white: 0.72, alpha: 1.0)
+    private static let backgroundColor = UIColor(red: 0.05, green: 0.05, blue: 0.06, alpha: 1.0)
+    private static let primaryButtonBackgroundColor = UIColor(white: 0.96, alpha: 1.0)
+    private static let primaryButtonTextColor = UIColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 1.0)
+    private static let shieldSubtitleText = "Available after this session."
+    private static let primaryActionText = "Back to Focus"
 
     // MARK: - App Shield Configuration
 
     override func configuration(shielding application: Application) -> ShieldConfiguration {
-        // Get app name if available
         let appName = application.localizedDisplayName ?? "This app"
 
         return createShieldConfiguration(
-            title: .init(text: "\(appName) is blocked", color: .white),
-            subtitle: getRandomQuote(),
-            primaryButtonLabel: .init(text: "Keep Focusing", color: .white),
+            title: .init(text: "\(appName) is blocked", color: Self.titleColor),
+            subtitle: shieldSubtitle(),
+            icon: applicationShieldIcon(application),
+            primaryButtonLabel: primaryShieldButtonLabel(),
             secondaryButtonLabel: nil
         )
     }
@@ -94,9 +34,10 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
         let categoryName = category.localizedDisplayName ?? "This category"
 
         return createShieldConfiguration(
-            title: .init(text: "\(categoryName) apps are blocked", color: .white),
-            subtitle: getRandomQuote(),
-            primaryButtonLabel: .init(text: "Keep Focusing", color: .white),
+            title: .init(text: "\(categoryName) apps are blocked", color: Self.titleColor),
+            subtitle: shieldSubtitle(),
+            icon: categoryShieldIcon(category),
+            primaryButtonLabel: primaryShieldButtonLabel(),
             secondaryButtonLabel: nil
         )
     }
@@ -107,9 +48,10 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
         let domain = webDomain.domain ?? "This website"
 
         return createShieldConfiguration(
-            title: .init(text: "\(domain) is blocked", color: .white),
-            subtitle: getRandomQuote(),
-            primaryButtonLabel: .init(text: "Keep Focusing", color: .white),
+            title: .init(text: "\(domain) is blocked", color: Self.titleColor),
+            subtitle: shieldSubtitle(),
+            icon: webDomainShieldIcon(webDomain),
+            primaryButtonLabel: primaryShieldButtonLabel(),
             secondaryButtonLabel: nil
         )
     }
@@ -118,9 +60,10 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
         let categoryName = category.localizedDisplayName ?? "This category"
 
         return createShieldConfiguration(
-            title: .init(text: "\(categoryName) sites are blocked", color: .white),
-            subtitle: getRandomQuote(),
-            primaryButtonLabel: .init(text: "Keep Focusing", color: .white),
+            title: .init(text: "\(categoryName) sites are blocked", color: Self.titleColor),
+            subtitle: shieldSubtitle(),
+            icon: webDomainShieldIcon(webDomain) ?? categoryShieldIcon(category),
+            primaryButtonLabel: primaryShieldButtonLabel(),
             secondaryButtonLabel: nil
         )
     }
@@ -130,25 +73,123 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     private func createShieldConfiguration(
         title: ShieldConfiguration.Label,
         subtitle: ShieldConfiguration.Label,
+        icon: UIImage?,
         primaryButtonLabel: ShieldConfiguration.Label,
         secondaryButtonLabel: ShieldConfiguration.Label?
     ) -> ShieldConfiguration {
         ShieldConfiguration(
             backgroundBlurStyle: .systemMaterialDark,
-            backgroundColor: UIColor(red: 0.05, green: 0.05, blue: 0.07, alpha: 1.0),
-            icon: UIImage(systemName: "sparkles"),
+            backgroundColor: Self.backgroundColor,
+            icon: icon ?? fallbackShieldIcon(systemName: "shield"),
             title: title,
             subtitle: subtitle,
             primaryButtonLabel: primaryButtonLabel,
-            primaryButtonBackgroundColor: UIColor(red: 0.4, green: 0.6, blue: 1.0, alpha: 1.0),
+            primaryButtonBackgroundColor: Self.primaryButtonBackgroundColor,
             secondaryButtonLabel: secondaryButtonLabel
         )
     }
 
-    private func getRandomQuote() -> ShieldConfiguration.Label {
-        let quote = Self.quotes.randomElement() ?? "Stay focused."
-        let message = Self.dreamMessages.randomElement() ?? "Dream bigger"
-        let fullText = "\"\(quote)\"\n\n\(message)"
-        return .init(text: fullText, color: UIColor(white: 0.7, alpha: 1.0))
+    private func shieldSubtitle() -> ShieldConfiguration.Label {
+        .init(text: Self.shieldSubtitleText, color: Self.subtitleColor)
     }
+
+    private func primaryShieldButtonLabel() -> ShieldConfiguration.Label {
+        .init(text: Self.primaryActionText, color: Self.primaryButtonTextColor)
+    }
+
+    private func applicationShieldIcon(_ application: Application) -> UIImage? {
+        if let token = application.token,
+           let icon = renderApplicationTokenShieldIcon(token) {
+            return icon
+        }
+
+        return fallbackShieldIcon(systemName: "app.fill")
+    }
+
+    private func categoryShieldIcon(_ category: ActivityCategory) -> UIImage? {
+        if let token = category.token,
+           let icon = renderCategoryTokenShieldIcon(token) {
+            return icon
+        }
+
+        return fallbackShieldIcon(systemName: "square.grid.2x2.fill")
+    }
+
+    private func webDomainShieldIcon(_ webDomain: WebDomain) -> UIImage? {
+        if let token = webDomain.token,
+           let icon = renderWebDomainTokenShieldIcon(token) {
+            return icon
+        }
+
+        return fallbackShieldIcon(systemName: "globe")
+    }
+
+    private func renderApplicationTokenShieldIcon(_ token: ApplicationToken) -> UIImage? {
+        renderShieldIconOnMain {
+            self.renderShieldIconView(
+                Label(token)
+                    .labelStyle(.iconOnly)
+                    .scaleEffect(1.25)
+            )
+        }
+    }
+
+    private func renderCategoryTokenShieldIcon(_ token: ActivityCategoryToken) -> UIImage? {
+        renderShieldIconOnMain {
+            self.renderShieldIconView(
+                Label(token)
+                    .labelStyle(.iconOnly)
+                    .scaleEffect(1.2)
+            )
+        }
+    }
+
+    private func renderWebDomainTokenShieldIcon(_ token: WebDomainToken) -> UIImage? {
+        renderShieldIconOnMain {
+            self.renderShieldIconView(
+                Label(token)
+                    .labelStyle(.iconOnly)
+                    .scaleEffect(1.2)
+            )
+        }
+    }
+
+    private func renderShieldIconOnMain(_ render: @escaping @MainActor () -> UIImage?) -> UIImage? {
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated {
+                render()
+            }
+        }
+
+        var image: UIImage?
+        DispatchQueue.main.sync {
+            image = MainActor.assumeIsolated {
+                render()
+            }
+        }
+        return image
+    }
+
+    @MainActor
+    private func renderShieldIconView<Content: View>(_ content: Content) -> UIImage? {
+        let renderer = ImageRenderer(content:
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Color.white.opacity(0.96))
+                .frame(width: 96, height: 96)
+                .overlay {
+                    content
+                        .frame(width: 72, height: 72)
+                }
+        )
+        renderer.scale = UIScreen.main.scale
+        renderer.isOpaque = false
+        return renderer.uiImage
+    }
+
+    private func fallbackShieldIcon(systemName: String) -> UIImage? {
+        let configuration = UIImage.SymbolConfiguration(pointSize: 34, weight: .semibold)
+        let image = UIImage(systemName: systemName, withConfiguration: configuration)
+        return image?.withTintColor(.white, renderingMode: .alwaysOriginal)
+    }
+
 }

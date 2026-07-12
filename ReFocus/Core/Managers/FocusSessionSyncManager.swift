@@ -11,10 +11,12 @@ final class FocusSessionSyncManager: ObservableObject {
     @Published private(set) var syncedSessions: [FocusSession] = []
     @Published private(set) var isSyncing: Bool = false
     @Published private(set) var lastSyncError: String?
+    @Published private(set) var lastSyncedAt: Date?
 
     // MARK: - Private
 
     private let supabase = SupabaseManager.shared
+    private let premium = PremiumManager.shared
     private let tableName = "focus_sessions"
 
     private init() {}
@@ -23,18 +25,23 @@ final class FocusSessionSyncManager: ObservableObject {
 
     /// Save a completed focus session to Supabase
     func saveSession(_ session: FocusSession) async {
-        guard supabase.isAuthenticated else {
-            // Not authenticated, session will only be stored locally
+        guard canUsePremiumSync else {
+            // Not eligible for paid sync; session will only be stored locally.
             return
         }
 
         do {
             try await supabase.client.from(tableName)
-                .insert(session)
+                .upsert(session, onConflict: "id")
                 .execute()
 
             // Add to local cache
-            syncedSessions.insert(session, at: 0)
+            if let index = syncedSessions.firstIndex(where: { $0.id == session.id }) {
+                syncedSessions[index] = session
+            } else {
+                syncedSessions.insert(session, at: 0)
+            }
+            lastSyncedAt = Date()
             lastSyncError = nil
         } catch {
             lastSyncError = "Failed to sync session: \(error.localizedDescription)"
@@ -49,9 +56,10 @@ final class FocusSessionSyncManager: ObservableObject {
         wasCompleted: Bool,
         blockedWebsites: [String],
         blockedAppCount: Int,
-        modeName: String?
+        modeName: String?,
+        isHardMode: Bool = false
     ) async {
-        guard supabase.isAuthenticated,
+        guard canUsePremiumSync,
               let userId = try? supabase.requireUserId() else {
             return
         }
@@ -67,7 +75,8 @@ final class FocusSessionSyncManager: ObservableObject {
             blockedWebsiteCount: blockedWebsites.count,
             blockedAppCount: blockedAppCount,
             blockedWebsites: blockedWebsites,
-            modeName: modeName
+            modeName: modeName,
+            isHardMode: isHardMode
         )
 
         await saveSession(session)
@@ -77,7 +86,7 @@ final class FocusSessionSyncManager: ObservableObject {
 
     /// Fetch all sessions for the current user (across all devices)
     func fetchAllSessions() async {
-        guard supabase.isAuthenticated else { return }
+        guard canUsePremiumSync else { return }
 
         isSyncing = true
         defer { isSyncing = false }
@@ -95,6 +104,7 @@ final class FocusSessionSyncManager: ObservableObject {
                 .value
 
             syncedSessions = sessions
+            lastSyncedAt = Date()
             lastSyncError = nil
         } catch {
             lastSyncError = "Failed to fetch sessions: \(error.localizedDescription)"
@@ -104,7 +114,7 @@ final class FocusSessionSyncManager: ObservableObject {
 
     /// Fetch sessions within a date range
     func fetchSessions(from startDate: Date, to endDate: Date) async -> [FocusSession] {
-        guard supabase.isAuthenticated else { return [] }
+        guard canUsePremiumSync else { return [] }
 
         do {
             let userId = try supabase.requireUserId()
@@ -202,5 +212,9 @@ final class FocusSessionSyncManager: ObservableObject {
     var averageSessionDuration: TimeInterval {
         guard !syncedSessions.isEmpty else { return 0 }
         return totalFocusTime / Double(syncedSessions.count)
+    }
+
+    private var canUsePremiumSync: Bool {
+        supabase.isAuthenticated && premium.isPremium
     }
 }

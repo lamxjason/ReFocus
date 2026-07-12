@@ -17,7 +17,7 @@ struct StreakFreezeIndicator: View {
         HStack(spacing: DesignSystem.Spacing.xs) {
             Image(systemName: "snowflake")
                 .font(.system(size: 12))
-                .foregroundStyle(.cyan)
+                .foregroundStyle(DesignSystem.Colors.info)
 
             Text("\(freezesAvailable)")
                 .font(.system(size: 13, weight: .bold))
@@ -27,10 +27,10 @@ struct StreakFreezeIndicator: View {
         .padding(.vertical, DesignSystem.Spacing.xs)
         .background(
             Capsule()
-                .fill(Color.cyan.opacity(0.15))
+                .fill(DesignSystem.Colors.info.opacity(0.12))
                 .overlay(
                     Capsule()
-                        .stroke(Color.cyan.opacity(0.3), lineWidth: 1)
+                        .stroke(DesignSystem.Colors.info.opacity(0.22), lineWidth: 1)
                 )
         )
     }
@@ -39,12 +39,12 @@ struct StreakFreezeIndicator: View {
         HStack(spacing: DesignSystem.Spacing.sm) {
             ZStack {
                 Circle()
-                    .fill(Color.cyan.opacity(0.2))
+                    .fill(DesignSystem.Colors.info.opacity(0.12))
                     .frame(width: 36, height: 36)
 
                 Image(systemName: "snowflake")
                     .font(.system(size: 18, weight: .semibold))
-                    .foregroundStyle(.cyan)
+                    .foregroundStyle(DesignSystem.Colors.info)
             }
 
             VStack(alignment: .leading, spacing: 2) {
@@ -55,7 +55,7 @@ struct StreakFreezeIndicator: View {
                 HStack(spacing: DesignSystem.Spacing.xs) {
                     ForEach(0..<5, id: \.self) { index in
                         Circle()
-                            .fill(index < freezesAvailable ? Color.cyan : Color.white.opacity(0.2))
+                            .fill(index < freezesAvailable ? DesignSystem.Colors.info : Color.white.opacity(0.2))
                             .frame(width: 8, height: 8)
                     }
                 }
@@ -65,15 +65,15 @@ struct StreakFreezeIndicator: View {
 
             Text("\(freezesAvailable)/5")
                 .font(.system(size: 15, weight: .bold))
-                .foregroundStyle(.cyan)
+                .foregroundStyle(DesignSystem.Colors.info)
         }
         .padding(DesignSystem.Spacing.md)
         .background(
             RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(Color.cyan.opacity(0.1))
+                .fill(DesignSystem.Colors.info.opacity(0.08))
                 .overlay(
                     RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                        .stroke(Color.cyan.opacity(0.2), lineWidth: 1)
+                        .stroke(DesignSystem.Colors.info.opacity(0.18), lineWidth: 1)
                 )
         )
     }

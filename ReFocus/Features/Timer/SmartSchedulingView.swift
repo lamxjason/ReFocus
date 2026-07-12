@@ -50,14 +50,14 @@ struct SmartSchedulingView: View {
 
     private var headerSection: some View {
         VStack(spacing: 12) {
-            Image(systemName: "brain.head.profile")
+            Image(systemName: "calendar")
                 .font(.system(size: 50))
                 .foregroundStyle(DesignSystem.Colors.accent)
 
-            Text("AI-Powered Scheduling")
+            Text("Suggested times")
                 .font(.title2.bold())
 
-            Text("Based on your focus history, here are personalized schedule suggestions")
+            Text("Based on your focus history.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -67,7 +67,7 @@ struct SmartSchedulingView: View {
 
     private var insightsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("INSIGHTS")
+            Text("Notes")
                 .font(.caption)
                 .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
@@ -80,7 +80,7 @@ struct SmartSchedulingView: View {
 
     private var suggestionsSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("SUGGESTED SCHEDULES")
+            Text("Suggested schedules")
                 .font(.caption)
                 .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
@@ -95,7 +95,7 @@ struct SmartSchedulingView: View {
 
     private var productivityChartSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("PRODUCTIVITY BY DAY")
+            Text("Focus by day")
                 .font(.caption)
                 .fontWeight(.semibold)
                 .foregroundStyle(.secondary)
