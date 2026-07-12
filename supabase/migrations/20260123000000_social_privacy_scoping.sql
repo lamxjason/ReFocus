@@ -8,10 +8,18 @@
 --   * FamilyManager.joinFamilyByCode  -> rpc find_family_group_by_code
 --   * SocialManager.addFriendByUsername -> rpc find_user_by_username
 --
--- DO NOT apply this migration against the live DB before those client changes
--- are deployed, and do not deploy those client changes before this migration is
--- applied — the two are atomic. Live verification (two-user RLS isolation smoke)
+-- STATUS: the paired Swift changes are IN THIS BRANCH (FamilyManager.joinFamilyByCode
+-- and SocialManager.sendFriendRequestByUsername now call the RPCs). Apply this
+-- migration and ship that client build together — the DB half must land first or
+-- simultaneously, since the old client's direct table reads stop working the
+-- moment the policies are dropped, while the new client's RPCs fail politely
+-- until the functions exist. Live verification (two-user RLS isolation smoke)
 -- requires REFOCUS_SUPABASE_SERVICE_ROLE_KEY and is an external blocker.
+--
+-- Call-site audit (2026-07-12): every remaining direct read is in-scope —
+--   family_groups: insert-returning by owner (owner_id policy), owner delete
+--   user_stats: own row (sync + username fetch), accepted-friends profile fetch
+--   challenge_participants: zero Swift call sites (retired surface)
 -- ============================================================================
 
 -- ----------------------------------------------------------------------------

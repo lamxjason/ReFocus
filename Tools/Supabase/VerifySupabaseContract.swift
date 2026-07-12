@@ -380,7 +380,7 @@ func migrationColumnsByTable(in migrationText: String) -> [String: Set<String>] 
 }
 
 func latestFunctionBody(named functionName: String, in migrationText: String) -> String? {
-    let pattern = #"CREATE\s+OR\s+REPLACE\s+FUNCTION\s+"# + functionName + #"\s*\([\s\S]*?\)\s+[\s\S]*?AS\s+\$\$([\s\S]*?)\$\$\s+LANGUAGE"#
+    let pattern = #"CREATE\s+OR\s+REPLACE\s+FUNCTION\s+(?:public\.)?"# + functionName + #"\s*\([\s\S]*?\)\s+[\s\S]*?AS\s+\$\$([\s\S]*?)\$\$\s+LANGUAGE"#
     guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else {
         return nil
     }
@@ -478,7 +478,7 @@ func run() throws {
     let migrationText = try migrationFiles.map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
     let migratedTables = matches(#"CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([A-Za-z0-9_]+)"#, in: migrationText)
     let migratedColumns = migrationColumnsByTable(in: migrationText)
-    let migratedFunctions = matches(#"CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+([A-Za-z0-9_]+)\s*\("#, in: migrationText)
+    let migratedFunctions = matches(#"CREATE\s+(?:OR\s+REPLACE\s+)?FUNCTION\s+(?:public\.)?([A-Za-z0-9_]+)\s*\("#, in: migrationText)
     let realtimePublicationTables = matches(#"ALTER\s+PUBLICATION\s+supabase_realtime\s+ADD\s+TABLE\s+([A-Za-z0-9_]+)"#, in: migrationText)
 
     let missingTables = swiftTables.subtracting(migratedTables).sorted()

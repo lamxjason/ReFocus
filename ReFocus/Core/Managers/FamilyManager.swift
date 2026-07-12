@@ -277,28 +277,21 @@ final class FamilyManager: ObservableObject {
         let userId = try supabase.requireUserId()
         let normalizedCode = code.uppercased().replacingOccurrences(of: "-", with: "")
 
-        // Find the group
-        let groups: [FamilyGroupRow] = try await supabase.client
-            .from("family_groups")
-            .select()
-            .eq("invite_code", value: normalizedCode)
-            .limit(1)
+        // Find the group through the narrow definer RPC. Direct family_groups
+        // reads are membership-scoped (social privacy migration), and the RPC
+        // also returns an accurate member count — the old client-side count ran
+        // under RLS, so a non-member always counted 0 and the full-group check
+        // could never fire.
+        let lookups: [FamilyGroupLookup] = try await supabase.client
+            .rpc("find_family_group_by_code", params: ["p_code": normalizedCode])
             .execute()
             .value
 
-        guard let group = groups.first else {
+        guard let group = lookups.first else {
             throw FamilyError.groupNotFound
         }
 
-        // Check if group is full
-        let memberCount: Int = try await supabase.client
-            .from("family_members")
-            .select("id", head: true, count: .exact)
-            .eq("family_group_id", value: group.id.uuidString)
-            .execute()
-            .count ?? 0
-
-        if memberCount >= FamilyGroup.maxMembers {
+        if group.memberCount >= group.maxMembers {
             throw FamilyError.groupFull
         }
 
@@ -578,6 +571,20 @@ private struct FamilyGroupRow: Codable {
         case inviteCode = "invite_code"
         case subscriptionId = "subscription_id"
         case createdAt = "created_at"
+    }
+}
+
+/// Row shape returned by the `find_family_group_by_code` definer RPC.
+private struct FamilyGroupLookup: Codable {
+    let id: UUID
+    let name: String
+    let memberCount: Int
+    let maxMembers: Int
+
+    enum CodingKeys: String, CodingKey {
+        case id, name
+        case memberCount = "member_count"
+        case maxMembers = "max_members"
     }
 }
 

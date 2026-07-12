@@ -104,12 +104,11 @@ final class SocialManager: ObservableObject {
             throw SocialError.invalidUsername
         }
 
-        // Search for user by username (case-insensitive)
+        // Look up the user through the narrow definer RPC. Direct user_stats
+        // reads are scoped to self + confirmed connections (social privacy
+        // migration), so exact-match username search goes through this instead.
         let response: [FriendLookupRow] = try await supabase.client
-            .from("user_stats")
-            .select("user_id, username")
-            .ilike("username", pattern: normalizedUsername)
-            .limit(1)
+            .rpc("find_user_by_username", params: ["p_username": normalizedUsername])
             .execute()
             .value
 

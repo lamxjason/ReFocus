@@ -47,6 +47,7 @@ final class PremiumManager: ObservableObject {
 
     private var transactionListener: Task<Void, Never>?
     private static let strictModeKey = "strictModeEnabled"
+    private static let emergencyExitCreditKey = "emergencyExitCreditCount"
     #if DEBUG
     nonisolated static let qaPreviewPremiumAccessKey = "refocus.qa.previewPremiumAccess"
     nonisolated static let qaForceUnpaidPremiumAccessKey = "refocus.qa.forceUnpaidPremiumAccess"
@@ -107,8 +108,24 @@ final class PremiumManager: ObservableObject {
     /// Legacy alias
     var singleOverrideProduct: Product? { emergencyExitProduct }
 
+    /// Unused emergency-exit purchases that completed outside the inline flow
+    /// (Ask to Buy approvals, interrupted purchases, crash before finish).
+    /// Banked by the transaction listener and consumed before charging again,
+    /// so a paid exit is never lost.
+    private var emergencyExitCredits: Int {
+        get { UserDefaults.standard.integer(forKey: Self.emergencyExitCreditKey) }
+        set { UserDefaults.standard.set(max(0, newValue), forKey: Self.emergencyExitCreditKey) }
+    }
+
     /// Purchase emergency exit for strict mode session
     func purchaseEmergencyExit() async -> Bool {
+        // Honor a banked credit from an out-of-band completion first —
+        // never charge twice for an exit the user already paid for.
+        if emergencyExitCredits > 0 {
+            emergencyExitCredits -= 1
+            return true
+        }
+
         guard let product = emergencyExitProduct else {
             purchaseError = "Emergency exit is not available."
             return false
@@ -316,6 +333,14 @@ final class PremiumManager: ObservableObject {
     }
 
     private func handleVerifiedTransaction(productId: String) async {
+        // Consumables arriving here completed outside the inline purchase flow
+        // (Ask to Buy approval, interrupted purchase, crash before finish).
+        // Bank the credit so the paid exit is honored instead of dropped.
+        if Self.consumableProductIds.contains(productId) {
+            emergencyExitCredits += 1
+            return
+        }
+
         await checkPremiumStatus()
 
         if Self.isSubscriptionProductId(productId), isPremium {
