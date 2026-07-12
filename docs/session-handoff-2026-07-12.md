@@ -206,11 +206,22 @@ full disk), and the accidental `iPhone 17` simulator deletion means builds need
   users, decoy Strict Mode toggle, Quick Block Editor auth skip) are listed in
   `docs/implementation-notes.md` — none is design-gated; all are implementable next.
 
-## Pre-ship dual review
-Fired per doctrine after the money/security batch: gpt-5.6-sol @ xhigh +
-grok-4.5-xhigh in parallel over the four sensitive changes (credits, exit
-reachability, account isolation, RPC scoping). Results folded into this doc's
-final state below / next session's start.
+## Pre-ship dual review — completed, all findings resolved (`0ec6604`)
+- **grok-4.5-xhigh** ran clean: independently cleared the credit system, the
+  relaunch reconciliation, and the user_stats policy alignment; found 4 real
+  gaps — HardMode/Regret/DeviceRegistry missing from account-change clearing,
+  no RPC rate limiting (invite-code/username enumeration), racing 5-member
+  cap. **All four fixed and build-verified** in `0ec6604` (managers + contract
+  extension + migration 20260124: per-user rate limiter + advisory-lock
+  serialized cap).
+- **gpt-5.6-sol delegation FAILED** — codex CLI timed out twice at 10 min.
+  Worth investigating codex CLI health before relying on the Sol gate. The
+  fallback (fable-tier) analysis over-called 3 findings and had 1 refuted
+  (PostgreSQL RETURNS TABLE naming); its one plausible concern (double-credit)
+  was settled defensively: credits are now idempotent per transaction id.
+- Full sweep after everything: **455 contracts, sole failure = by-design
+  physical-device gate**. Every commit this session built green on BOTH
+  platforms via the temp-copy script.
 
 ## Unchanged owner gates (same as first half of this doc)
 Disk hygiene (watch XCTestDevices), dark-vs-light design decision, service-role
