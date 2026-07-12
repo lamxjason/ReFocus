@@ -321,6 +321,19 @@ final class ScheduleSyncManager: ObservableObject {
         }
     }
 
+    /// Cross-account safety: drop the previous account's sync queues and
+    /// locally cached schedules so a different signed-in account neither
+    /// inherits, uploads, nor deletes data it doesn't own.
+    func clearLocalStateForAccountChange() {
+        pendingScheduleSyncIds = []
+        failedScheduleSyncIds = []
+        pendingRemoteDeleteScheduleIds = []
+        lastSyncedAt = nil
+        syncError = nil
+        UserDefaults.standard.removeObject(forKey: Self.pendingRemoteDeleteScheduleIdsKey)
+        ScheduleManager.shared.resetForAccountChange()
+    }
+
     private func savePendingRemoteDeleteScheduleIds() {
         let ids = pendingRemoteDeleteScheduleIds.map(\.uuidString).sorted()
         guard let data = try? JSONEncoder().encode(ids) else { return }

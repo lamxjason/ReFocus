@@ -325,6 +325,19 @@ final class FocusModeSyncManager: ObservableObject {
         }
     }
 
+    /// Cross-account safety: drop the previous account's sync queues and
+    /// locally cached modes so a different signed-in account neither
+    /// inherits, uploads, nor deletes data it doesn't own.
+    func clearLocalStateForAccountChange() {
+        pendingModeSyncIds = []
+        failedModeSyncIds = []
+        pendingRemoteDeleteModeIds = []
+        lastSyncedAt = nil
+        syncError = nil
+        UserDefaults.standard.removeObject(forKey: Self.pendingRemoteDeleteModeIdsKey)
+        FocusModeManager.shared.resetForAccountChange()
+    }
+
     private func savePendingRemoteDeleteModeIds() {
         let ids = pendingRemoteDeleteModeIds.map(\.uuidString).sorted()
         guard let data = try? JSONEncoder().encode(ids) else { return }

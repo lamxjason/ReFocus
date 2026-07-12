@@ -103,6 +103,15 @@ final class TimerSyncManager: ObservableObject {
         stopDisplayTimer()
     }
 
+    /// Cross-account safety: drop the previous account's timer state so a
+    /// different signed-in account neither sees nor writes against it.
+    func clearLocalStateForAccountChange() {
+        timerState = nil
+        lastFinalizedSession = nil
+        displayRemainingTime = 0
+        syncError = nil
+    }
+
     // MARK: - Timer Control
 
     /// Start a new timer (syncs to all devices)

@@ -24,7 +24,7 @@ struct ReFocusFocusFilter: SetFocusFilterIntent {
     /// Display configuration for the Focus Filter card
     var displayRepresentation: DisplayRepresentation {
         DisplayRepresentation(
-            title: "ReFocus",
+            title: "Re:Focus",
             subtitle: autoStartSession ? "\(sessionDuration) min session" : "Blocking only",
             image: .init(systemName: "timer")
         )

@@ -21,6 +21,14 @@ final class FocusSessionSyncManager: ObservableObject {
 
     private init() {}
 
+    /// Cross-account safety: drop the previous account's fetched session
+    /// history so a different signed-in account doesn't see it.
+    func clearLocalStateForAccountChange() {
+        syncedSessions = []
+        lastSyncError = nil
+        lastSyncedAt = nil
+    }
+
     // MARK: - Save Session
 
     /// Save a completed focus session to Supabase

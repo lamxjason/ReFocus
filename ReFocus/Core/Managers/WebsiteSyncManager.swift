@@ -660,6 +660,32 @@ final class WebsiteSyncManager: ObservableObject {
 
     // MARK: - Local Storage
 
+    /// Cross-account safety: wipe the previous account's cached websites,
+    /// pending queues, and sync trails so a different signed-in account
+    /// neither inherits, uploads, nor deletes data it doesn't own.
+    func clearLocalStateForAccountChange() {
+        blockedWebsites = []
+        pendingWebsiteSyncDomains = []
+        failedWebsiteSyncDomains = []
+        pendingRemoteDeleteDomains = []
+        lastSyncedAt = nil
+        lastPolicyReconciledAt = nil
+        websitePolicySnapshotHistory = []
+        websiteSyncReceiptHistory = []
+        cloudWebsitePolicySnapshot = nil
+        lastCloudPolicyComparedAt = nil
+        cloudPolicyComparisonError = nil
+        syncError = nil
+
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: Self.localStorageKey)
+        defaults.removeObject(forKey: Self.pendingRemoteDeleteDomainsKey)
+        defaults.removeObject(forKey: Self.websitePolicySnapshotHistoryKey)
+        defaults.removeObject(forKey: Self.websiteSyncReceiptHistoryKey)
+
+        notifyWebsitesChanged()
+    }
+
     private func saveLocalWebsites() {
         guard let data = try? JSONEncoder().encode(blockedWebsites) else { return }
         UserDefaults.standard.set(data, forKey: Self.localStorageKey)

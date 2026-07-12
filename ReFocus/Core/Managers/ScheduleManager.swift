@@ -802,6 +802,26 @@ final class ScheduleManager: ObservableObject {
 
     // MARK: - Persistence
 
+    /// Cross-account safety: drop the previous account's schedules (and their
+    /// DeviceActivity registrations) so a different signed-in account is not
+    /// blocked by — and does not upload — schedules it doesn't own.
+    func resetForAccountChange() {
+        #if os(iOS)
+        for schedule in schedules {
+            DeviceActivityScheduler.shared.unregisterSchedule(schedule.id)
+        }
+        #endif
+
+        schedules = []
+        saveSchedules()
+
+        scheduleProofTestReceipts = []
+        lastScheduleProofTestReceipt = nil
+        UserDefaults.standard.removeObject(forKey: scheduleProofHistoryKey)
+
+        checkActiveSchedule()
+    }
+
     private func loadSchedules() {
         if let data = UserDefaults.standard.data(forKey: schedulesKey),
            let decoded = try? JSONDecoder().decode([FocusSchedule].self, from: data) {

@@ -25,6 +25,10 @@ final class SyncCoordinator: ObservableObject {
     private var cancellables = Set<AnyCancellable>()
     private var syncTask: Task<Void, Never>?
 
+    /// Which account the on-device sync caches belong to. Compared on every
+    /// sync entry so one account's data never leaks into another's.
+    private static let cacheOwnerKey = "syncCacheOwnerUserId"
+
     private init() {
         // Paid sync requires both a signed-in account and an active subscription.
         Publishers.CombineLatest(
@@ -65,6 +69,7 @@ final class SyncCoordinator: ObservableObject {
             throw SupabaseError.notAuthenticated
         }
         try requirePremiumSyncEntitlement()
+        try reconcileCacheOwnership()
 
         syncStatus = .connecting
         isFullySynced = false
@@ -144,6 +149,9 @@ final class SyncCoordinator: ObservableObject {
         isFullySynced = false
 
         do {
+            // Must run BEFORE pushAllLocalData: a previous account's cached
+            // data must never be uploaded into this account.
+            try reconcileCacheOwnership()
             try await pushAllLocalData()
             try await subscribeAll()
             return true
@@ -175,6 +183,34 @@ final class SyncCoordinator: ObservableObject {
         try await DeviceRegistryManager.shared.registerCurrentDevice()
 
         Log.Sync.info("Pushed all local data to server")
+    }
+
+    // MARK: - Cross-Account Safety
+
+    /// If a different account signs in on this device, wipe every sync
+    /// manager's local caches and pending queues first. Otherwise the new
+    /// account inherits (and uploads) the previous account's data, and the
+    /// previous account's queued deletes fire against the new account's rows.
+    /// Sign-out alone deliberately clears nothing — local blocking keeps
+    /// working for a signed-out user, and the same account signing back in
+    /// keeps its cache.
+    private func reconcileCacheOwnership() throws {
+        let userId = try supabase.requireUserId()
+        let defaults = UserDefaults.standard
+        let previousOwner = defaults.string(forKey: Self.cacheOwnerKey)
+
+        if let previousOwner, previousOwner != userId.uuidString {
+            WebsiteSyncManager.shared.clearLocalStateForAccountChange()
+            FocusModeSyncManager.shared.clearLocalStateForAccountChange()
+            ScheduleSyncManager.shared.clearLocalStateForAccountChange()
+            TimerSyncManager.shared.clearLocalStateForAccountChange()
+            UserSettingsSyncManager.shared.clearLocalStateForAccountChange()
+            UserStatsSyncManager.shared.clearLocalStateForAccountChange()
+            FocusSessionSyncManager.shared.clearLocalStateForAccountChange()
+            Log.Sync.info("Cleared previous account's local sync caches before syncing new account")
+        }
+
+        defaults.set(userId.uuidString, forKey: Self.cacheOwnerKey)
     }
 
     private func canSyncNow(authenticated isAuthenticated: Bool, premium isPremium: Bool) -> Bool {

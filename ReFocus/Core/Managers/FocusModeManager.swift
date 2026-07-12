@@ -144,6 +144,15 @@ final class FocusModeManager: ObservableObject {
 
     // MARK: - Persistence
 
+    /// Cross-account safety: drop the previous account's modes and restore
+    /// the default presets for the newly signed-in account.
+    func resetForAccountChange() {
+        modes = FocusMode.defaults
+        selectedModeId = nil
+        UserDefaults.standard.removeObject(forKey: selectedModeKey)
+        saveModes()
+    }
+
     private func saveModes() {
         do {
             let data = try JSONEncoder().encode(modes)

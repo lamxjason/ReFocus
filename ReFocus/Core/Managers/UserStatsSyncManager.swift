@@ -112,6 +112,16 @@ final class UserStatsSyncManager: ObservableObject {
         isConnected = false
     }
 
+    /// Cross-account safety: drop the previous account's cached stats so a
+    /// different signed-in account doesn't see streaks or focus history it
+    /// doesn't own.
+    func clearLocalStateForAccountChange() {
+        stats = nil
+        lastSyncedAt = nil
+        syncError = nil
+        UserDefaults.standard.removeObject(forKey: Self.localStorageKey)
+    }
+
     // MARK: - Manual Refresh
 
     /// Force refresh stats from server

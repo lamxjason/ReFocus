@@ -96,6 +96,15 @@ final class UserSettingsSyncManager: ObservableObject {
         isConnected = false
     }
 
+    /// Cross-account safety: drop the previous account's cached settings so
+    /// a different signed-in account neither sees nor writes against them.
+    func clearLocalStateForAccountChange() {
+        settings = nil
+        lastSyncedAt = nil
+        syncError = nil
+        UserDefaults.standard.removeObject(forKey: Self.localStorageKey)
+    }
+
     // MARK: - Settings Updates
 
     /// Toggle strict mode
