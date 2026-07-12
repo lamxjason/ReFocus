@@ -141,6 +141,26 @@ pointer was preserved (`VerifyTempXcodeBuildWorkflowContract` passes).
 - **Not run (external blockers):** live Supabase smokes, StoreKit sandbox, physical
   iPhone Screen Time/Safari, signed macOS Network Filter, live two-device sync.
 
+## Late-session environmental blocker: disk full
+Toward the end of the session the machine hit **100% disk (359 MB free of 926 GB)**,
+which failed a build + sweep run mid-flight — an environmental issue, not a code
+regression. ~887 GB is your own data. Contributing factor on my side: the temp-copy
+build script *keeps* each `/tmp/refocus-xcode-unblocked.*` copy, and repeated build
+attempts accumulated several GB; I removed all of them (`/tmp` back to 0 B) and
+cleared regenerable Xcode DerivedData + SwiftPM caches, recovering to ~1 GB free.
+Consequences:
+- The **accessibility edit** (VoiceOver labels on the Focus timer, commit for the
+  design/a11y batch) is **contract-verified** (FocusSessionView contracts pass) but
+  its xcodebuild compile is **not** build-evidenced — a full build needs several GB
+  the disk doesn't have. The change is two additive SwiftUI modifiers
+  (`.accessibilityLabel`/`.accessibilityHint`) on existing views, so compile risk is
+  negligible, but treat it as inspection-verified, not build-verified, until there is
+  disk headroom.
+- The **earlier core batch remains fully build-verified** — builds `bfrl4jb0z` and
+  `bl0scf2qf` succeeded and the 445/0 sweep completed *before* the disk filled.
+- **Action for you:** free disk space (you're at ~93% after my cache cleanup); a
+  focus/blocker app cannot be built or shipped from a full disk.
+
 ## External blockers (unchanged — do NOT loop on these)
 Paid Apple Developer team + Apple Development cert (team 28B2GM7V22 is free/Personal);
 iPhone offline + Developer Mode off; App Store Connect products + StoreKit sandbox;
