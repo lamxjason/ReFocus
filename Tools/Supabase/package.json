@@ -1,0 +1,13 @@
+{
+  "name": "refocus-supabase-tools",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "smoke:realtime": "node SmokeTestSupabaseRealtime.mjs",
+    "smoke:delete-account": "node SmokeTestAccountDeletion.mjs"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.76.1"
+  }
+}
