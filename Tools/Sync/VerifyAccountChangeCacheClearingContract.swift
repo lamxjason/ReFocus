@@ -105,6 +105,29 @@ do {
         )
     }
 
+    // 3b. Feature managers with global UserDefaults keys participate too
+    //     (cross-vendor review finding: exit history, strict-mode config, and
+    //     regret windows leaked across accounts on shared devices), and the
+    //     device registry clears on the account-change path as well.
+    for manager in ["HardModeManager", "RegretPreventionManager"] {
+        try requireContains(
+            coordinator,
+            "\(manager).shared.clearLocalStateForAccountChange()",
+            "SyncCoordinator must clear \(manager) on account change."
+        )
+        let managerSource = try source("ReFocus/Core/Managers/\(manager).swift")
+        try requireContains(
+            managerSource,
+            "func clearLocalStateForAccountChange()",
+            "\(manager) must implement clearLocalStateForAccountChange()."
+        )
+    }
+    try requireContains(
+        coordinator,
+        "DeviceRegistryManager.shared.clearLocalState()",
+        "SyncCoordinator must clear the device registry on account change."
+    )
+
     // 4. The persistent queues and caches are actually removed from disk.
     let websiteSync = try source("ReFocus/Core/Managers/WebsiteSyncManager.swift")
     for key in ["localStorageKey", "pendingRemoteDeleteDomainsKey"] {

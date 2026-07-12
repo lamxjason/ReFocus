@@ -48,6 +48,7 @@ final class PremiumManager: ObservableObject {
     private var transactionListener: Task<Void, Never>?
     private static let strictModeKey = "strictModeEnabled"
     private static let emergencyExitCreditKey = "emergencyExitCreditCount"
+    private static let creditedTransactionIdsKey = "creditedConsumableTransactionIds"
     #if DEBUG
     nonisolated static let qaPreviewPremiumAccessKey = "refocus.qa.previewPremiumAccess"
     nonisolated static let qaForceUnpaidPremiumAccessKey = "refocus.qa.forceUnpaidPremiumAccess"
@@ -326,17 +327,29 @@ final class PremiumManager: ObservableObject {
             for await result in Transaction.updates {
                 if case .verified(let transaction) = result {
                     await transaction.finish()
-                    await self.handleVerifiedTransaction(productId: transaction.productID)
+                    await self.handleVerifiedTransaction(
+                        productId: transaction.productID,
+                        transactionId: transaction.id
+                    )
                 }
             }
         }
     }
 
-    private func handleVerifiedTransaction(productId: String) async {
+    private func handleVerifiedTransaction(productId: String, transactionId: UInt64) async {
         // Consumables arriving here completed outside the inline purchase flow
         // (Ask to Buy approval, interrupted purchase, crash before finish).
         // Bank the credit so the paid exit is honored instead of dropped.
+        // Idempotent per transaction id: whatever Transaction.updates delivers
+        // (or re-delivers), one paid exit can never mint two credits.
         if Self.consumableProductIds.contains(productId) {
+            var credited = UserDefaults.standard.stringArray(forKey: Self.creditedTransactionIdsKey) ?? []
+            let idString = String(transactionId)
+            guard !credited.contains(idString) else { return }
+
+            credited.append(idString)
+            // Bounded history: consumable volume is tiny; 50 ids is plenty.
+            UserDefaults.standard.set(Array(credited.suffix(50)), forKey: Self.creditedTransactionIdsKey)
             emergencyExitCredits += 1
             return
         }

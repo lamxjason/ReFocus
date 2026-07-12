@@ -207,6 +207,11 @@ final class SyncCoordinator: ObservableObject {
             UserSettingsSyncManager.shared.clearLocalStateForAccountChange()
             UserStatsSyncManager.shared.clearLocalStateForAccountChange()
             FocusSessionSyncManager.shared.clearLocalStateForAccountChange()
+            HardModeManager.shared.clearLocalStateForAccountChange()
+            RegretPreventionManager.shared.clearLocalStateForAccountChange()
+            if !DeviceRegistryManager.shared.isUsingPreviewDevicesForQA {
+                DeviceRegistryManager.shared.clearLocalState()
+            }
             Log.Sync.info("Cleared previous account's local sync caches before syncing new account")
         }
 

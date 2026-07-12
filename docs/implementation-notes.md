@@ -94,6 +94,29 @@ anywhere, tab-switch destroying local session UI, free user with 'Deep work'
 default unable to start, decoy Strict Mode master toggle, Quick Block Editor
 skipping Screen Time authorization. Mediums/lows in the findings file.
 
+### Pre-ship dual review (doctrine gate) — outcome
+- **gpt-5.6-sol delegation FAILED** (codex CLI timed out twice at 10 min —
+  check codex CLI health). The subagent's fallback analysis produced 4
+  claims: 1 refuted (PostgreSQL `RETURNS TABLE` defines output column names,
+  so the claimed RPC decode mismatch cannot occur), 2 judged
+  theoretical/by-design, 1 (double-credit race) judged plausible-unconfirmed.
+- **grok-4.5-xhigh ran clean** and independently cleared the credit system,
+  the relaunch reconciliation, and the user_stats policy alignment — while
+  finding four real gaps, all fixed in the hardening commit:
+  1. HardModeManager + RegretPreventionManager global UserDefaults keys
+     leaked exit history / strict config / regret windows across accounts →
+     both now clear on account change (contract extended).
+  2. DeviceRegistryManager cleared on the account-change path too
+     (was unsubscribe-only).
+  3. No rate limiting on the two definer RPCs (invite-code/username
+     enumeration) → migration 20260124: per-user fixed-window limiter
+     (30 calls/10 min) inside both functions.
+  4. Family 5-member cap trigger raced (plain COUNT, no lock) → per-group
+     `pg_advisory_xact_lock` serializes joins.
+- Vendor disagreement on double-credit resolved per doctrine (Claude
+  decides): credits are now idempotent per transaction id regardless of
+  StoreKit re-delivery semantics — the question is moot.
+
 ### Brand coherence (P8) — one queued fix, one owner question
 - **Queued (post-build):** Focus filter intent title says `ReFocus`
   (FocusFilterIntents.swift:27) while every in-app header says `Re:Focus`.

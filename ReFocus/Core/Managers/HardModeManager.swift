@@ -163,6 +163,22 @@ final class HardModeManager: ObservableObject {
 
     // MARK: - Persistence
 
+    /// Cross-account safety: strict-mode config and the emergency-exit
+    /// history live under global UserDefaults keys, so a different signed-in
+    /// account would inherit the previous account's exit records and
+    /// commitment settings on a shared device.
+    func clearLocalStateForAccountChange() {
+        config = StrictModeConfig()
+        exitHistory = []
+
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: configKey)
+        defaults.removeObject(forKey: historyKey)
+        // Legacy keys the loaders still fall back to.
+        defaults.removeObject(forKey: "hardModeConfig")
+        defaults.removeObject(forKey: "overrideHistory")
+    }
+
     private static func loadConfig() -> StrictModeConfig {
         // Try new key first, then fall back to old key for migration
         if let data = UserDefaults.standard.data(forKey: "strictModeConfig"),

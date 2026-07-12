@@ -290,4 +290,12 @@ final class RegretPreventionManager: ObservableObject {
         postSessionEndTime = nil
         checkProtection()
     }
+
+    /// Cross-account safety: regret-window config lives under a global
+    /// UserDefaults key, so a different signed-in account would inherit the
+    /// previous account's guard windows (and any active protection).
+    func clearLocalStateForAccountChange() {
+        UserDefaults.standard.removeObject(forKey: configKey)
+        resetToDefaults()
+    }
 }
