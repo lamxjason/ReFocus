@@ -35,7 +35,10 @@ final class UserSettingsSyncManager: ObservableObject {
     // MARK: - Private
 
     private var realtimeChannel: RealtimeChannelV2?
+    private var realtimeTask: Task<Void, Never>?
+    private var subscriptionID = UUID()
     private let supabase = SupabaseManager.shared
+    private let premium = PremiumManager.shared
     private static let localStorageKey = "localUserSettings"
 
     private init() {
@@ -46,6 +49,11 @@ final class UserSettingsSyncManager: ObservableObject {
 
     /// Subscribe to settings changes for the current user
     func subscribe() async throws {
+        await unsubscribe()
+        let subscriptionID = UUID()
+        self.subscriptionID = subscriptionID
+
+        try requirePremiumSyncEntitlement()
         let userId = try supabase.requireUserId()
 
         // First, sync settings from server
@@ -58,14 +66,19 @@ final class UserSettingsSyncManager: ObservableObject {
             AnyAction.self,
             schema: "public",
             table: "user_settings",
-            filter: "user_id=eq.\(userId.uuidString)"
+            filter: .eq("user_id", value: userId)
         )
 
-        await channel.subscribe()
+        try await channel.subscribeWithError()
 
-        Task {
+        guard self.subscriptionID == subscriptionID else {
+            await channel.unsubscribe()
+            return
+        }
+
+        realtimeTask = Task { [weak self] in
             for await change in changes {
-                await handleRealtimeChange(change)
+                await self?.handleRealtimeChange(change)
             }
         }
 
@@ -75,9 +88,28 @@ final class UserSettingsSyncManager: ObservableObject {
 
     /// Unsubscribe from realtime updates
     func unsubscribe() async {
+        subscriptionID = UUID()
+        realtimeTask?.cancel()
+        realtimeTask = nil
         await realtimeChannel?.unsubscribe()
         realtimeChannel = nil
         isConnected = false
+    }
+
+    /// Pull the latest settings row (reconnect / manual refresh).
+    func fetchSettings() async throws {
+        try requirePremiumSyncEntitlement()
+        let userId = try supabase.requireUserId()
+        await syncFromServer(userId: userId)
+    }
+
+    /// Cross-account safety: drop the previous account's cached settings so
+    /// a different signed-in account neither sees nor writes against them.
+    func clearLocalStateForAccountChange() {
+        settings = nil
+        lastSyncedAt = nil
+        syncError = nil
+        UserDefaults.standard.removeObject(forKey: Self.localStorageKey)
     }
 
     // MARK: - Settings Updates
@@ -129,6 +161,7 @@ final class UserSettingsSyncManager: ObservableObject {
     // MARK: - Private Methods
 
     private func createInitialSettings(strictModeEnabled: Bool = false) async throws {
+        try requirePremiumSyncEntitlement()
         guard let userId = supabase.currentUserId else { return }
 
         let newSettings = UserSettings(
@@ -153,6 +186,7 @@ final class UserSettingsSyncManager: ObservableObject {
     }
 
     private func pushSettings(_ updatedSettings: UserSettings) async throws {
+        try requirePremiumSyncEntitlement()
         var settingsToSave = updatedSettings
         settingsToSave.updatedAt = Date()
 
@@ -167,6 +201,11 @@ final class UserSettingsSyncManager: ObservableObject {
     }
 
     private func syncFromServer(userId: UUID) async {
+        guard canUsePremiumSync else {
+            syncError = SyncCoordinatorError.premiumRequired
+            return
+        }
+
         do {
             let response: [UserSettings] = try await supabase.client
                 .from("user_settings")
@@ -209,9 +248,6 @@ final class UserSettingsSyncManager: ObservableObject {
         case .delete:
             // Settings deleted - create new defaults
             try? await createInitialSettings()
-
-        default:
-            break
         }
     }
 
@@ -228,6 +264,17 @@ final class UserSettingsSyncManager: ObservableObject {
             return
         }
         settings = localSettings
+    }
+
+    private var canUsePremiumSync: Bool {
+        supabase.isAuthenticated && premium.isPremium
+    }
+
+    private func requirePremiumSyncEntitlement() throws {
+        guard canUsePremiumSync else {
+            syncError = SyncCoordinatorError.premiumRequired
+            throw SyncCoordinatorError.premiumRequired
+        }
     }
 }
 
