@@ -162,8 +162,12 @@ final class WebsiteSyncManager: ObservableObject {
     private let premium = PremiumManager.shared
     private static let localStorageKey = "localBlockedWebsites"
     private static let pendingRemoteDeleteDomainsKey = "pendingRemoteWebsiteDeletes"
+    private static let previouslySyncedDomainsKey = "previouslySyncedWebsiteDomains"
     private static let websitePolicySnapshotHistoryKey = "websitePolicySnapshotHistory"
     private static let websiteSyncReceiptHistoryKey = "websiteSyncReceiptHistory"
+    /// Domains that have successfully lived in Supabase. Used so a remote
+    /// delete is not resurrected by offline local caches on the next fetch/push.
+    private var previouslySyncedDomains: Set<String> = []
     private static let websitePolicySnapshotHistoryLimit = 8
     private static let websiteSyncReceiptHistoryLimit = 8
     #if DEBUG
@@ -174,6 +178,7 @@ final class WebsiteSyncManager: ObservableObject {
         // Load local websites on init
         loadLocalWebsites()
         loadPendingRemoteDeleteDomains()
+        loadPreviouslySyncedDomains()
         loadWebsitePolicySnapshotHistory()
         loadWebsiteSyncReceiptHistory()
     }
@@ -483,7 +488,10 @@ final class WebsiteSyncManager: ObservableObject {
         let localOnlyWebsites = WebsiteSyncMutationPlanner.localOnlyWebsitesForPush(
             localWebsites: blockedWebsites,
             remoteWebsites: remoteWebsites,
-            currentUserId: userId
+            currentUserId: userId,
+            previouslySyncedDomains: previouslySyncedDomains,
+            pendingRemoteDeleteDomains: pendingRemoteDeleteDomains,
+            pendingWebsiteSyncDomains: pendingWebsiteSyncDomains
         )
 
         var firstSyncError: Error?
@@ -668,6 +676,7 @@ final class WebsiteSyncManager: ObservableObject {
         pendingWebsiteSyncDomains = []
         failedWebsiteSyncDomains = []
         pendingRemoteDeleteDomains = []
+        previouslySyncedDomains = []
         lastSyncedAt = nil
         lastPolicyReconciledAt = nil
         websitePolicySnapshotHistory = []
@@ -680,6 +689,7 @@ final class WebsiteSyncManager: ObservableObject {
         let defaults = UserDefaults.standard
         defaults.removeObject(forKey: Self.localStorageKey)
         defaults.removeObject(forKey: Self.pendingRemoteDeleteDomainsKey)
+        defaults.removeObject(forKey: Self.previouslySyncedDomainsKey)
         defaults.removeObject(forKey: Self.websitePolicySnapshotHistoryKey)
         defaults.removeObject(forKey: Self.websiteSyncReceiptHistoryKey)
 
@@ -769,16 +779,23 @@ final class WebsiteSyncManager: ObservableObject {
             let localSnapshot = blockedWebsites
             let response = try await fetchRemoteWebsites(userId: userId)
                 .filter { !pendingRemoteDeleteDomains.contains($0.domain) }
+            rememberSyncedDomains(response.map(\.domain))
             let localOnlyWebsites = WebsiteSyncMutationPlanner.localOnlyWebsitesForPush(
                 localWebsites: localSnapshot,
                 remoteWebsites: response,
-                currentUserId: userId
+                currentUserId: userId,
+                previouslySyncedDomains: previouslySyncedDomains,
+                pendingRemoteDeleteDomains: pendingRemoteDeleteDomains,
+                pendingWebsiteSyncDomains: pendingWebsiteSyncDomains
             )
 
             blockedWebsites = WebsiteSyncMutationPlanner.mergedWebsites(
                 localWebsites: localSnapshot,
                 remoteWebsites: response,
-                currentUserId: userId
+                currentUserId: userId,
+                previouslySyncedDomains: previouslySyncedDomains,
+                pendingRemoteDeleteDomains: pendingRemoteDeleteDomains,
+                pendingWebsiteSyncDomains: pendingWebsiteSyncDomains
             )
             saveLocalWebsites() // Cache for offline
             recordWebsitePolicySnapshot(reason: .remoteRefresh)
@@ -969,6 +986,7 @@ final class WebsiteSyncManager: ObservableObject {
         let normalizedDomain = BlockedWebsite.normalizeDomain(domain)
         pendingWebsiteSyncDomains.remove(normalizedDomain)
         failedWebsiteSyncDomains.remove(normalizedDomain)
+        rememberSyncedDomains([normalizedDomain])
 
         if failedWebsiteSyncDomains.isEmpty {
             syncError = nil
@@ -976,6 +994,26 @@ final class WebsiteSyncManager: ObservableObject {
 
         lastSyncedAt = Date()
         recordWebsitePolicySnapshot(reason: .syncSaved)
+    }
+
+    private func rememberSyncedDomains(_ domains: [String]) {
+        let normalized = domains.map(BlockedWebsite.normalizeDomain).filter { !$0.isEmpty }
+        guard !normalized.isEmpty else { return }
+        previouslySyncedDomains.formUnion(normalized)
+        savePreviouslySyncedDomains()
+    }
+
+    private func savePreviouslySyncedDomains() {
+        guard let data = try? JSONEncoder().encode(Array(previouslySyncedDomains).sorted()) else { return }
+        UserDefaults.standard.set(data, forKey: Self.previouslySyncedDomainsKey)
+    }
+
+    private func loadPreviouslySyncedDomains() {
+        guard let data = UserDefaults.standard.data(forKey: Self.previouslySyncedDomainsKey),
+              let domains = try? JSONDecoder().decode([String].self, from: data) else {
+            return
+        }
+        previouslySyncedDomains = Set(domains.map(BlockedWebsite.normalizeDomain))
     }
 
     private func recordFailedWebsiteSync(_ domain: String, error: Error) {

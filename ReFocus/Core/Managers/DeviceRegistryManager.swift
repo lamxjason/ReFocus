@@ -15,12 +15,16 @@ final class DeviceRegistryManager: ObservableObject {
     @Published private(set) var deviceIdBeingRemoved: String?
     @Published private(set) var isUsingPreviewDevicesForQA = false
 
-    static let recentDeviceThreshold: TimeInterval = 7 * 24 * 60 * 60
+    /// Presence for "Mac · iPhone" magic — 36h, not a week of stale ghosts.
+    static let recentDeviceThreshold: TimeInterval = 36 * 60 * 60
 
     private let supabase = SupabaseManager.shared
     private var realtimeChannel: RealtimeChannelV2?
     private var realtimeTask: Task<Void, Never>?
+    private var heartbeatTask: Task<Void, Never>?
     private var subscriptionID = UUID()
+    /// Keep last_seen honest so "Mac · iPhone" magic stays true.
+    private static let heartbeatInterval: TimeInterval = 15 * 60
 
     private init() {}
 
@@ -181,14 +185,30 @@ final class DeviceRegistryManager: ObservableObject {
         }
 
         realtimeChannel = channel
+        startPresenceHeartbeat()
     }
 
     func unsubscribe() async {
         subscriptionID = UUID()
         realtimeTask?.cancel()
         realtimeTask = nil
+        heartbeatTask?.cancel()
+        heartbeatTask = nil
         await realtimeChannel?.unsubscribe()
         realtimeChannel = nil
+    }
+
+    private func startPresenceHeartbeat() {
+        heartbeatTask?.cancel()
+        heartbeatTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: UInt64(Self.heartbeatInterval * 1_000_000_000))
+                guard !Task.isCancelled else { return }
+                guard let self else { return }
+                guard self.supabase.isAuthenticated, PremiumManager.shared.isPremium else { continue }
+                try? await self.registerCurrentDevice()
+            }
+        }
     }
 
     func updateCurrentDeviceWebsitePolicy(domains: Set<String>) async {

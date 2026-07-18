@@ -26,9 +26,12 @@ final class FocusModeSyncManager: ObservableObject {
     private let premium = PremiumManager.shared
     private var modeManager: FocusModeManager { FocusModeManager.shared }
     private static let pendingRemoteDeleteModeIdsKey = "pendingRemoteFocusModeDeletes"
+    private static let previouslySyncedModeIdsKey = "previouslySyncedFocusModeIds"
+    private var previouslySyncedModeIds: Set<UUID> = []
 
     private init() {
         loadPendingRemoteDeleteModeIds()
+        loadPreviouslySyncedModeIds()
     }
 
     // MARK: - Computed Properties
@@ -171,7 +174,14 @@ final class FocusModeSyncManager: ObservableObject {
         }
     }
 
-    /// Full sync - push all local modes to server
+    /// Pull cloud truth for routines before any local push can resurrect deletes.
+    func fetchModes() async throws {
+        try requirePremiumSyncEntitlement()
+        let userId = try supabase.requireUserId()
+        await syncFromServer(userId: userId)
+    }
+
+    /// Full sync - push local modes that still belong on the server.
     func pushAllModes() async throws {
         try requirePremiumSyncEntitlement()
         guard let userId = supabase.currentUserId else { return }
@@ -183,10 +193,47 @@ final class FocusModeSyncManager: ObservableObject {
             firstSyncError = error
         }
 
-        for mode in modeManager.modes where !pendingRemoteDeleteModeIds.contains(mode.id) {
+        let remoteIds: Set<UUID>
+        let didFetchRemote: Bool
+        do {
+            let remoteRecords: [FocusModeRecord] = try await supabase.client
+                .from("focus_modes")
+                .select()
+                .eq("user_id", value: userId.uuidString)
+                .execute()
+                .value
+            remoteIds = Set(remoteRecords.map(\.id))
+            rememberSyncedModeIds(remoteIds)
+            didFetchRemote = true
+        } catch {
+            remoteIds = []
+            didFetchRemote = false
+            if firstSyncError == nil {
+                firstSyncError = error
+            }
+        }
+
+        let localIds = modeManager.modes.map(\.id)
+        let localOnlyIds = Set(
+            IdentifiableSyncMutationPlanner.localOnlyIdsForPush(
+                localIds: localIds,
+                remoteIds: didFetchRemote ? remoteIds : previouslySyncedModeIds,
+                previouslySyncedIds: previouslySyncedModeIds,
+                pendingRemoteDeleteIds: pendingRemoteDeleteModeIds,
+                pendingSyncIds: pendingModeSyncIds
+            )
+        )
+        // When cloud truth is unavailable, only retry known pending/failed rows —
+        // never treat stale local copies as still present remotely.
+        let pushIds: Set<UUID> = didFetchRemote
+            ? localOnlyIds.union(remoteIds.intersection(Set(localIds)))
+            : localOnlyIds.union(pendingModeSyncIds).union(failedModeSyncIds)
+
+        for mode in modeManager.modes where pushIds.contains(mode.id) {
             recordPendingModeSync(mode.id)
             do {
                 try await upsertModeRemote(mode, userId: userId)
+                rememberSyncedModeIds([mode.id])
                 recordSuccessfulModeSync(mode.id)
             } catch {
                 recordFailedModeSync(mode.id, error: error)
@@ -237,16 +284,23 @@ final class FocusModeSyncManager: ObservableObject {
         }
 
         do {
-            let response: [FocusModeRecord] = try await supabase.client
+            do {
+                try await processPendingRemoteDeletes(userId: userId)
+            } catch {
+                syncError = error
+            }
+
+            let remoteRecords: [FocusModeRecord] = try await supabase.client
                 .from("focus_modes")
                 .select()
                 .eq("user_id", value: userId.uuidString)
                 .order("created_at", ascending: true)
                 .execute()
                 .value
+            let response = remoteRecords.filter { !pendingRemoteDeleteModeIds.contains($0.id) }
 
-            // Merge server modes with local (preserving local app selections)
-            await mergeServerModes(response.filter { !pendingRemoteDeleteModeIds.contains($0.id) })
+            rememberSyncedModeIds(response.map(\.id))
+            await mergeServerModes(response)
             lastSyncedAt = Date()
         } catch {
             syncError = error
@@ -256,13 +310,29 @@ final class FocusModeSyncManager: ObservableObject {
 
     private func mergeServerModes(_ serverRecords: [FocusModeRecord]) async {
         let localModes = modeManager.modes
+        let serverIds = Set(serverRecords.map(\.id))
+
+        for mode in localModes {
+            let keep = IdentifiableSyncMutationPlanner.shouldRetainLocal(
+                id: mode.id,
+                remoteIds: serverIds,
+                previouslySyncedIds: previouslySyncedModeIds,
+                pendingRemoteDeleteIds: pendingRemoteDeleteModeIds,
+                pendingSyncIds: pendingModeSyncIds
+            )
+            if !keep {
+                modeManager.deleteModeFromSync(id: mode.id)
+            }
+        }
+
+        let survivingLocal = modeManager.modes
 
         for record in serverRecords {
-            if let localIndex = localModes.firstIndex(where: { $0.id == record.id }) {
+            if let localIndex = survivingLocal.firstIndex(where: { $0.id == record.id }) {
                 // Update existing mode, but preserve local app selection
                 var updatedMode = record.toFocusMode()
                 #if os(iOS)
-                updatedMode.appSelectionData = localModes[localIndex].appSelectionData
+                updatedMode.appSelectionData = survivingLocal[localIndex].appSelectionData
                 #endif
                 modeManager.upsertModeFromSync(updatedMode)
             } else {
@@ -271,13 +341,16 @@ final class FocusModeSyncManager: ObservableObject {
             }
         }
 
-        // Push local-only modes to server
-        let serverIds = Set(serverRecords.map { $0.id })
-        let localOnlyModes = localModes.filter {
-            !serverIds.contains($0.id) && !pendingRemoteDeleteModeIds.contains($0.id)
-        }
+        let localOnlyIds = IdentifiableSyncMutationPlanner.localOnlyIdsForPush(
+            localIds: modeManager.modes.map(\.id),
+            remoteIds: serverIds,
+            previouslySyncedIds: previouslySyncedModeIds,
+            pendingRemoteDeleteIds: pendingRemoteDeleteModeIds,
+            pendingSyncIds: pendingModeSyncIds
+        )
 
-        for mode in localOnlyModes {
+        for id in localOnlyIds {
+            guard let mode = modeManager.modes.first(where: { $0.id == id }) else { continue }
             do {
                 try await pushMode(mode)
             } catch {
@@ -293,6 +366,7 @@ final class FocusModeSyncManager: ObservableObject {
                 guard !pendingRemoteDeleteModeIds.contains(record.id) else { return }
 
                 // Only add if not already present
+                rememberSyncedModeIds([record.id])
                 if !modeManager.modes.contains(where: { $0.id == record.id }) {
                     modeManager.upsertModeFromSync(record.toFocusMode())
                 }
@@ -302,6 +376,7 @@ final class FocusModeSyncManager: ObservableObject {
             if let record = try? action.decodeRecord(as: FocusModeRecord.self, decoder: JSONDecoder()) {
                 guard !pendingRemoteDeleteModeIds.contains(record.id) else { return }
 
+                rememberSyncedModeIds([record.id])
                 if let existingIndex = modeManager.modes.firstIndex(where: { $0.id == record.id }) {
                     var updatedMode = record.toFocusMode()
                     // Preserve local app selection
@@ -320,6 +395,7 @@ final class FocusModeSyncManager: ObservableObject {
                     savePendingRemoteDeleteModeIds()
                     recordSuccessfulModeSync(id)
                 }
+                rememberSyncedModeIds([id])
                 modeManager.deleteModeFromSync(id: id)
             }
         }
@@ -332,10 +408,31 @@ final class FocusModeSyncManager: ObservableObject {
         pendingModeSyncIds = []
         failedModeSyncIds = []
         pendingRemoteDeleteModeIds = []
+        previouslySyncedModeIds = []
         lastSyncedAt = nil
         syncError = nil
         UserDefaults.standard.removeObject(forKey: Self.pendingRemoteDeleteModeIdsKey)
+        UserDefaults.standard.removeObject(forKey: Self.previouslySyncedModeIdsKey)
         FocusModeManager.shared.resetForAccountChange()
+    }
+
+    private func rememberSyncedModeIds(_ ids: some Sequence<UUID>) {
+        previouslySyncedModeIds.formUnion(ids)
+        savePreviouslySyncedModeIds()
+    }
+
+    private func savePreviouslySyncedModeIds() {
+        let ids = previouslySyncedModeIds.map(\.uuidString).sorted()
+        guard let data = try? JSONEncoder().encode(ids) else { return }
+        UserDefaults.standard.set(data, forKey: Self.previouslySyncedModeIdsKey)
+    }
+
+    private func loadPreviouslySyncedModeIds() {
+        guard let data = UserDefaults.standard.data(forKey: Self.previouslySyncedModeIdsKey),
+              let idStrings = try? JSONDecoder().decode([String].self, from: data) else {
+            return
+        }
+        previouslySyncedModeIds = Set(idStrings.compactMap(UUID.init(uuidString:)))
     }
 
     private func savePendingRemoteDeleteModeIds() {
@@ -412,6 +509,7 @@ final class FocusModeSyncManager: ObservableObject {
     private func recordSuccessfulModeSync(_ id: UUID) {
         pendingModeSyncIds.remove(id)
         failedModeSyncIds.remove(id)
+        rememberSyncedModeIds([id])
 
         if failedModeSyncIds.isEmpty {
             syncError = nil

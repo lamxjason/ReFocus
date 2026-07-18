@@ -22,6 +22,7 @@ enum ReFocusDeepLinkKey {
 struct ReFocusApp: App {
     // MARK: - Managers
 
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var supabaseManager = SupabaseManager.shared
     @StateObject private var syncCoordinator = SyncCoordinator.shared
     @StateObject private var timerSyncManager = TimerSyncManager.shared
@@ -395,6 +396,12 @@ struct ReFocusApp: App {
             .task {
                 scheduleManager.configure(with: blockEnforcementManager)
                 await setupSync()
+            }
+            .onChange(of: scenePhase) { _, phase in
+                // Foreground snapshot: catch cloud truth missed while suspended
+                // (realtime gaps, offline stop replay, remote deletes).
+                guard phase == .active else { return }
+                Task { await SyncCoordinator.shared.refreshAll() }
             }
             #if os(macOS)
             .onAppear {

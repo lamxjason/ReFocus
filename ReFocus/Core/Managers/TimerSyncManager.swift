@@ -33,6 +33,15 @@ final class TimerSyncManager: ObservableObject {
 
     private var currentModeName: String = "Focus"
     private var currentModeIcon: String = "timer"
+    /// Session-level strict lock. `nil` means "not decided in this process"
+    /// (e.g. remote sync activation) — fall back to the mode preset then.
+    private var activeSessionIsStrict: Bool?
+
+    /// True when the active session was started with Session Lock.
+    var isCurrentSessionStrict: Bool {
+        guard let state = timerState, state.isActive else { return false }
+        return isHardModeSession(state)
+    }
 
     // MARK: - Private
 
@@ -43,6 +52,15 @@ final class TimerSyncManager: ObservableObject {
     private let premium = PremiumManager.shared
     private let liveActivityManager = LiveActivityManager.shared
     private var finalizedSessionIds: Set<UUID> = []
+    private static let pendingRemoteStopKey = "pendingRemoteTimerStop"
+
+    private struct PendingRemoteTimerStop: Codable {
+        let userId: String
+        /// Session that was stopped offline. Nil only for legacy queued stops.
+        let sessionId: String?
+        let completed: Bool
+        let queuedAt: Date
+    }
 
     private init() {}
 
@@ -103,6 +121,14 @@ final class TimerSyncManager: ObservableObject {
         stopDisplayTimer()
     }
 
+    /// Pull the latest timer row (reconnect / manual refresh).
+    /// Replays a queued offline stop when the cloud row is still active.
+    func fetchCurrentState() async throws {
+        try requirePremiumSyncEntitlement()
+        let userId = try supabase.requireUserId()
+        await fetchCurrentState(userId: userId)
+    }
+
     /// Cross-account safety: drop the previous account's timer state so a
     /// different signed-in account neither sees nor writes against it.
     func clearLocalStateForAccountChange() {
@@ -110,6 +136,7 @@ final class TimerSyncManager: ObservableObject {
         lastFinalizedSession = nil
         displayRemainingTime = 0
         syncError = nil
+        clearPendingRemoteStop()
     }
 
     // MARK: - Timer Control
@@ -120,7 +147,8 @@ final class TimerSyncManager: ObservableObject {
         modeId: UUID? = nil,
         modeName: String? = nil,
         modeIcon: String? = nil,
-        activeWebsiteDomains: [String] = []
+        activeWebsiteDomains: [String] = [],
+        isStrict: Bool = false
     ) async throws {
         try requirePremiumSyncEntitlement()
         let userId = try supabase.requireUserId()
@@ -133,6 +161,7 @@ final class TimerSyncManager: ObservableObject {
         if let icon = modeIcon {
             currentModeIcon = icon
         }
+        activeSessionIsStrict = isStrict
 
         var newState = timerState ?? SharedTimerState.inactive(userId: userId, deviceId: deviceId)
         newState.activate(
@@ -201,12 +230,18 @@ final class TimerSyncManager: ObservableObject {
     }
 
     /// Start a local-only timer without writing to Supabase.
+    /// Owns countdown + `timerState` so Focus UI can leave the hierarchy
+    /// (tab / sidebar switch) without killing the session.
     func startLocalTimer(
         duration: TimeInterval,
         modeId: UUID? = nil,
         modeName: String? = nil,
         modeIcon: String? = nil,
-        activeWebsiteDomains: [String] = []
+        activeWebsiteDomains: [String] = [],
+        isStrict: Bool = false,
+        sessionId: UUID? = nil,
+        startTime: Date? = nil,
+        endTime: Date? = nil
     ) async {
         let userId = supabase.currentUserId ?? UUID()
         let deviceId = DeviceInfo.currentDeviceId
@@ -217,6 +252,7 @@ final class TimerSyncManager: ObservableObject {
         if let icon = modeIcon {
             currentModeIcon = icon
         }
+        activeSessionIsStrict = isStrict
 
         var newState = SharedTimerState.inactive(userId: userId, deviceId: deviceId)
         newState.activate(
@@ -228,6 +264,15 @@ final class TimerSyncManager: ObservableObject {
             activeWebsiteDomains: activeWebsiteDomains
         )
 
+        if let sessionId {
+            newState.activeSessionId = sessionId
+        }
+        if let startTime, let endTime {
+            newState.startTime = startTime
+            newState.endTime = endTime
+            newState.plannedDurationSeconds = Int(endTime.timeIntervalSince(startTime))
+        }
+
         timerState = newState
         activeTimerOrigin = .local
         startDisplayTimer()
@@ -236,9 +281,10 @@ final class TimerSyncManager: ObservableObject {
         WidgetDataManager.shared.updateSessionState(isActive: true, endTime: newState.endTime)
 
         if let endTime = newState.endTime {
+            let planned = TimeInterval(newState.plannedDurationSeconds ?? Int(duration))
             liveActivityManager.startLiveActivity(
                 sessionId: newState.activeSessionId ?? newState.id,
-                durationMinutes: Int(duration / 60),
+                durationMinutes: max(1, Int(planned / 60)),
                 modeName: currentModeName,
                 modeIcon: currentModeIcon,
                 endTime: endTime
@@ -252,34 +298,81 @@ final class TimerSyncManager: ObservableObject {
         modeId: UUID? = nil,
         modeName: String? = nil,
         modeIcon: String? = nil,
-        activeWebsiteDomains: [String] = []
+        activeWebsiteDomains: [String] = [],
+        isStrict: Bool = false
     ) async {
         await startLocalTimer(
             duration: TimeInterval(durationMinutes * 60),
             modeId: modeId,
             modeName: modeName,
             modeIcon: modeIcon,
-            activeWebsiteDomains: activeWebsiteDomains
+            activeWebsiteDomains: activeWebsiteDomains,
+            isStrict: isStrict
         )
     }
 
-    /// Stop the current timer (syncs to all devices)
+    /// Resume a force-quit local session from the persisted record.
+    func resumeLocalTimer(from record: LocalSessionRecord) async {
+        guard !record.hasEnded else { return }
+        let remaining = max(1, record.endTime.timeIntervalSinceNow)
+        await startLocalTimer(
+            duration: remaining,
+            modeName: record.modeName,
+            activeWebsiteDomains: record.blockedWebsites,
+            isStrict: record.isStrict,
+            sessionId: record.id,
+            startTime: record.startTime,
+            endTime: record.endTime
+        )
+    }
+
+    /// Stop the current timer (syncs to all devices).
+    ///
+    /// Deliberately NO entitlement check: starting a synced session requires
+    /// the yearly plan, but ENDING one must never be gated — a subscription
+    /// lapse or sign-out mid-session would otherwise leave the user blocked
+    /// with no way out (same never-trap principle as the strict-mode exits).
     func stopTimer(completed: Bool = true) async throws {
-        try requirePremiumSyncEntitlement()
         guard var state = timerState, state.isActive else { return }
 
         let activeState = state
+        guard let expectedSessionId = TimerWritePlanner.expectedSessionId(forActiveState: activeState) else {
+            return
+        }
         let deviceId = DeviceInfo.currentDeviceId
         state.deactivate(deviceId: deviceId)
 
-        // Update in Supabase
-        try await supabase.client.from("timer_states")
-            .update(state)
-            .eq("user_id", value: state.userId.uuidString)
-            .execute()
+        do {
+            // CAS: only deactivate if this session is still the active cloud session.
+            let updatedRows: [SharedTimerState] = try await supabase.client.from("timer_states")
+                .update(state)
+                .eq("user_id", value: state.userId.uuidString)
+                .eq("active_session_id", value: expectedSessionId.uuidString)
+                .select()
+                .execute()
+                .value
+
+            if TimerWritePlanner.didWinCompareAndSwap(updatedRows: updatedRows) {
+                clearPendingRemoteStop()
+            } else {
+                // Lost race — another device already stopped or replaced this session.
+                clearPendingRemoteStop()
+                await fetchCurrentState(userId: state.userId)
+                return
+            }
+        } catch {
+            // Offline stop: keep local inactive and replay the stop when we reconnect.
+            queuePendingRemoteStop(
+                userId: state.userId,
+                sessionId: expectedSessionId,
+                completed: completed
+            )
+            throw error
+        }
 
         // Optimistic update
         timerState = state
+        activeSessionIsStrict = nil
         stopDisplayTimer()
 
         // Notify enforcement layer
@@ -302,29 +395,51 @@ final class TimerSyncManager: ObservableObject {
         let deviceId = DeviceInfo.currentDeviceId
         state.deactivate(deviceId: deviceId)
 
+        // If the user is paid+signed-in, remember to deactivate the cloud row later.
+        if canUsePremiumSync {
+            queuePendingRemoteStop(
+                userId: state.userId,
+                sessionId: activeState.activeSessionId ?? activeState.id,
+                completed: completed
+            )
+        }
+
         timerState = state
         activeTimerOrigin = .local
+        activeSessionIsStrict = nil
         stopDisplayTimer()
 
         onTimerDeactivated?()
         WidgetDataManager.shared.updateSessionState(isActive: false, endTime: nil)
         await liveActivityManager.endLiveActivity(completed: completed)
         await finalizeSessionIfNeeded(from: activeState, completed: completed)
+        LocalSessionRecord.clear()
     }
 
     /// Extend the current timer by additional seconds
     func extendTimer(by seconds: TimeInterval) async throws {
         try requirePremiumSyncEntitlement()
         guard var state = timerState, state.isActive else { return }
+        guard let expectedSessionId = TimerWritePlanner.expectedSessionId(forActiveState: state) else {
+            return
+        }
 
         let deviceId = DeviceInfo.currentDeviceId
         state.extend(by: seconds, deviceId: deviceId)
 
-        // Update in Supabase
-        try await supabase.client.from("timer_states")
+        // CAS: only extend if this session is still the active cloud session.
+        let updatedRows: [SharedTimerState] = try await supabase.client.from("timer_states")
             .update(state)
             .eq("user_id", value: state.userId.uuidString)
+            .eq("active_session_id", value: expectedSessionId.uuidString)
+            .select()
             .execute()
+            .value
+
+        guard TimerWritePlanner.didWinCompareAndSwap(updatedRows: updatedRows) else {
+            await fetchCurrentState(userId: state.userId)
+            return
+        }
 
         // Optimistic update
         timerState = state
@@ -387,6 +502,28 @@ final class TimerSyncManager: ObservableObject {
                 .value
 
             if let state = response.first {
+                // Offline stop must win over the same still-active cloud session —
+                // never a newer session another device started while we were offline.
+                if state.isActive, let pending = loadPendingRemoteStop(),
+                   pending.userId == userId.uuidString,
+                   shouldApplyPendingRemoteStop(pending: pending, remoteState: state) {
+                    timerState = state
+                    activeTimerOrigin = .synced
+                    do {
+                        try await stopTimer(completed: pending.completed)
+                    } catch {
+                        await stopLocalTimer(completed: pending.completed)
+                    }
+                    return
+                }
+
+                if let pending = loadPendingRemoteStop(),
+                   pending.userId == userId.uuidString,
+                   !shouldApplyPendingRemoteStop(pending: pending, remoteState: state) {
+                    // Stale offline stop no longer matches cloud truth.
+                    clearPendingRemoteStop()
+                }
+
                 timerState = state
                 activeTimerOrigin = .synced
 
@@ -400,11 +537,56 @@ final class TimerSyncManager: ObservableObject {
                     } catch {
                         await stopLocalTimer(completed: true)
                     }
+                } else {
+                    clearPendingRemoteStop()
                 }
             }
         } catch {
             syncError = error
         }
+    }
+
+    private func queuePendingRemoteStop(userId: UUID, sessionId: UUID, completed: Bool) {
+        let pending = PendingRemoteTimerStop(
+            userId: userId.uuidString,
+            sessionId: sessionId.uuidString,
+            completed: completed,
+            queuedAt: Date()
+        )
+        guard let data = try? JSONEncoder().encode(pending) else { return }
+        UserDefaults.standard.set(data, forKey: Self.pendingRemoteStopKey)
+    }
+
+    /// Session-scoped offline stop: never deactivate a newer cloud session.
+    private func shouldApplyPendingRemoteStop(
+        pending: PendingRemoteTimerStop,
+        remoteState: SharedTimerState
+    ) -> Bool {
+        TimerOfflineStopPlanner.shouldApply(
+            pendingSessionId: pending.sessionId,
+            pendingQueuedAt: pending.queuedAt,
+            remoteSessionId: remoteState.id,
+            remoteActiveSessionId: remoteState.activeSessionId,
+            remoteStartTime: remoteState.startTime,
+            remoteIsActive: remoteState.isActive
+        )
+    }
+
+    private func loadPendingRemoteStop() -> PendingRemoteTimerStop? {
+        guard let data = UserDefaults.standard.data(forKey: Self.pendingRemoteStopKey),
+              let pending = try? JSONDecoder().decode(PendingRemoteTimerStop.self, from: data) else {
+            return nil
+        }
+        // Drop stale queues older than a day.
+        guard Date().timeIntervalSince(pending.queuedAt) < 24 * 60 * 60 else {
+            clearPendingRemoteStop()
+            return nil
+        }
+        return pending
+    }
+
+    private func clearPendingRemoteStop() {
+        UserDefaults.standard.removeObject(forKey: Self.pendingRemoteStopKey)
     }
 
     private func handleRealtimeChange(_ change: AnyAction) async {
@@ -529,6 +711,12 @@ final class TimerSyncManager: ObservableObject {
     }
 
     private func isHardModeSession(_ state: SharedTimerState) -> Bool {
+        // Explicit start-time commitment wins (including unlocked starts).
+        if let override = activeSessionIsStrict {
+            return override
+        }
+
+        // Remote sync activation with no local override: use the mode preset.
         if let modeId = state.modeId,
            let mode = FocusModeManager.shared.modes.first(where: { $0.id == modeId }) {
             return mode.isStrictMode

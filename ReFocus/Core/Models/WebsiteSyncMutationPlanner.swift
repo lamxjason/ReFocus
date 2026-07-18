@@ -37,12 +37,25 @@ enum WebsiteSyncMutationPlanner {
     static func localOnlyWebsitesForPush(
         localWebsites: [BlockedWebsite],
         remoteWebsites: [BlockedWebsite],
-        currentUserId: UUID
+        currentUserId: UUID,
+        previouslySyncedDomains: Set<String> = [],
+        pendingRemoteDeleteDomains: Set<String> = [],
+        pendingWebsiteSyncDomains: Set<String> = []
     ) -> [BlockedWebsite] {
         let remoteDomains = Set(remoteWebsites.map(\.domain))
 
         return uniqueByDomain(localWebsites)
-            .filter { !remoteDomains.contains($0.domain) }
+            .filter { website in
+                guard !remoteDomains.contains(website.domain) else { return false }
+                guard !pendingRemoteDeleteDomains.contains(website.domain) else { return false }
+                // Never resurrect a cloud delete — unless the user re-added it
+                // (pendingWebsiteSyncDomains) after the remote remove.
+                if previouslySyncedDomains.contains(website.domain)
+                    && !pendingWebsiteSyncDomains.contains(website.domain) {
+                    return false
+                }
+                return true
+            }
             .map {
                 BlockedWebsite(
                     id: $0.id,
@@ -56,12 +69,33 @@ enum WebsiteSyncMutationPlanner {
     static func mergedWebsites(
         localWebsites: [BlockedWebsite],
         remoteWebsites: [BlockedWebsite],
-        currentUserId: UUID
+        currentUserId: UUID,
+        previouslySyncedDomains: Set<String> = [],
+        pendingRemoteDeleteDomains: Set<String> = [],
+        pendingWebsiteSyncDomains: Set<String> = []
     ) -> [BlockedWebsite] {
+        let remoteDomains = Set(remoteWebsites.map(\.domain))
+        // Remote delete wins for domains we already synced before,
+        // unless the user explicitly re-added them while offline.
+        let survivingLocal = localWebsites.filter { website in
+            if pendingRemoteDeleteDomains.contains(website.domain) {
+                return false
+            }
+            if previouslySyncedDomains.contains(website.domain)
+                && !remoteDomains.contains(website.domain)
+                && !pendingWebsiteSyncDomains.contains(website.domain) {
+                return false
+            }
+            return true
+        }
+
         let localOnly = localOnlyWebsitesForPush(
-            localWebsites: localWebsites,
+            localWebsites: survivingLocal,
             remoteWebsites: remoteWebsites,
-            currentUserId: currentUserId
+            currentUserId: currentUserId,
+            previouslySyncedDomains: previouslySyncedDomains,
+            pendingRemoteDeleteDomains: pendingRemoteDeleteDomains,
+            pendingWebsiteSyncDomains: pendingWebsiteSyncDomains
         )
 
         return uniqueByDomain(remoteWebsites + localOnly)

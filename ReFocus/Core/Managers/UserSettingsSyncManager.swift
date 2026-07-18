@@ -96,6 +96,13 @@ final class UserSettingsSyncManager: ObservableObject {
         isConnected = false
     }
 
+    /// Pull the latest settings row (reconnect / manual refresh).
+    func fetchSettings() async throws {
+        try requirePremiumSyncEntitlement()
+        let userId = try supabase.requireUserId()
+        await syncFromServer(userId: userId)
+    }
+
     /// Cross-account safety: drop the previous account's cached settings so
     /// a different signed-in account neither sees nor writes against them.
     func clearLocalStateForAccountChange() {

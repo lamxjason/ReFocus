@@ -26,9 +26,12 @@ final class ScheduleSyncManager: ObservableObject {
     private let premium = PremiumManager.shared
     private var scheduleManager: ScheduleManager { ScheduleManager.shared }
     private static let pendingRemoteDeleteScheduleIdsKey = "pendingRemoteFocusScheduleDeletes"
+    private static let previouslySyncedScheduleIdsKey = "previouslySyncedFocusScheduleIds"
+    private var previouslySyncedScheduleIds: Set<UUID> = []
 
     private init() {
         loadPendingRemoteDeleteScheduleIds()
+        loadPreviouslySyncedScheduleIds()
     }
 
     // MARK: - Computed Properties
@@ -171,7 +174,14 @@ final class ScheduleSyncManager: ObservableObject {
         }
     }
 
-    /// Full sync - push all local schedules to server
+    /// Pull cloud truth for schedules before any local push can resurrect deletes.
+    func fetchSchedules() async throws {
+        try requirePremiumSyncEntitlement()
+        let userId = try supabase.requireUserId()
+        await syncFromServer(userId: userId)
+    }
+
+    /// Full sync - push local schedules that still belong on the server.
     func pushAllSchedules() async throws {
         try requirePremiumSyncEntitlement()
         guard let userId = supabase.currentUserId else { return }
@@ -183,10 +193,45 @@ final class ScheduleSyncManager: ObservableObject {
             firstSyncError = error
         }
 
-        for schedule in scheduleManager.schedules where !pendingRemoteDeleteScheduleIds.contains(schedule.id) {
+        let remoteIds: Set<UUID>
+        let didFetchRemote: Bool
+        do {
+            let remoteRecords: [FocusScheduleRecord] = try await supabase.client
+                .from("focus_schedules")
+                .select()
+                .eq("user_id", value: userId.uuidString)
+                .execute()
+                .value
+            remoteIds = Set(remoteRecords.map(\.id))
+            rememberSyncedScheduleIds(remoteIds)
+            didFetchRemote = true
+        } catch {
+            remoteIds = []
+            didFetchRemote = false
+            if firstSyncError == nil {
+                firstSyncError = error
+            }
+        }
+
+        let localIds = scheduleManager.schedules.map(\.id)
+        let localOnlyIds = Set(
+            IdentifiableSyncMutationPlanner.localOnlyIdsForPush(
+                localIds: localIds,
+                remoteIds: didFetchRemote ? remoteIds : previouslySyncedScheduleIds,
+                previouslySyncedIds: previouslySyncedScheduleIds,
+                pendingRemoteDeleteIds: pendingRemoteDeleteScheduleIds,
+                pendingSyncIds: pendingScheduleSyncIds
+            )
+        )
+        let pushIds: Set<UUID> = didFetchRemote
+            ? localOnlyIds.union(remoteIds.intersection(Set(localIds)))
+            : localOnlyIds.union(pendingScheduleSyncIds).union(failedScheduleSyncIds)
+
+        for schedule in scheduleManager.schedules where pushIds.contains(schedule.id) {
             recordPendingScheduleSync(schedule.id)
             do {
                 try await upsertScheduleRemote(schedule, userId: userId)
+                rememberSyncedScheduleIds([schedule.id])
                 recordSuccessfulScheduleSync(schedule.id)
             } catch {
                 recordFailedScheduleSync(schedule.id, error: error)
@@ -237,16 +282,23 @@ final class ScheduleSyncManager: ObservableObject {
         }
 
         do {
-            let response: [FocusScheduleRecord] = try await supabase.client
+            do {
+                try await processPendingRemoteDeletes(userId: userId)
+            } catch {
+                syncError = error
+            }
+
+            let remoteRecords: [FocusScheduleRecord] = try await supabase.client
                 .from("focus_schedules")
                 .select()
                 .eq("user_id", value: userId.uuidString)
                 .order("created_at", ascending: true)
                 .execute()
                 .value
+            let response = remoteRecords.filter { !pendingRemoteDeleteScheduleIds.contains($0.id) }
 
-            // Merge server schedules with local (preserving local app selections)
-            await mergeServerSchedules(response.filter { !pendingRemoteDeleteScheduleIds.contains($0.id) })
+            rememberSyncedScheduleIds(response.map(\.id))
+            await mergeServerSchedules(response)
             lastSyncedAt = Date()
         } catch {
             syncError = error
@@ -256,12 +308,28 @@ final class ScheduleSyncManager: ObservableObject {
 
     private func mergeServerSchedules(_ serverRecords: [FocusScheduleRecord]) async {
         let localSchedules = scheduleManager.schedules
+        let serverIds = Set(serverRecords.map(\.id))
+
+        for schedule in localSchedules {
+            let keep = IdentifiableSyncMutationPlanner.shouldRetainLocal(
+                id: schedule.id,
+                remoteIds: serverIds,
+                previouslySyncedIds: previouslySyncedScheduleIds,
+                pendingRemoteDeleteIds: pendingRemoteDeleteScheduleIds,
+                pendingSyncIds: pendingScheduleSyncIds
+            )
+            if !keep {
+                scheduleManager.deleteScheduleFromSync(id: schedule.id)
+            }
+        }
+
+        let survivingLocal = scheduleManager.schedules
 
         for record in serverRecords {
-            if let localIndex = localSchedules.firstIndex(where: { $0.id == record.id }) {
+            if let localIndex = survivingLocal.firstIndex(where: { $0.id == record.id }) {
                 // Update existing schedule, but preserve local app selection
                 var updatedSchedule = record.toFocusSchedule()
-                updatedSchedule.appSelectionData = localSchedules[localIndex].appSelectionData
+                updatedSchedule.appSelectionData = survivingLocal[localIndex].appSelectionData
                 scheduleManager.upsertScheduleFromSync(updatedSchedule)
             } else {
                 // New schedule from server
@@ -269,13 +337,16 @@ final class ScheduleSyncManager: ObservableObject {
             }
         }
 
-        // Push local-only schedules to server
-        let serverIds = Set(serverRecords.map { $0.id })
-        let localOnlySchedules = localSchedules.filter {
-            !serverIds.contains($0.id) && !pendingRemoteDeleteScheduleIds.contains($0.id)
-        }
+        let localOnlyIds = IdentifiableSyncMutationPlanner.localOnlyIdsForPush(
+            localIds: scheduleManager.schedules.map(\.id),
+            remoteIds: serverIds,
+            previouslySyncedIds: previouslySyncedScheduleIds,
+            pendingRemoteDeleteIds: pendingRemoteDeleteScheduleIds,
+            pendingSyncIds: pendingScheduleSyncIds
+        )
 
-        for schedule in localOnlySchedules {
+        for id in localOnlyIds {
+            guard let schedule = scheduleManager.schedules.first(where: { $0.id == id }) else { continue }
             do {
                 try await pushSchedule(schedule)
             } catch {
@@ -290,6 +361,7 @@ final class ScheduleSyncManager: ObservableObject {
             if let record = try? action.decodeRecord(as: FocusScheduleRecord.self, decoder: JSONDecoder()) {
                 guard !pendingRemoteDeleteScheduleIds.contains(record.id) else { return }
 
+                rememberSyncedScheduleIds([record.id])
                 // Only add if not already present
                 if !scheduleManager.schedules.contains(where: { $0.id == record.id }) {
                     scheduleManager.upsertScheduleFromSync(record.toFocusSchedule())
@@ -300,6 +372,7 @@ final class ScheduleSyncManager: ObservableObject {
             if let record = try? action.decodeRecord(as: FocusScheduleRecord.self, decoder: JSONDecoder()) {
                 guard !pendingRemoteDeleteScheduleIds.contains(record.id) else { return }
 
+                rememberSyncedScheduleIds([record.id])
                 if let existingIndex = scheduleManager.schedules.firstIndex(where: { $0.id == record.id }) {
                     var updatedSchedule = record.toFocusSchedule()
                     // Preserve local app selection
@@ -316,6 +389,7 @@ final class ScheduleSyncManager: ObservableObject {
                     savePendingRemoteDeleteScheduleIds()
                     recordSuccessfulScheduleSync(id)
                 }
+                rememberSyncedScheduleIds([id])
                 scheduleManager.deleteScheduleFromSync(id: id)
             }
         }
@@ -328,10 +402,31 @@ final class ScheduleSyncManager: ObservableObject {
         pendingScheduleSyncIds = []
         failedScheduleSyncIds = []
         pendingRemoteDeleteScheduleIds = []
+        previouslySyncedScheduleIds = []
         lastSyncedAt = nil
         syncError = nil
         UserDefaults.standard.removeObject(forKey: Self.pendingRemoteDeleteScheduleIdsKey)
+        UserDefaults.standard.removeObject(forKey: Self.previouslySyncedScheduleIdsKey)
         ScheduleManager.shared.resetForAccountChange()
+    }
+
+    private func rememberSyncedScheduleIds(_ ids: some Sequence<UUID>) {
+        previouslySyncedScheduleIds.formUnion(ids)
+        savePreviouslySyncedScheduleIds()
+    }
+
+    private func savePreviouslySyncedScheduleIds() {
+        let ids = previouslySyncedScheduleIds.map(\.uuidString).sorted()
+        guard let data = try? JSONEncoder().encode(ids) else { return }
+        UserDefaults.standard.set(data, forKey: Self.previouslySyncedScheduleIdsKey)
+    }
+
+    private func loadPreviouslySyncedScheduleIds() {
+        guard let data = UserDefaults.standard.data(forKey: Self.previouslySyncedScheduleIdsKey),
+              let idStrings = try? JSONDecoder().decode([String].self, from: data) else {
+            return
+        }
+        previouslySyncedScheduleIds = Set(idStrings.compactMap(UUID.init(uuidString:)))
     }
 
     private func savePendingRemoteDeleteScheduleIds() {
@@ -408,6 +503,7 @@ final class ScheduleSyncManager: ObservableObject {
     private func recordSuccessfulScheduleSync(_ id: UUID) {
         pendingScheduleSyncIds.remove(id)
         failedScheduleSyncIds.remove(id)
+        rememberSyncedScheduleIds([id])
 
         if failedScheduleSyncIds.isEmpty {
             syncError = nil

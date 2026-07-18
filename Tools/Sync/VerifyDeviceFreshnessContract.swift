@@ -43,7 +43,7 @@ func run() throws {
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
     try require(
-        deviceRegistry.contains("static let recentDeviceThreshold: TimeInterval = 7 * 24 * 60 * 60") &&
+        deviceRegistry.contains("static let recentDeviceThreshold: TimeInterval = 36 * 60 * 60") &&
             deviceRegistry.contains("var recentOtherDevices: [DeviceInfo]") &&
             deviceRegistry.contains("var staleOtherDevices: [DeviceInfo]") &&
             deviceRegistry.contains("var hasRecentlySeenOtherDevice: Bool") &&

@@ -152,6 +152,11 @@ final class SyncCoordinator: ObservableObject {
             // Must run BEFORE pushAllLocalData: a previous account's cached
             // data must never be uploaded into this account.
             try reconcileCacheOwnership()
+            // Pull remote truth first so local caches cannot resurrect
+            // deletes, then push only true local-only rows.
+            try await WebsiteSyncManager.shared.fetchWebsites()
+            try await FocusModeSyncManager.shared.fetchModes()
+            try await ScheduleSyncManager.shared.fetchSchedules()
             try await pushAllLocalData()
             try await subscribeAll()
             return true
@@ -170,6 +175,16 @@ final class SyncCoordinator: ObservableObject {
         // Refresh stats (calculated server-side)
         await UserStatsSyncManager.shared.refresh()
         try? await DeviceRegistryManager.shared.registerCurrentDevice()
+        // Replay offline mutations and pull latest cloud truth.
+        try? await WebsiteSyncManager.shared.retryPendingWebsiteMutations()
+        try? await WebsiteSyncManager.shared.fetchWebsites()
+        try? await FocusModeSyncManager.shared.retryPendingModeMutations()
+        try? await FocusModeSyncManager.shared.fetchModes()
+        try? await ScheduleSyncManager.shared.retryPendingScheduleMutations()
+        try? await ScheduleSyncManager.shared.fetchSchedules()
+        try? await TimerSyncManager.shared.fetchCurrentState()
+        try? await UserSettingsSyncManager.shared.fetchSettings()
+        await FocusSessionSyncManager.shared.fetchAllSessions()
     }
 
     /// Push all local data to server (for initial sync)
