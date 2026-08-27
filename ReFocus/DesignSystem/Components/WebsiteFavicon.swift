@@ -510,130 +510,9 @@ struct WebsiteFaviconObjectPreview: View {
     }
 }
 
-/// Website row component for consistent list display
-struct WebsiteRow: View {
-    let domain: String
-    var showDate: Bool = false
-    var dateAdded: Date? = nil
-    let onRemove: () -> Void
-
-    var body: some View {
-        HStack(spacing: DesignSystem.Spacing.md) {
-            WebsiteFavicon(domain: domain, size: 32)
-
-            VStack(alignment: .leading, spacing: 2) {
-                Text(domain)
-                    .font(DesignSystem.Typography.body)
-                    .foregroundStyle(AppTheme.textPrimary)
-
-                if showDate, let date = dateAdded {
-                    Text("Added \(date.formatted(date: .abbreviated, time: .omitted))")
-                        .font(DesignSystem.Typography.caption)
-                        .foregroundStyle(AppTheme.textMuted)
-                }
-            }
-
-            Spacer()
-
-            Button {
-                onRemove()
-            } label: {
-                Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 20))
-                    .foregroundStyle(AppTheme.textMuted)
-            }
-            .buttonStyle(.plain)
-        }
-        .padding(DesignSystem.Spacing.md)
-        .background(AppTheme.cardBackground)
-    }
-}
-
-/// Continuous website input field
-struct WebsiteInputField: View {
-    @Binding var websites: [String]
-    var placeholder: String = "Add website (e.g., youtube.com)"
-    var accentColor: Color = DesignSystem.Colors.accent
-
-    @State private var inputText: String = ""
-    @FocusState private var isFocused: Bool
-
-    var body: some View {
-        HStack(spacing: DesignSystem.Spacing.sm) {
-            Image(systemName: "globe")
-                .font(.system(size: 16))
-                .foregroundStyle(accentColor)
-                .frame(width: 24)
-
-            TextField(placeholder, text: $inputText)
-                .textFieldStyle(.plain)
-                .font(DesignSystem.Typography.body)
-                .foregroundStyle(AppTheme.textPrimary)
-                .focused($isFocused)
-                #if os(iOS)
-                .textInputAutocapitalization(.never)
-                .keyboardType(.URL)
-                #endif
-                .autocorrectionDisabled()
-                .onSubmit {
-                    addWebsite()
-                }
-
-            if !inputText.isEmpty {
-                Button {
-                    addWebsite()
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .font(.system(size: 22))
-                        .foregroundStyle(accentColor)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(DesignSystem.Spacing.md)
-        .background(AppTheme.cardBackground)
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(
-                    isFocused ? accentColor.opacity(0.5) : AppTheme.border,
-                    lineWidth: 1
-                )
-        }
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.md))
-    }
-
-    private func addWebsite() {
-        let domain = cleanDomain(inputText)
-        guard !domain.isEmpty, !websites.contains(domain) else {
-            inputText = ""
-            return
-        }
-
-        withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
-            websites.append(domain)
-        }
-
-        // Clear input but keep focus for continuous adding
-        inputText = ""
-        // Small delay to ensure keyboard stays up
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) {
-            isFocused = true
-        }
-    }
-
-    private func cleanDomain(_ input: String) -> String {
-        input.trimmingCharacters(in: .whitespaces)
-            .lowercased()
-            .replacingOccurrences(of: "https://", with: "")
-            .replacingOccurrences(of: "http://", with: "")
-            .replacingOccurrences(of: "www.", with: "")
-            .trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-    }
-}
-
 #Preview("Favicons") {
     ZStack {
-        AppTheme.background.ignoresSafeArea()
+        DesignSystem.Colors.background.ignoresSafeArea()
 
         VStack(spacing: DesignSystem.Spacing.md) {
             HStack(spacing: DesignSystem.Spacing.md) {
@@ -649,13 +528,6 @@ struct WebsiteInputField: View {
                 WebsiteFavicon(domain: "netflix.com", size: 24)
                 WebsiteFavicon(domain: "amazon.com", size: 24)
             }
-
-            VStack(spacing: 1) {
-                WebsiteRow(domain: "youtube.com", showDate: true, dateAdded: Date()) {}
-                WebsiteRow(domain: "instagram.com", showDate: true, dateAdded: Date()) {}
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 12))
-            .padding(.horizontal)
         }
     }
 }

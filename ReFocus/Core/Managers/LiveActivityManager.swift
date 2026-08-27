@@ -5,7 +5,7 @@ import Foundation
 
 /// Manages Live Activities for focus sessions (iOS 16.2+)
 @MainActor
-final class LiveActivityManager: ObservableObject {
+final class LiveActivityManager {
     static let shared = LiveActivityManager()
 
     #if os(iOS)
@@ -13,9 +13,35 @@ final class LiveActivityManager: ObservableObject {
     private var currentActivityId: String?
     #endif
 
-    @Published private(set) var isLiveActivityActive: Bool = false
+    private var appGroupDefaults: UserDefaults? {
+        UserDefaults(suiteName: WidgetSharedKeys.suiteName)
+    }
 
-    private init() {}
+    private init() {
+        #if os(iOS)
+        if #available(iOS 16.2, *) {
+            adoptPersistedActivityIfNeeded()
+        }
+        #endif
+    }
+
+    #if os(iOS)
+    @available(iOS 16.2, *)
+    private func adoptPersistedActivityIfNeeded() {
+        let live = Activity<FocusActivityAttributes>.activities
+        if let existing = live.first {
+            currentActivityId = existing.id
+            if let defaults = appGroupDefaults {
+                LiveActivityIdentityStore.persist(existing.id, defaults: defaults)
+            }
+            return
+        }
+        if let persisted = appGroupDefaults.flatMap({ LiveActivityIdentityStore.load(from: $0) }),
+           live.contains(where: { $0.id == persisted }) {
+            currentActivityId = persisted
+        }
+    }
+    #endif
 
     // MARK: - Live Activity Control
 
@@ -51,7 +77,8 @@ final class LiveActivityManager: ObservableObject {
                 remainingSeconds: max(0, remainingSeconds),
                 isPaused: false,
                 modeName: modeName,
-                endTime: endTime
+                endTime: endTime,
+                isStrict: TimerSyncManager.shared.isActiveSessionStrictLocked
             )
 
             do {
@@ -61,7 +88,9 @@ final class LiveActivityManager: ObservableObject {
                     pushType: nil
                 )
                 self.currentActivityId = activity.id
-                self.isLiveActivityActive = true
+                if let defaults = self.appGroupDefaults {
+                    LiveActivityIdentityStore.persist(activity.id, defaults: defaults)
+                }
                 Log.LiveActivity.info("Started Live Activity: \(activity.id)")
             } catch {
                 Log.LiveActivity.error("Failed to start Live Activity", error: error)
@@ -85,7 +114,8 @@ final class LiveActivityManager: ObservableObject {
             remainingSeconds: remainingSeconds,
             isPaused: isPaused,
             modeName: modeName,
-            endTime: endTime
+            endTime: endTime,
+            isStrict: TimerSyncManager.shared.isActiveSessionStrictLocked
         )
 
         let content = ActivityContent(state: updatedState, staleDate: endTime)
@@ -110,7 +140,8 @@ final class LiveActivityManager: ObservableObject {
             remainingSeconds: 0,
             isPaused: false,
             modeName: completed ? "Session Complete" : "Session Ended",
-            endTime: Date()
+            endTime: Date(),
+            isStrict: false
         )
 
         let content = ActivityContent(state: finalState, staleDate: nil)
@@ -122,7 +153,9 @@ final class LiveActivityManager: ObservableObject {
         }
 
         currentActivityId = nil
-        isLiveActivityActive = false
+        if let defaults = appGroupDefaults {
+            LiveActivityIdentityStore.clear(in: defaults)
+        }
         Log.LiveActivity.info("Ended Live Activity")
         #endif
     }
@@ -137,34 +170,31 @@ final class LiveActivityManager: ObservableObject {
         }
 
         currentActivityId = nil
-        isLiveActivityActive = false
+        if let defaults = appGroupDefaults {
+            LiveActivityIdentityStore.clear(in: defaults)
+        }
         #endif
     }
 
-    /// End all activities (cleanup) - public version
-    func endAllActivities() async {
-        await endAllActivitiesInternal()
-    }
-
-    // MARK: - State Query
-
-    /// Check if there's an active Live Activity
-    func hasActiveActivity() -> Bool {
+    /// After relaunch: drop leftover activities if no session remains,
+    /// otherwise refresh the adopted activity from the live timer.
+    func reconcileWithLocalSession(isSessionActive: Bool, endTime: Date?, modeName: String) async {
         #if os(iOS)
-        guard #available(iOS 16.2, *) else { return false }
-        return !Activity<FocusActivityAttributes>.activities.isEmpty
-        #else
-        return false
-        #endif
-    }
-
-    /// Check if Live Activities are available and enabled
-    func areLiveActivitiesEnabled() -> Bool {
-        #if os(iOS)
-        guard #available(iOS 16.2, *) else { return false }
-        return ActivityAuthorizationInfo().areActivitiesEnabled
-        #else
-        return false
+        guard #available(iOS 16.2, *) else { return }
+        adoptPersistedActivityIfNeeded()
+        if !isSessionActive {
+            await endAllActivitiesInternal()
+            return
+        }
+        if let endTime {
+            let remaining = max(0, Int(endTime.timeIntervalSinceNow))
+            updateLiveActivity(
+                remainingSeconds: remaining,
+                isPaused: false,
+                modeName: modeName,
+                endTime: endTime
+            )
+        }
         #endif
     }
 }

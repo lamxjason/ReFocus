@@ -67,8 +67,8 @@ do {
 
     let backgroundWash = try slice(
         paywall,
-        from: "private var premiumBackgroundWash: some View",
-        to: "private var headerSection: some View"
+        from: "private var paywallSurface: some View {",
+        to: "ScrollView {"
     )
     let fallbackPlanCard = try slice(
         paywall,
@@ -108,13 +108,15 @@ do {
 
     try requireContains(
         backgroundWash,
-        "DesignSystem.Colors.backgroundElevated.opacity(0.82)",
-        "Premium background wash should use the neutral paper brand surface."
+        "DesignSystem.Colors.background",
+        "Premium sits on the background token."
     )
-    try requireContains(
-        backgroundWash,
-        "DesignSystem.Colors.backgroundSubtle.opacity(0.48)",
-        "Premium background wash should stay calm and monochrome."
+    try require(
+        !backgroundWash.contains("premiumBackgroundWash") &&
+            !backgroundWash.contains("MeshGradientView") &&
+            !backgroundWash.contains("RadialGradient") &&
+            !backgroundWash.contains("LinearGradient"),
+        "Premium must not keep a leftover mesh or color wash."
     )
     try requireContains(
         fallbackPlanCard,

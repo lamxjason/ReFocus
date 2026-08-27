@@ -68,7 +68,7 @@ try requireContains(
 
 try requireContains(
     macWebsites,
-    "if !networkManager.isEnabled && macBlockingNeedsSignedBuild { return ReFocusIconography.Website.diagnostics }",
+    "if macBlockingNeedsSignedBuild { return ReFocusIconography.Website.diagnostics }",
     "Mac Websites should reserve the diagnostic icon for signed-build failures."
 )
 
@@ -78,18 +78,25 @@ try requireContains(
     "Mac Websites normal setup should use the open-lock setup icon."
 )
 
-let sharedIconBody = try sharedWebsites.slice(from: "private var websiteBlockingTestIcon: String {", to: "private var websiteBlockingTestColor: Color")
+try require(
+    !sharedWebsites.contains("websiteBlockingTestIcon") &&
+        !macWebsites.contains("websiteBlockingTestIcon") &&
+        !sharedWebsites.contains("websiteBlockingTestRow") &&
+        !macWebsites.contains("websiteBlockingTestRow"),
+    "Sites must not remount leftover blocking-test icons."
+)
+let sharedIconBody = try sharedWebsites.slice(from: "private var savedWebsiteRowActionIcon: String {", to: "private var savedWebsiteRowActionHelp")
 try requireNotContains(
     sharedIconBody,
     "setupWarning",
-    "The first website blocking action should not show a warning triangle for normal setup."
+    "Live saved-site action icons should not show a warning triangle for normal setup."
 )
 
-let macIconBody = try macWebsites.slice(from: "private var websiteBlockingTestIcon: String {", to: "private var websiteBlockingTestColor: Color")
+let macIconBody = try macWebsites.slice(from: "private var savedWebsiteRowActionIcon: String {", to: "private var savedWebsiteRowActionHelp")
 try requireNotContains(
     macIconBody,
     "setupWarning",
-    "The Mac website blocking action should not show a warning triangle for normal setup."
+    "Mac saved-site action icons should not show a warning triangle for normal setup."
 )
 
 print("Website setup icon calm contract verified: normal setup uses shield/device handoff icons; diagnostic icon is reserved for signed-build failures.")

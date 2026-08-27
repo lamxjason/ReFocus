@@ -51,7 +51,8 @@ try require(
         paywall.contains("Text(\"App Store\")") &&
         paywall.contains("return \"Add sites once. Use them on Mac and iPhone.\"") &&
         paywall.contains("premiumPurchaseNextStepPreviewText") &&
-        paywall.contains("PaywallSyncValueStrip") &&
+        !paywall.contains("PaywallSyncValueStrip") &&
+        paywall.contains("PaywallValueStepList") &&
         paywall.contains("Text(\"After purchase\")") &&
         paywall.contains("Saved sites work on Mac and iPhone. Apps stay on each device.") &&
         !paywall.contains("return \"Saved sites on Mac and iPhone.\"") &&

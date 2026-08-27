@@ -13,9 +13,9 @@ enum ReFocusDeepLinkKey {
     static let tab = "tab"
     static let screen = "screen"
     static let modal = "modal"
-    static let pendingTab = "pendingNavigationTab"
-    static let pendingScreen = "pendingNavigationScreen"
-    static let pendingModal = "pendingNavigationModal"
+    static let pendingTab = ReFocusNavigationQueue.pendingTabKey
+    static let pendingScreen = ReFocusNavigationQueue.pendingScreenKey
+    static let pendingModal = ReFocusNavigationQueue.pendingModalKey
 }
 
 @main
@@ -40,6 +40,7 @@ struct ReFocusApp: App {
 
         #if os(iOS)
         Self.configureTabBarAppearance()
+        PhoneWatchConnectivityBridge.shared.start()
         #endif
 
         #if DEBUG
@@ -116,8 +117,27 @@ struct ReFocusApp: App {
                     return false
                 }
             }
+            let requestedMenuBarPreview = snapshotTargets.compactMap {
+                Self.macMenuBarPreviewState(for: $0)
+            }.first
 
-            if requestsSyncSignIn || requestsSyncSignInRecovery {
+            if let requestedMenuBarPreview {
+                content = AnyView(
+                    ZStack {
+                        DesignSystem.Colors.background
+
+                        MacMenuBarPanel(previewState: requestedMenuBarPreview)
+                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                                    .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
+                            }
+                            .shadow(color: Color.black.opacity(0.32), radius: 28, y: 14)
+                    }
+                    .preferredColorScheme(.dark)
+                    .frame(width: width, height: height)
+                )
+            } else if requestsSyncSignIn || requestsSyncSignInRecovery {
                 if requestsSyncSignInRecovery {
                     PremiumManager.shared.seedPreviewPremiumAccessForQA()
                     SupabaseManager.shared.seedPreviewAuthenticatedSessionForQA()
@@ -140,7 +160,7 @@ struct ReFocusApp: App {
                                     .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
                             }
                     }
-                    .preferredColorScheme(.light)
+                    .preferredColorScheme(.dark)
                     .frame(width: width, height: height)
                 )
             } else if requestsUnpaidPaywall {
@@ -148,7 +168,7 @@ struct ReFocusApp: App {
                     ZStack {
                         DesignSystem.Colors.background
 
-                        PremiumPaywallView()
+                        PremiumPaywallView(rendersInlineForQASnapshot: true)
                             .frame(width: 430, height: 720)
                             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                             .overlay {
@@ -156,7 +176,7 @@ struct ReFocusApp: App {
                                     .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
                             }
                     }
-                    .preferredColorScheme(.light)
+                    .preferredColorScheme(.dark)
                     .frame(width: width, height: height)
                 )
             } else if requestsActivePaywall {
@@ -169,7 +189,7 @@ struct ReFocusApp: App {
                     ZStack {
                         DesignSystem.Colors.background
 
-                        PremiumPaywallView()
+                        PremiumPaywallView(rendersInlineForQASnapshot: true)
                             .frame(width: 430, height: 720)
                             .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
                             .overlay {
@@ -177,17 +197,19 @@ struct ReFocusApp: App {
                                     .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
                             }
                     }
-                    .preferredColorScheme(.light)
+                    .preferredColorScheme(.dark)
                     .frame(width: width, height: height)
                 )
-            } else if let onboardingStep = Self.macOnboardingSnapshotStep(for: macQASnapshotScreen) {
+            } else if let onboardingStep = Self.macOnboardingSnapshotRoute(for: macQASnapshotScreen) {
                 content = AnyView(
                     ZStack {
                         DesignSystem.Colors.background
-                        MacOnboardingView(initialStep: onboardingStep) { _ in }
+                        MacOnboardingView(
+                            initialStep: onboardingStep.rawValue
+                        ) { _ in }
                             .frame(width: 760, height: 620)
                     }
-                    .preferredColorScheme(.light)
+                    .preferredColorScheme(.dark)
                     .frame(width: width, height: height)
                 )
             } else {
@@ -206,7 +228,7 @@ struct ReFocusApp: App {
                         .environmentObject(TimerSyncManager.shared)
                         .environmentObject(WebsiteSyncManager.shared)
                         .environmentObject(BlockEnforcementManager.shared)
-                        .preferredColorScheme(.light)
+                        .preferredColorScheme(.dark)
                         .frame(width: width, height: height)
                 )
             }
@@ -304,16 +326,15 @@ struct ReFocusApp: App {
         return nil
     }
 
-    private static func macOnboardingSnapshotStep(for screen: String?) -> Int? {
+    private static func macOnboardingSnapshotRoute(
+        for screen: String?
+    ) -> OnboardingStep? {
         switch screen {
-        case "onboarding", "setup":
-            return 0
-        case "onboarding-sync", "setup-sync", "sync-setup":
-            return 1
-        case "onboarding-apps", "setup-apps", "apps-setup":
-            return 2
-        case "onboarding-ready", "setup-ready", "ready-setup", "first-session-setup", "first-session-setup-saved-sites", "onboarding-ready-saved-sites", "setup-ready-saved-sites":
-            return 3
+        case "onboarding", "setup",
+             "onboarding-blockers", "setup-blockers", "onboarding-apps", "setup-apps", "apps-setup":
+            return .blockers
+        case "onboarding-permission", "setup-permission":
+            return .permission
         default:
             return nil
         }
@@ -342,6 +363,21 @@ struct ReFocusApp: App {
 
         return nil
     }
+
+    private static func macMenuBarPreviewState(for screen: String?) -> MacMenuBarPreviewState? {
+        switch screen?.lowercased() {
+        case "menu-bar-idle":
+            return .idle
+        case "menu-bar-active-soft":
+            return .activeSoft
+        case "menu-bar-active-strict":
+            return .activeStrict
+        case "menu-bar-setup-required":
+            return .setupRequired
+        default:
+            return nil
+        }
+    }
     #endif
     #endif
 
@@ -360,24 +396,24 @@ struct ReFocusApp: App {
 
     var body: some Scene {
         #if os(macOS)
-        WindowGroup {
+        WindowGroup(id: "main") {
             appRoot
         }
         .windowStyle(.hiddenTitleBar)
-        .defaultSize(width: 900, height: 600)
+        .defaultSize(width: 980, height: 680)
         .onChange(of: macAppBlocker.hasAccessibilityPermission) { _, newValue in
             print("🔐 Accessibility permission changed: \(newValue)")
         }
 
+        MacMenuBarExtraScene()
+
         Settings {
-            NavigationStack {
-                SettingsView()
-            }
-            .environmentObject(supabaseManager)
-            .environmentObject(syncCoordinator)
-            .environmentObject(timerSyncManager)
-            .environmentObject(websiteSyncManager)
-            .environmentObject(blockEnforcementManager)
+            MacSettingsRootView()
+                .environmentObject(supabaseManager)
+                .environmentObject(syncCoordinator)
+                .environmentObject(timerSyncManager)
+                .environmentObject(websiteSyncManager)
+                .environmentObject(blockEnforcementManager)
         }
         #else
         WindowGroup {
@@ -396,12 +432,21 @@ struct ReFocusApp: App {
             .task {
                 scheduleManager.configure(with: blockEnforcementManager)
                 await setupSync()
+                timerSyncManager.reconcileLocalSessionAfterRelaunch()
+                await LiveActivityManager.shared.reconcileWithLocalSession(
+                    isSessionActive: timerSyncManager.timerState?.isActive == true,
+                    endTime: timerSyncManager.timerState?.endTime,
+                    modeName: timerSyncManager.timerState?.modeName ?? "Focus"
+                )
             }
             .onChange(of: scenePhase) { _, phase in
                 // Foreground snapshot: catch cloud truth missed while suspended
                 // (realtime gaps, offline stop replay, remote deletes).
                 guard phase == .active else { return }
-                Task { await SyncCoordinator.shared.refreshAll() }
+                Task {
+                    await PremiumManager.shared.checkPremiumStatus()
+                    await SyncCoordinator.shared.recoverAfterForeground()
+                }
             }
             #if os(macOS)
             .onAppear {
@@ -447,9 +492,9 @@ struct ReFocusApp: App {
                     return
                 }
                 do {
-                    try await timerSyncManager.stopTimer(completed: false)
+                    try await timerSyncManager.stopTimer(reason: .deepLink)
                 } catch {
-                    await timerSyncManager.stopLocalTimer(completed: false)
+                    await timerSyncManager.stopLocalTimer(reason: .deepLink)
                 }
             }
         case "extend":
@@ -501,6 +546,8 @@ struct ReFocusApp: App {
             openAppSurface(screen: "protection-diagnostics")
         case .macWebsiteBlockingOff:
             openAppSurface(screen: "websites")
+        case .macAccessibilityOff:
+            openAppSurface(screen: "focus")
         }
     }
 
@@ -599,20 +646,26 @@ struct ReFocusApp: App {
     private func setupSync() async {
         await PremiumManager.shared.checkPremiumStatus()
 
-        guard PremiumManager.shared.isPremium else {
-            if supabaseManager.isSyncEnabled {
-                await supabaseManager.disableSync()
+        let decision = PremiumEntitlementContinuityPolicy.launchDecision(
+            classification: PremiumEntitlementContinuityPolicy.classify(
+                PremiumManager.shared.entitlementState
+            ),
+            isPremium: PremiumManager.shared.isPremium,
+            isSyncEnabled: supabaseManager.isSyncEnabled
+        )
+
+        switch decision {
+        case .disableSync:
+            await supabaseManager.disableSync()
+        case .idle, .keepExisting:
+            break
+        case .tryBootstrap:
+            do {
+                try await supabaseManager.enableSync()
+                try await syncCoordinator.bootstrapDeviceSync()
+            } catch {
+                Log.Auth.error("Auth error (app will work offline)", error: error)
             }
-            return
-        }
-
-        guard supabaseManager.isSyncEnabled else { return }
-
-        do {
-            try await supabaseManager.enableSync()
-            try await syncCoordinator.bootstrapDeviceSync()
-        } catch {
-            Log.Auth.error("Auth error (app will work offline)", error: error)
         }
     }
 

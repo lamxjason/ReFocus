@@ -4,6 +4,10 @@ import SwiftUI
 struct RegretWindowsSettingsView: View {
     @StateObject private var regretManager = RegretPreventionManager.shared
     @StateObject private var premiumManager = PremiumManager.shared
+    @ObservedObject private var blockEnforcementManager = BlockEnforcementManager.shared
+    #if os(macOS)
+    @StateObject private var macAppBlocker = MacAppBlocker.shared
+    #endif
     @Environment(\.dismiss) private var dismiss
 
     @State private var showingPaywall = false
@@ -16,6 +20,26 @@ struct RegretWindowsSettingsView: View {
         self.initiallyShowingCustomEditor = initiallyShowingCustomEditor
     }
 
+    private var guardStoreOwnsApps: Bool {
+        #if os(macOS)
+        ContextApplyHonestyPlanner.macNonTimerMayListReasons(
+            contextActive: blockEnforcementManager.isRegretPreventionActive,
+            savedApps: Set(macAppBlocker.blockedBundleIds),
+            terminatorEnabled: macAppBlocker.isEnabled,
+            enforcingApps: macAppBlocker.enforcingBundleIds
+        )
+        #else
+        true
+        #endif
+    }
+
+    private var guardSurfaceIsActive: Bool {
+        ContextApplyHonestyPlanner.guardSurfaceMayShowActive(
+            protectionRecorded: regretManager.isProtectionActive,
+            storeOwnsApps: guardStoreOwnsApps
+        )
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -26,6 +50,10 @@ struct RegretWindowsSettingsView: View {
                     VStack(spacing: DesignSystem.Spacing.lg) {
                         if regretManager.config.isEnabled {
                             enableSection
+                        }
+
+                        if let message = regretManager.lastBackgroundWhenFailure {
+                            backgroundWhenBanner(message)
                         }
 
                         guardTimesSection
@@ -60,6 +88,11 @@ struct RegretWindowsSettingsView: View {
                         regretManager.config.addWindow(window)
                     }
                 )
+                #if os(iOS)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(DesignSystem.Colors.background)
+                #endif
             }
             .sheet(item: $editingWindow) { window in
                 CustomWindowEditorView(
@@ -68,6 +101,11 @@ struct RegretWindowsSettingsView: View {
                         regretManager.config.updateWindow(updatedWindow)
                     }
                 )
+                #if os(iOS)
+                .presentationDetents([.large])
+                .presentationDragIndicator(.visible)
+                .presentationBackground(DesignSystem.Colors.background)
+                #endif
             }
             .onAppear {
                 if initiallyShowingCustomEditor {
@@ -75,111 +113,185 @@ struct RegretWindowsSettingsView: View {
                 }
             }
         }
-        .preferredColorScheme(.light)
+        .preferredColorScheme(.dark)
     }
 
     // MARK: - Enable Section
 
     private var enableSection: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: 20)
-                    .fill(DesignSystem.Colors.backgroundCard)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 20)
-                            .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-                    }
-                    .frame(height: 100)
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
+                    HStack(spacing: DesignSystem.Spacing.xs) {
+                        Image(systemName: regretManager.config.isEnabled ? "shield.lefthalf.filled" : "shield")
+                            .font(.system(size: 16, weight: .medium))
+                            .foregroundStyle(DesignSystem.Colors.accent.opacity(0.92))
 
-                HStack {
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
-                        HStack(spacing: DesignSystem.Spacing.xs) {
-                            Image(systemName: regretManager.config.isEnabled ? "shield.lefthalf.filled" : "shield")
-                                .font(.system(size: 18))
+                        Text("Guard times")
+                            .font(DesignSystem.Typography.bodyMedium)
+                            .foregroundStyle(DesignSystem.Colors.textPrimary)
 
-                            Text("Guard times")
-                                .font(.system(size: 17, weight: .semibold))
-                        }
-                        .foregroundStyle(DesignSystem.Colors.textPrimary)
-
-                        Text("Extra blocks are set.")
-                            .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    }
-
-                    Spacer()
-
-                    Toggle("", isOn: Binding(
-                        get: { regretManager.config.isEnabled },
-                        set: { newValue in
-                            if newValue && !premiumManager.isPremium {
-                                showingPaywall = true
-                            } else {
-                                withAnimation(.spring(response: 0.3)) {
-                                    regretManager.config.isEnabled = newValue
-                                    regretManager.checkProtection()
+                        if !premiumManager.isPremium {
+                            Text("Plan")
+                                .font(DesignSystem.Typography.metricLabel)
+                                .foregroundStyle(DesignSystem.Colors.background)
+                                .padding(.horizontal, DesignSystem.Spacing.xxs + 2)
+                                .padding(.vertical, DesignSystem.Spacing.xxxs)
+                                .background {
+                                    Capsule()
+                                        .fill(DesignSystem.Colors.accent)
                                 }
+                        }
+                    }
+
+                    Text("Extra blocks are set.")
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: DesignSystem.Spacing.sm)
+
+                Toggle("", isOn: Binding(
+                    get: { regretManager.config.isEnabled },
+                    set: { newValue in
+                        if newValue && !premiumManager.isPremium {
+                            showingPaywall = true
+                        } else {
+                            withAnimation(.spring(response: 0.3)) {
+                                regretManager.config.isEnabled = newValue
+                                regretManager.checkProtection()
                             }
                         }
-                    ))
-                    .tint(DesignSystem.Colors.accent)
-                    .labelsHidden()
-                }
-                .padding(DesignSystem.Spacing.lg)
-
-                // Plan badge
-                if !premiumManager.isPremium {
-                    Text("Plan")
-                        .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(.black)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background {
-                            Capsule()
-                                .fill(DesignSystem.Colors.brand)
-                        }
-                        .padding(12)
-                }
+                    }
+                ))
+                .tint(DesignSystem.Colors.accent)
+                .labelsHidden()
             }
+            .padding(DesignSystem.Spacing.xl)
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.xl)
         }
+    }
+
+    private func backgroundWhenBanner(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: DesignSystem.Spacing.md) {
+            Image(systemName: "calendar.badge.exclamationmark")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(DesignSystem.Colors.warning)
+                .frame(width: 40, height: 40)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Background when")
+                    .font(DesignSystem.Typography.bodyMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                Text(message)
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
+        }
+        .padding(DesignSystem.Spacing.md)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 
     // MARK: - Status Section
 
     private var statusSection: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             Text("Now")
                 .sectionHeader()
 
             HStack(spacing: DesignSystem.Spacing.md) {
                 ZStack {
                     Circle()
-                        .fill(regretManager.isProtectionActive ? DesignSystem.Colors.backgroundCardHover : DesignSystem.Colors.backgroundElevated)
+                        .fill(guardSurfaceIsActive ? DesignSystem.Colors.accentSoft : DesignSystem.Colors.backgroundCard)
                         .frame(width: 44, height: 44)
 
-                    Image(systemName: "shield")
-                        .font(.system(size: 20))
-                        .foregroundStyle(regretManager.isProtectionActive ? DesignSystem.Colors.accent : DesignSystem.Colors.textMuted)
+                    Image(systemName: guardSurfaceIsActive ? "shield.lefthalf.filled" : "shield")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(guardSurfaceIsActive ? DesignSystem.Colors.accent : DesignSystem.Colors.textMuted)
                 }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(regretManager.isProtectionActive ? "Blocking now" : "Set")
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
+                    Text(guardSurfaceIsActive ? "Blocking now" : "Set")
                         .font(DesignSystem.Typography.bodyMedium)
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
 
                     Text(regretManager.statusMessage)
                         .font(DesignSystem.Typography.caption)
                         .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Spacer()
+                Spacer(minLength: DesignSystem.Spacing.sm)
+
+                if guardSurfaceIsActive {
+                    activeCountdownChip
+                }
             }
-            .padding(DesignSystem.Spacing.md)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(DesignSystem.Colors.backgroundCard)
-            }
+            .padding(DesignSystem.Spacing.lg)
+            .focusGlassCard(
+                cornerRadius: DesignSystem.Radius.xl,
+                elevated: guardSurfaceIsActive,
+                selected: guardSurfaceIsActive,
+                shadowRadius: guardSurfaceIsActive ? 14 : 0
+            )
         }
+    }
+
+    @ViewBuilder
+    private var activeCountdownChip: some View {
+        if let remaining = regretManager.formattedPostSessionRemaining {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("Left")
+                    .font(DesignSystem.Typography.label)
+                    .foregroundStyle(DesignSystem.Colors.textMuted)
+                    .tracking(0.6)
+                Text(compactRemaining(from: remaining))
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, DesignSystem.Spacing.sm)
+            .padding(.vertical, DesignSystem.Spacing.xs)
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
+        } else if let end = activeWindowEndDisplay {
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("Until")
+                    .font(DesignSystem.Typography.label)
+                    .foregroundStyle(DesignSystem.Colors.textMuted)
+                    .tracking(0.6)
+                Text(end)
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+                    .monospacedDigit()
+            }
+            .padding(.horizontal, DesignSystem.Spacing.sm)
+            .padding(.vertical, DesignSystem.Spacing.xs)
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
+        }
+    }
+
+    private var activeWindowEndDisplay: String? {
+        guard let protection = regretManager.activeProtection,
+              case .timeWindow = protection.reason else {
+            return nil
+        }
+        return protection.window.endTime?.displayString
+    }
+
+    /// Compact mm:ss from manager's "Xm Ys remaining" string when present.
+    private func compactRemaining(from formatted: String) -> String {
+        if let remaining = regretManager.activeProtection?.remainingTime, remaining > 0 {
+            let total = Int(remaining)
+            let minutes = total / 60
+            let seconds = total % 60
+            return String(format: "%02d:%02d", minutes, seconds)
+        }
+        return formatted
     }
 
     // MARK: - Guard Times
@@ -187,12 +299,15 @@ struct RegretWindowsSettingsView: View {
     private var guardTimesSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             Text("Suggested")
-                .font(DesignSystem.Typography.captionMedium)
-                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .sectionHeader()
 
-            VStack(spacing: DesignSystem.Spacing.sm) {
-                ForEach(visibleGuardTimes) { window in
-                    guardTimeRow(window)
+            if visibleGuardTimes.isEmpty {
+                emptyState
+            } else {
+                VStack(spacing: DesignSystem.Spacing.sm) {
+                    ForEach(visibleGuardTimes) { window in
+                        guardTimeRow(window)
+                    }
                 }
             }
         }
@@ -206,22 +321,81 @@ struct RegretWindowsSettingsView: View {
         return regretManager.config.windows.filter { $0.type != .custom }
     }
 
+    /// Empty Suggested list is unfinished Focus craft — elevate until a guard time exists.
+    private var emptyState: some View {
+        VStack(spacing: DesignSystem.Spacing.md) {
+            Image(systemName: "shield")
+                .font(.system(size: 34, weight: .medium))
+                .foregroundStyle(DesignSystem.Colors.accent)
+
+            VStack(spacing: DesignSystem.Spacing.xs) {
+                Text("No guard times yet")
+                    .font(DesignSystem.Typography.subheadline)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                Text(
+                    premiumManager.isPremium
+                        ? "Add late night or after-focus blocks."
+                        : "See plan to turn on late night and after-focus blocks."
+                )
+                .font(DesignSystem.Typography.callout)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Button {
+                if premiumManager.isPremium {
+                    showingAddCustomWindow = true
+                } else {
+                    showingPaywall = true
+                }
+            } label: {
+                Text(premiumManager.isPremium ? "Add guard time" : "See plan")
+                    .font(DesignSystem.Typography.buttonSmall)
+                    .foregroundStyle(DesignSystem.Colors.background)
+                    .padding(.horizontal, DesignSystem.Spacing.md)
+                    .padding(.vertical, DesignSystem.Spacing.sm)
+                    .background {
+                        Capsule(style: .continuous)
+                            .fill(DesignSystem.Colors.accent)
+                    }
+            }
+            .buttonStyle(.plain)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(DesignSystem.Spacing.xl)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg, elevated: true, shadowRadius: 16)
+    }
+
     private func guardTimeRow(_ window: RegretWindow) -> some View {
-        let isActive = window.isCurrentlyActive && window.isEnabled && regretManager.config.isEnabled
+        let isActive = ContextApplyHonestyPlanner.guardRowMayShowOnNow(
+            applySucceeded: regretManager.isProtectionActive,
+            isThisWindow: regretManager.activeProtection?.window.id == window.id,
+            storeOwnsApps: guardStoreOwnsApps
+        )
         let isReady = window.isEnabled && regretManager.config.isEnabled
+        /// Plan / Use rows and disabled toggles elevate; ready enabled windows stay quiet Focus craft.
+        let isUnfinished = !isReady
 
         return HStack(spacing: DesignSystem.Spacing.md) {
             ZStack {
-                RoundedRectangle(cornerRadius: 10)
-                    .fill(isReady ? DesignSystem.Colors.backgroundCardHover : DesignSystem.Colors.backgroundElevated)
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.sm, style: .continuous)
+                    .fill(DesignSystem.Colors.backgroundCard)
+                    .overlay {
+                        if isReady {
+                            RoundedRectangle(cornerRadius: DesignSystem.Radius.sm, style: .continuous)
+                                .fill(DesignSystem.Colors.accentSoft)
+                        }
+                    }
                     .frame(width: 40, height: 40)
 
                 Image(systemName: window.type.icon)
-                    .font(.system(size: 18))
+                    .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(isReady ? DesignSystem.Colors.accent : DesignSystem.Colors.textMuted)
             }
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
                 HStack(spacing: DesignSystem.Spacing.xs) {
                     Text(guardTimeTitle(for: window))
                         .font(DesignSystem.Typography.bodyMedium)
@@ -229,23 +403,27 @@ struct RegretWindowsSettingsView: View {
 
                     if isActive {
                         Text("On now")
-                            .font(.system(size: 8, weight: .bold))
+                            .font(DesignSystem.Typography.metricLabel)
                             .foregroundStyle(DesignSystem.Colors.background)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
+                            .padding(.horizontal, DesignSystem.Spacing.xxs + 2)
+                            .padding(.vertical, DesignSystem.Spacing.xxxs)
                             .background {
                                 Capsule()
-                                    .fill(DesignSystem.Colors.brand)
+                                    .fill(DesignSystem.Colors.accent)
                             }
                     }
                 }
 
                 Text(windowSubtitle(for: window))
                     .font(DesignSystem.Typography.caption)
-                    .foregroundStyle(DesignSystem.Colors.textTertiary)
+                    .foregroundStyle(
+                        isUnfinished
+                            ? DesignSystem.Colors.textTertiary
+                            : DesignSystem.Colors.textSecondary
+                    )
             }
 
-            Spacer()
+            Spacer(minLength: DesignSystem.Spacing.sm)
 
             if regretManager.config.isEnabled, premiumManager.isPremium {
                 if window.type == .custom {
@@ -253,9 +431,10 @@ struct RegretWindowsSettingsView: View {
                         editingWindow = window
                     } label: {
                         Image(systemName: "pencil")
-                            .font(.system(size: 14))
+                            .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(DesignSystem.Colors.textMuted)
                     }
+                    .buttonStyle(.plain)
                 }
 
                 Toggle("", isOn: Binding(
@@ -274,8 +453,8 @@ struct RegretWindowsSettingsView: View {
                 }
                 .font(DesignSystem.Typography.buttonSmall)
                 .foregroundStyle(DesignSystem.Colors.background)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 9)
+                .padding(.horizontal, DesignSystem.Spacing.md)
+                .padding(.vertical, DesignSystem.Spacing.xs + 1)
                 .background {
                     Capsule(style: .continuous)
                         .fill(DesignSystem.Colors.accent)
@@ -284,14 +463,18 @@ struct RegretWindowsSettingsView: View {
             }
         }
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(isActive ? guardTimeBackgroundColor(for: window.type) : DesignSystem.Colors.backgroundCard)
-        }
+        // Focus craft: elevate unfinished / Plan rows; ready enabled windows stay quiet.
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.lg,
+            elevated: isUnfinished || isActive,
+            selected: isActive,
+            shadowRadius: (isUnfinished || isActive) ? 14 : 0
+        )
         .overlay {
             if isActive {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .strokeBorder(DesignSystem.Colors.brand.opacity(0.24), lineWidth: 1)
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.lg, style: .continuous)
+                    .fill(guardTimeBackgroundColor(for: window.type))
+                    .allowsHitTesting(false)
             }
         }
     }
@@ -384,7 +567,7 @@ struct RegretWindowsSettingsView: View {
         } label: {
             HStack(spacing: DesignSystem.Spacing.sm) {
                 Image(systemName: "plus.circle.fill")
-                    .font(.system(size: 20))
+                    .font(.system(size: 20, weight: .medium))
 
                 Text("Add guard time")
                     .font(DesignSystem.Typography.bodyMedium)
@@ -393,10 +576,7 @@ struct RegretWindowsSettingsView: View {
             }
             .foregroundStyle(DesignSystem.Colors.accent)
             .padding(DesignSystem.Spacing.md)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(DesignSystem.Colors.accentSoft)
-            }
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
         }
         .buttonStyle(.plain)
     }
@@ -404,6 +584,8 @@ struct RegretWindowsSettingsView: View {
 
 // MARK: - Custom Guard Time Editor
 
+/// Calm Opal editor sheet for a custom guard time — Focus craft fields, not system Form chrome.
+/// Paid tier copy stays Plan/Premium — never PRO.
 struct CustomWindowEditorView: View {
     let window: RegretWindow?
     let onSave: (RegretWindow) -> Void
@@ -419,6 +601,24 @@ struct CustomWindowEditorView: View {
 
     private var isEditing: Bool { window != nil }
 
+    private var trimmedName: String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var canSave: Bool {
+        !trimmedName.isEmpty
+    }
+
+    private var previewTitle: String {
+        trimmedName.isEmpty ? "New guard time" : trimmedName
+    }
+
+    private var previewTimeRange: String {
+        let start = TimeComponents(hour: startHour, minute: startMinute).displayString
+        let end = TimeComponents(hour: endHour, minute: endMinute).displayString
+        return "\(start) – \(end)"
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
@@ -426,82 +626,37 @@ struct CustomWindowEditorView: View {
                     .ignoresSafeArea()
 
                 ScrollView {
-                    VStack(spacing: DesignSystem.Spacing.xl) {
-                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+                    VStack(spacing: DesignSystem.Spacing.lg) {
+                        editorSummaryCard
+
+                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
                             Text("Name")
                                 .sectionHeader()
 
-                            TextField("e.g., Morning", text: $name)
-                                .textFieldStyle(.roundedBorder)
+                            TextField("e.g. Morning", text: $name)
+                                .textFieldStyle(.plain)
                                 .font(DesignSystem.Typography.body)
+                                .foregroundStyle(DesignSystem.Colors.textPrimary)
+                                .padding(DesignSystem.Spacing.md)
+                                .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
                         }
 
-                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
                             Text("Time")
                                 .sectionHeader()
 
                             #if os(iOS)
-                            HStack(spacing: DesignSystem.Spacing.lg) {
-                                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
-                                    Text("Start")
-                                        .font(DesignSystem.Typography.caption)
-                                        .foregroundStyle(DesignSystem.Colors.textSecondary)
-
-                                    HStack(spacing: DesignSystem.Spacing.xs) {
-                                        Picker("Hour", selection: $startHour) {
-                                            ForEach(0..<24, id: \.self) { hour in
-                                                Text(String(format: "%02d", hour)).tag(hour)
-                                            }
-                                        }
-                                        .pickerStyle(.wheel)
-                                        .frame(width: 60, height: 100)
-                                        .clipped()
-
-                                        Text(":")
-
-                                        Picker("Minute", selection: $startMinute) {
-                                            ForEach([0, 15, 30, 45], id: \.self) { minute in
-                                                Text(String(format: "%02d", minute)).tag(minute)
-                                            }
-                                        }
-                                        .pickerStyle(.wheel)
-                                        .frame(width: 60, height: 100)
-                                        .clipped()
-                                    }
-                                }
-
-                                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
-                                    Text("End")
-                                        .font(DesignSystem.Typography.caption)
-                                        .foregroundStyle(DesignSystem.Colors.textSecondary)
-
-                                    HStack(spacing: DesignSystem.Spacing.xs) {
-                                        Picker("Hour", selection: $endHour) {
-                                            ForEach(0..<24, id: \.self) { hour in
-                                                Text(String(format: "%02d", hour)).tag(hour)
-                                            }
-                                        }
-                                        .pickerStyle(.wheel)
-                                        .frame(width: 60, height: 100)
-                                        .clipped()
-
-                                        Text(":")
-
-                                        Picker("Minute", selection: $endMinute) {
-                                            ForEach([0, 15, 30, 45], id: \.self) { minute in
-                                                Text(String(format: "%02d", minute)).tag(minute)
-                                            }
-                                        }
-                                        .pickerStyle(.wheel)
-                                        .frame(width: 60, height: 100)
-                                        .clipped()
-                                    }
-                                }
-                            }
-                            .padding(DesignSystem.Spacing.md)
-                            .background {
-                                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                                    .fill(DesignSystem.Colors.backgroundCard)
+                            HStack(spacing: DesignSystem.Spacing.md) {
+                                timeOfDayPickerCard(
+                                    label: "Start",
+                                    hour: $startHour,
+                                    minute: $startMinute
+                                )
+                                timeOfDayPickerCard(
+                                    label: "End",
+                                    hour: $endHour,
+                                    minute: $endMinute
+                                )
                             }
                             #else
                             HStack(spacing: DesignSystem.Spacing.lg) {
@@ -521,17 +676,22 @@ struct CustomWindowEditorView: View {
                                     minuteStep: 15
                                 )
                             }
+                            .padding(DesignSystem.Spacing.md)
+                            .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
                             #endif
                         }
 
-                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                            Text("Message")
+                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
+                            Text("Note")
                                 .sectionHeader()
 
-                            TextField("Optional note...", text: $message, axis: .vertical)
-                                .textFieldStyle(.roundedBorder)
+                            TextField("Optional note for this guard…", text: $message, axis: .vertical)
+                                .textFieldStyle(.plain)
                                 .font(DesignSystem.Typography.body)
+                                .foregroundStyle(DesignSystem.Colors.textPrimary)
                                 .lineLimit(3...6)
+                                .padding(DesignSystem.Spacing.md)
+                                .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
                         }
                     }
                     .padding(DesignSystem.Spacing.lg)
@@ -553,8 +713,9 @@ struct CustomWindowEditorView: View {
                     Button("Save") {
                         saveWindow()
                     }
-                    .foregroundStyle(DesignSystem.Colors.accent)
-                    .disabled(name.isEmpty)
+                    .fontWeight(.semibold)
+                    .foregroundStyle(canSave ? DesignSystem.Colors.accent : DesignSystem.Colors.textMuted)
+                    .disabled(!canSave)
                 }
             }
             .onAppear {
@@ -568,24 +729,111 @@ struct CustomWindowEditorView: View {
                 }
             }
         }
-        .preferredColorScheme(.light)
+        .preferredColorScheme(.dark)
     }
 
+    private var editorSummaryCard: some View {
+        HStack(spacing: DesignSystem.Spacing.md) {
+            ZStack {
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
+                    .fill(DesignSystem.Colors.accentSoft)
+
+                Image(systemName: "clock")
+                    .font(.system(size: 22, weight: .medium))
+                    .foregroundStyle(DesignSystem.Colors.accent)
+            }
+            .frame(width: 52, height: 52)
+
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
+                Text(previewTitle)
+                    .font(DesignSystem.Typography.bodyMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+                    .lineLimit(1)
+
+                Text(previewTimeRange)
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .monospacedDigit()
+
+                Text("Blocks during this window.")
+                    .font(DesignSystem.Typography.label)
+                    .foregroundStyle(DesignSystem.Colors.textMuted)
+            }
+
+            Spacer(minLength: DesignSystem.Spacing.sm)
+        }
+        .padding(DesignSystem.Spacing.md)
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.lg,
+            elevated: true,
+            shadowRadius: 12
+        )
+    }
+
+    #if os(iOS)
+    private func timeOfDayPickerCard(
+        label: String,
+        hour: Binding<Int>,
+        minute: Binding<Int>
+    ) -> some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
+            Text(label)
+                .font(DesignSystem.Typography.caption)
+                .foregroundStyle(DesignSystem.Colors.textTertiary)
+                .padding(.horizontal, DesignSystem.Spacing.xxs)
+
+            HStack(spacing: DesignSystem.Spacing.xxs) {
+                Picker("Hour", selection: hour) {
+                    ForEach(0..<24, id: \.self) { value in
+                        Text(String(format: "%02d", value)).tag(value)
+                    }
+                }
+                .pickerStyle(.wheel)
+                .frame(width: 56, height: 108)
+                .clipped()
+
+                Text(":")
+                    .font(DesignSystem.Typography.bodyMedium)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+
+                Picker("Minute", selection: minute) {
+                    ForEach([0, 15, 30, 45], id: \.self) { value in
+                        Text(String(format: "%02d", value)).tag(value)
+                    }
+                }
+                .pickerStyle(.wheel)
+                .frame(width: 56, height: 108)
+                .clipped()
+            }
+            .frame(maxWidth: .infinity)
+        }
+        .padding(.horizontal, DesignSystem.Spacing.sm)
+        .padding(.vertical, DesignSystem.Spacing.md)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
+    }
+    #endif
+
     private func saveWindow() {
+        guard canSave else { return }
+
         var newWindow: RegretWindow
+        let resolvedName = trimmedName
 
         if let existing = window {
             newWindow = existing
-            newWindow.name = name
+            newWindow.name = resolvedName
             newWindow.startTime = TimeComponents(hour: startHour, minute: startMinute)
             newWindow.endTime = TimeComponents(hour: endHour, minute: endMinute)
-            newWindow.message = message.isEmpty ? RegretWindowType.custom.defaultMessage : message
+            newWindow.message = message.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ? RegretWindowType.custom.defaultMessage
+                : message.trimmingCharacters(in: .whitespacesAndNewlines)
         } else {
+            let note = message.trimmingCharacters(in: .whitespacesAndNewlines)
             newWindow = RegretWindow.custom(
-                name: name,
+                name: resolvedName,
                 startTime: TimeComponents(hour: startHour, minute: startMinute),
                 endTime: TimeComponents(hour: endHour, minute: endMinute),
-                message: message.isEmpty ? nil : message
+                message: note.isEmpty ? nil : note
             )
         }
 

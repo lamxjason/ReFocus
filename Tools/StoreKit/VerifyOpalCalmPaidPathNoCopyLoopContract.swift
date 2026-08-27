@@ -95,7 +95,7 @@ do {
 
     let paywallHeader = try section(paywall, from: "private var premiumHeaderTitle: String", to: "private var savedWebsiteCount: Int")
     let paywallFallbackPlan = try section(paywall, from: "private var planHeaderRow: some View", to: "// MARK: - Restore")
-    let paywallValueStrip = try section(paywall, from: "struct PaywallSyncValueStrip: View", to: "// MARK: - Product Row")
+    let paywallValueStrip = try section(paywall, from: "struct PaywallValueStepList: View", to: "// MARK: - Product Row")
     let connectedSummary = try section(settings, from: "private var connectedDevicesEyebrowText: String", to: "private var connectedDevicesLinkTone: ReFocusLinkMark.Tone")
     let onboardingSyncStep = try section(contentView, from: "// MARK: - Sync Step", to: "private func setupRow(")
 
@@ -108,7 +108,8 @@ do {
     try requireContains(paywall, "Text(\"App Store\")", "Paywall purchase trust label must read like an App Store billing note.")
     try requireContains(paywall, "return \"Billed by Apple.\"", "Paywall purchase trust line must stay short and App Store-native.")
     try requireNotContains(paywall, "Purchase is handled in the App Store.", "Paywall purchase trust line must not read like internal billing documentation.")
-    try requireContains(paywallValueStrip, "Add sites once. They appear on Mac and iPhone.", "Value strip must sell capacity, not today's count.")
+    try require(!paywall.contains("struct PaywallSyncValueStrip"), "Leftover unused PaywallSyncValueStrip stays deleted.")
+    try requireContains(paywallValueStrip, "Use them on Mac and iPhone.", "Live value step list must sell capacity, not today's count.")
     try requireContains(storeKit, "\"description\" : \"Saved sites on Mac and iPhone.\"", "Annual StoreKit description must match the visible value language.")
 
     try requireContains(connectedSummary, "\"Mac and iPhone\"", "Connected Devices eyebrow must name the device pair.")

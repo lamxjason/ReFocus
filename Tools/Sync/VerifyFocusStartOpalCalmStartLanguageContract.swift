@@ -71,14 +71,12 @@ do {
     }
 
     try require(
-        focus.contains("if hasFocusProtectionTargets { return \"Blocks selected.\" }") &&
-            focus.contains("if isIOSSimulatorBuild { return \"Websites saved.\" }") &&
-            focus.contains("return \"Start Focus\"") &&
-            focus.contains("return \"\\(activeBlockedSiteCount) saved site\\(activeBlockedSiteCount == 1 ? \"\" : \"s\")\"") &&
-            focus.contains("return \"Saved\"") &&
-            focus.contains("return \"Saved for Mac and iPhone.\"") &&
-            focus.contains("return \"Update Mac and iPhone.\""),
-        "Focus start must use one calm ready state, one Start Focus action, saved-site count copy, and simple device-match repair language."
+        focus.contains("FocusIdleView(") &&
+            focus.contains("FocusStartRoutePlanner.startTitle(for: focusStartRoute)") &&
+            !focus.contains("return \"Saved for Mac and iPhone.\"") &&
+            !focus.contains("return \"Update Mac and iPhone.\"") &&
+            !focus.contains("Saved sites on Mac and iPhone."),
+        "Focus start must use the live idle surface and start-route title, not leftover saved-for-both-devices copy."
     )
 
     try require(

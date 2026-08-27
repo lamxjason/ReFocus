@@ -54,7 +54,8 @@ do {
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
     let screenshotPath = "scratch/qa/premium-proof-line-icon-restraint-20260619/ios-paywall-unpaid.png"
 
-    try requireContains(paywall, "struct PaywallSyncValueStrip: View", "Premium paywall must use one quiet value strip instead of a proof-line stack.")
+    try require(!paywall.contains("struct PaywallSyncValueStrip"), "Leftover unused PaywallSyncValueStrip stays deleted.")
+    try requireContains(paywall, "struct PaywallValueStepList: View", "Premium paywall must use the live value step list instead of a leftover value strip.")
     try requireContains(paywall, "Apps stay on each device", "Premium value line must keep the local app-choice boundary.")
     try require(!paywall.contains("Same sites on Mac and iPhone. Apps stay on each device"), "Premium value line must not repeat the headline's Mac/iPhone promise.")
     try require(!paywall.contains("private var annualPlanValueStrip: some View"), "Premium paywall must not restore the old value strip container.")
@@ -65,7 +66,7 @@ do {
 
     let sharedValueStrip = try section(
         paywall,
-        from: "struct PaywallSyncValueStrip: View",
+        from: "struct PaywallValueStepList: View",
         to: "// MARK: - Product Row"
     )
     let productValueStrip = try section(
@@ -75,7 +76,7 @@ do {
     )
 
     for (name, text) in [
-        ("Shared value strip", sharedValueStrip),
+        ("Live value step list", sharedValueStrip),
         ("Product value strip", productValueStrip)
     ] {
         try require(!text.contains("Image(systemName: icon)"), "\(name) must not render decorative per-line icons.")

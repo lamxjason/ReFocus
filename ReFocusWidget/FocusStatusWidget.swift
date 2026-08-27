@@ -9,7 +9,7 @@ struct FocusStatusWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: FocusStatusProvider()) { entry in
             FocusStatusWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(Color.widgetBackground, for: .widget)
         }
         .configurationDisplayName("Focus Status")
         .description("See your current focus session status")
@@ -33,31 +33,40 @@ struct FocusStatusProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<FocusStatusEntry>) -> Void) {
         let data = WidgetData.load()
         var entries: [FocusStatusEntry] = []
-        
+
         let now = Date()
-        let entry = FocusStatusEntry(date: now, data: data, isActive: data.isSessionActive)
-        entries.append(entry)
-        
-        // If session is active, add entry for when it ends
-        if data.isSessionActive, let endTime = data.sessionEndTime {
-            let endEntry = FocusStatusEntry(
-                date: endTime,
-                data: WidgetData(
-                    currentStreak: data.currentStreak,
-                    level: data.level,
-                    totalFocusMinutes: data.totalFocusMinutes,
-                    isSessionActive: false,
-                    sessionEndTime: nil,
-                    todayFocusMinutes: data.todayFocusMinutes
-                ),
-                isActive: false
+        let dates = WidgetSessionTimelinePlanner.entryDates(
+            now: now,
+            isSessionActive: data.isSessionActive,
+            sessionEndTime: data.sessionEndTime
+        )
+        for date in dates {
+            let active = WidgetSessionTimelinePlanner.isActive(
+                at: date,
+                recordedActive: data.isSessionActive,
+                sessionEndTime: data.sessionEndTime
             )
-            entries.append(endEntry)
+            entries.append(
+                FocusStatusEntry(
+                    date: date,
+                    data: WidgetData(
+                        currentStreak: data.currentStreak,
+                        totalFocusMinutes: data.totalFocusMinutes,
+                        isSessionActive: active,
+                        sessionEndTime: active ? data.sessionEndTime : nil,
+                        todayFocusMinutes: data.todayFocusMinutes,
+                        isSessionStrict: active && data.isSessionStrict
+                    ),
+                    isActive: active
+                )
+            )
         }
-        
-        // Refresh every 5 minutes during active session, 30 minutes otherwise
-        let refreshInterval = data.isSessionActive ? 5 : 30
-        let nextUpdate = Calendar.current.date(byAdding: .minute, value: refreshInterval, to: now)!
+
+        let nextUpdate = WidgetSessionTimelinePlanner.nextRefresh(
+            now: now,
+            isSessionActive: data.isSessionActive,
+            sessionEndTime: data.sessionEndTime
+        )
         let timeline = Timeline(entries: entries, policy: .after(nextUpdate))
         completion(timeline)
     }
@@ -89,34 +98,55 @@ struct FocusStatusWidgetView: View {
     // MARK: - Small Widget
 
     private var smallView: some View {
-        VStack(spacing: 12) {
+        VStack(spacing: 8) {
             if entry.isActive {
-                // Active session
-                Image(systemName: "brain.head.profile")
-                    .font(.title)
-                    .foregroundStyle(.green)
-                
+                Image(systemName: "timer")
+                    .font(.system(size: 20, weight: .semibold))
+                    .foregroundStyle(Color.widgetAccent)
+
                 Text("Focusing")
-                    .font(.headline)
-                
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.widgetTextSecondary)
+
                 if let endTime = entry.data.sessionEndTime {
                     Text(endTime, style: .timer)
-                        .font(.system(.title2, design: .monospaced))
-                        .foregroundStyle(.green)
+                        .font(.system(size: 26, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .foregroundStyle(Color.widgetTextPrimary)
+                        .minimumScaleFactor(0.75)
+                }
+
+                Link(destination: URL(string: entry.data.isSessionStrict ? "refocus://open?screen=focus" : "refocus://stop")!) {
+                    Text(entry.data.isSessionStrict ? "Open ReFocus" : "Leave early")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(Color.widgetLeaveEarly.opacity(0.78))
                 }
             } else {
-                // No active session
-                Image(systemName: "moon.zzz")
-                    .font(.title)
-                    .foregroundStyle(.secondary)
-                
-                Text("Not Focusing")
-                    .font(.headline)
-                    .foregroundStyle(.secondary)
-                
-                Text("\(entry.data.todayFocusMinutes)m today")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Link(destination: URL(string: "refocus://start?duration=25")!) {
+                    VStack(spacing: 8) {
+                        ZStack {
+                            Circle()
+                                .fill(Color.widgetSurface)
+                                .overlay(
+                                    Circle()
+                                        .stroke(Color.widgetBorder, lineWidth: 1)
+                                )
+                                .frame(width: 44, height: 44)
+
+                            Image(systemName: "timer")
+                                .font(.system(size: 18, weight: .semibold))
+                                .foregroundStyle(Color.widgetAccent)
+                        }
+
+                        Text("Ready to focus")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(Color.widgetTextPrimary)
+
+                        Text("\(entry.data.todayFocusMinutes)m today")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(Color.widgetTextTertiary)
+                    }
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -126,62 +156,76 @@ struct FocusStatusWidgetView: View {
 
     private var mediumView: some View {
         HStack(spacing: 20) {
-            // Status
-            VStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 if entry.isActive {
-                    Image(systemName: "brain.head.profile")
-                        .font(.largeTitle)
-                        .foregroundStyle(.green)
-                    
                     Text("Focusing")
-                        .font(.headline)
-                    
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(Color.widgetTextSecondary)
+
                     if let endTime = entry.data.sessionEndTime {
                         Text(endTime, style: .timer)
-                            .font(.system(.title, design: .monospaced))
-                            .foregroundStyle(.green)
+                            .font(.system(size: 34, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(Color.widgetTextPrimary)
+                            .minimumScaleFactor(0.8)
+                    }
+
+                    Link(destination: URL(string: entry.data.isSessionStrict ? "refocus://open?screen=focus" : "refocus://stop")!) {
+                        Text(entry.data.isSessionStrict ? "Open ReFocus" : "Leave early")
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color.widgetLeaveEarly.opacity(0.78))
                     }
                 } else {
-                    Image(systemName: "play.circle.fill")
-                        .font(.largeTitle)
-                        .foregroundStyle(Color.widgetAccent)
-                    
-                    Text("Ready to Focus")
-                        .font(.headline)
-                    
-                    Text("Tap to start")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Link(destination: URL(string: "refocus://start?duration=25")!) {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ZStack {
+                                Circle()
+                                    .fill(Color.widgetSurface)
+                                    .overlay(
+                                        Circle()
+                                            .stroke(Color.widgetBorder, lineWidth: 1)
+                                    )
+                                    .frame(width: 44, height: 44)
+
+                                Image(systemName: "timer")
+                                    .font(.system(size: 18, weight: .semibold))
+                                    .foregroundStyle(Color.widgetAccent)
+                            }
+
+                            Text("Ready to focus")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(Color.widgetTextPrimary)
+
+                            Text("Tap to start")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Color.widgetTextTertiary)
+                        }
+                    }
                 }
             }
-            .frame(maxWidth: .infinity)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
-            Divider()
-
-            // Stats
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: "flame.fill")
-                        .foregroundStyle(.orange)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 6) {
+                    Image(systemName: "flame")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color.widgetTextSecondary)
                     Text("\(entry.data.currentStreak) day streak")
+                        .foregroundStyle(Color.widgetTextSecondary)
                 }
-                
-                HStack {
-                    Image(systemName: "star.fill")
-                        .foregroundStyle(.yellow)
-                    Text("Level \(entry.data.level)")
-                }
-                
-                HStack {
-                    Image(systemName: "clock.fill")
-                        .foregroundStyle(.blue)
+
+                HStack(spacing: 6) {
+                    Image(systemName: "clock")
+                        .font(.system(size: 13, weight: .medium))
+                        .foregroundStyle(Color.widgetTextSecondary)
                     Text("\(entry.data.todayFocusMinutes)m today")
+                        .foregroundStyle(Color.widgetTextSecondary)
                 }
             }
-            .font(.subheadline)
+            .font(.system(size: 13, weight: .medium))
             .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding()
+        .padding(.horizontal, 4)
     }
 }
 
@@ -193,10 +237,10 @@ struct FocusStatusWidgetView: View {
     FocusStatusEntry(date: .now, data: .placeholder, isActive: false)
     FocusStatusEntry(date: .now, data: WidgetData(
         currentStreak: 7,
-        level: 5,
         totalFocusMinutes: 1200,
         isSessionActive: true,
         sessionEndTime: Date().addingTimeInterval(1500),
-        todayFocusMinutes: 45
+        todayFocusMinutes: 45,
+        isSessionStrict: false
     ), isActive: true)
 }

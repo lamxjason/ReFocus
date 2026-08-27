@@ -118,19 +118,16 @@ try require(
 try require(
     websiteSyncManager.contains("@Published private(set) var lastSyncedAt: Date?") &&
         websiteSyncManager.contains("lastSyncedAt = Date()"),
-    "WebsiteSyncManager must publish last successful sync time for the Settings proof strip."
+    "WebsiteSyncManager must publish last successful sync time for Settings history and support reports."
 )
 
 try require(
-    settings.contains("private var syncProofStrip: some View") &&
+    !settings.contains("syncProofStrip") &&
+        !settings.contains("latestSyncProofText") &&
         settings.contains("latestSuccessfulSyncAt") &&
         settings.contains("websiteSyncManager.lastSyncedAt") &&
-        settings.contains("deviceRegistry.lastRegisteredAt") &&
-        settings.contains("latestSyncProofText") &&
-        settings.contains("sites") &&
-        settings.contains("devices") &&
-        settings.contains("saved"),
-    "Settings header must expose compact sync proof with sites, devices, and last successful sync."
+        settings.contains("deviceRegistry.lastRegisteredAt"),
+    "Leftover unused syncProofStrip stays deleted. Live last-successful-sync proof stays for history and support reports."
 )
 
-print("Settings policy sync status verified: account readiness, proof strip, and diagnostics include website, routine, and schedule pending/failure recovery.")
+print("Settings policy sync status verified: account readiness, last-successful-sync history, and diagnostics include website, routine, and schedule pending/failure recovery. Leftover unused syncProofStrip stays deleted.")

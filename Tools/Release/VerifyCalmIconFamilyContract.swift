@@ -63,14 +63,16 @@ do {
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
     let linkMark = try section(brandIcon, from: "struct ReFocusLinkMark: View", to: "struct ReFocusTargetMark: View")
-    let targetMark = try section(brandIcon, from: "struct ReFocusTargetMark: View", to: "struct ReFocusPresetPackMark: View")
+    let targetMark = try section(brandIcon, from: "struct ReFocusTargetMark: View", to: "struct ReFocusTabMark: View")
     let tabMark = try sectionFrom(brandIcon, from: "struct ReFocusTabMark: View")
     let tabVocabulary = try section(iconography, from: "enum Tab", to: "    enum Setup")
 
     try require(!brandIcon.contains("private struct ReFocusBlockedListGlyph"), "The icon system must not keep the old fussy website-list drawing helper.")
     try require(!brandIcon.contains("private struct ReFocusDevicePairGlyph"), "The icon system must not keep the old miniature device-pair drawing helper.")
     try requireContains(linkMark, "return \"globe\"", "Website-list summary marks must use the familiar website mark.")
-    try requireContains(linkMark, "return \"macbook.and.iphone\"", "Device summary marks must use the native Mac+iPhone symbol.")
+    try require(!linkMark.contains("return \"macbook.and.iphone\""), "Leftover unused devices pair glyph stays deleted.")
+    try requireContains(linkMark, "return \"iphone\"", "iPhone summary marks must use the native iPhone symbol.")
+    try requireContains(linkMark, "return \"laptopcomputer\"", "Mac summary marks must use the native Mac symbol.")
     try require(!linkMark.contains("ReFocusBlockedListGlyph("), "Website-list summary marks must not use the fussy drawn list glyph.")
     try require(!linkMark.contains("ReFocusDevicePairGlyph("), "Device/link marks must not use miniature drawn device art in first-scan UI.")
     try requireContains(targetMark, "return \"globe\"", "Website target marks must use the familiar website mark.")

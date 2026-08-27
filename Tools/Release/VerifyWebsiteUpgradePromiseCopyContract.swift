@@ -56,38 +56,26 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let websiteTogetherTitle = try section(
+    let liveIOSHeader = try section(
         websiteList,
-        from: "private var websiteTogetherTitle: String",
-        to: "private var websiteTogetherSubtitle: String"
+        from: "private var websiteCommandHeader: some View",
+        to: "private var shouldShowWebsitePolicyConflictResolutionCard"
     )
-    let websiteTogetherSubtitle = try section(
+    let liveMacHeader = try section(
+        macWebsites,
+        from: "private var websiteCommandHeader: some View",
+        to: "private var macWebsiteTrySiteMayOpen"
+    )
+    let liveIOSBody = try section(
         websiteList,
-        from: "private var websiteTogetherSubtitle: String",
-        to: "private var currentDeviceSetupIcon"
+        from: "var body: some View",
+        to: "private var websiteCommandHeader"
     )
-    let emptyPrompt = try section(
-        websiteList,
-        from: "private var emptyPremiumSyncPrompt: some View",
-        to: "private var emptyState: some View"
-    )
-    let macWebsiteTogetherTitle = try section(
+    let liveMacBody = try section(
         macWebsites,
-        from: "private var websiteTogetherTitle: String",
-        to: "private var websiteTogetherSubtitle: String"
+        from: "var body: some View",
+        to: "private var websiteCommandHeader"
     )
-    let macWebsiteTogetherSubtitle = try section(
-        macWebsites,
-        from: "private var websiteTogetherSubtitle: String",
-        to: "private var otherDeviceStatusDetail"
-    )
-    let macEmptyPrompt = try section(
-        macWebsites,
-        from: "private var emptyPremiumSyncPrompt: some View",
-        to: "private var emptyState: some View"
-    )
-
-    try requireFile(screenshot)
 
     for sourceText in [websiteList, macWebsites] {
         try require(
@@ -95,54 +83,38 @@ do {
                 !sourceText.contains("Use this list on Mac and iPhone.") &&
                 !sourceText.contains("Upgrade once to use these sites on Mac and iPhone.") &&
                 !sourceText.contains("Upgrade once. Websites share") &&
-                !sourceText.contains("One list for both."),
-            "Website screens must not regress to the old vague or technical upgrade copy."
+                !sourceText.contains("One list for both.") &&
+                !sourceText.contains("websiteTogetherTitle") &&
+                !sourceText.contains("websiteTogetherSubtitle") &&
+                !sourceText.contains("websiteTogetherPrimaryActionTitle") &&
+                !sourceText.contains("openWebsiteTogetherPrimaryAction"),
+            "Website screens must not remount leftover together copy that sells Mac and iPhone."
         )
     }
 
     try require(
-        websiteTogetherTitle.contains("if !premiumManager.isPremium { return \"Saved sites\" }") &&
-            macWebsiteTogetherTitle.contains("if !premiumManager.isPremium { return \"Saved sites\" }"),
-        "The unpaid Websites command row must lead with the simple saved-sites object."
+        liveIOSHeader.contains("WebsiteInteriorHonestyPlanner") &&
+            liveMacHeader.contains("WebsiteInteriorHonestyPlanner") &&
+            !liveIOSHeader.contains("Mac and iPhone") &&
+            !liveMacHeader.contains("Mac and iPhone"),
+        "Live Sites header must stay the honesty planner, not leftover together copy."
     )
     try require(
-        websiteTogetherSubtitle.contains("return \"Saved sites on Mac and iPhone.\"") &&
-            macWebsiteTogetherSubtitle.contains("return \"Saved sites on Mac and iPhone.\""),
-        "The Websites command row must explain the cross-device value in one short line."
+        !liveIOSBody.contains("websiteTogetherNotice") &&
+            !liveMacBody.contains("websiteTogetherNotice") &&
+            !websiteList.contains("emptyPremiumSyncPrompt") &&
+            !macWebsites.contains("emptyPremiumSyncPrompt") &&
+            !websiteList.contains("Add sites once. They appear on Mac and iPhone.") &&
+            !macWebsites.contains("Add sites once. They appear on Mac and iPhone."),
+        "Sites must not remount leftover together or empty Premium chrome that claims Mac and iPhone."
     )
-    try require(
-            emptyPrompt.contains("Image(systemName: ReFocusIconography.Website.devicePair)") &&
-            emptyPrompt.contains("Text(\"Mac and iPhone\")") &&
-            emptyPrompt.contains("Text(\"Add sites once. They appear on Mac and iPhone.\")") &&
-            emptyPrompt.contains("Text(\"See plan\")") &&
-            emptyPrompt.contains(".accessibilityLabel(\"Mac and iPhone. Add sites once. They appear on Mac and iPhone. See plan.\")") &&
-            macEmptyPrompt.contains("Image(systemName: ReFocusIconography.Website.devicePair)") &&
-            macEmptyPrompt.contains("Text(\"Mac and iPhone\")") &&
-            macEmptyPrompt.contains("Text(\"Add sites once. They appear on Mac and iPhone.\")") &&
-            macEmptyPrompt.contains("Text(\"See plan\")") &&
-            macEmptyPrompt.contains(".accessibilityLabel(\"Mac and iPhone. Add sites once. They appear on Mac and iPhone. See plan.\")") &&
-            !emptyPrompt.contains("ReFocusSharedListObject") &&
-            !macEmptyPrompt.contains("ReFocusSharedListObject"),
-        "The empty Websites paid row must stay Opal/Calm-simple: one device-pair mark, one value line, one calm action, and no decorative repeated object."
-    )
-
-    for ledger in [designQA, developmentStatus, mobbinReferences, physicalQA] {
-        try require(
-            ledger.contains("Website Empty Premium Row Opal Calm") &&
-                ledger.contains("VerifyWebsiteUpgradePromiseCopyContract.swift") &&
-                ledger.contains(screenshot) &&
-                ledger.contains("https://mobbin.com/screens/d441a106-f7d0-4c7c-90a8-6254fdf0ab6f") &&
-                ledger.contains("https://mobbin.com/screens/fb9cddf4-e65c-4177-b99e-e4d212418b33"),
-            "All ledgers must record the Website empty premium row pass, screenshot, verifier, and Opal/Calm Mobbin references."
-        )
-    }
 
     try require(
         physicalQA.contains("physical blocking and live sync proof still blocked"),
         "Physical QA must keep simulator copy proof separate from real blocking and sync proof."
     )
 
-    print("Website upgrade promise copy verified: Websites keeps the command-row promise and uses the calmer Mac and iPhone paid row, with Mobbin and screenshot evidence ledgered.")
+    print("Website upgrade promise copy verified: leftover together copy is gone; live Sites stays header, add, list, and mismatch.")
 } catch {
     let message = "Website upgrade promise copy verification failed: \(error)\n"
     FileHandle.standardError.write(Data(message.utf8))

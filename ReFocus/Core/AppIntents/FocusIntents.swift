@@ -50,9 +50,9 @@ struct StopFocusIntent: AppIntent {
         }
 
         do {
-            try await timerSync.stopTimer(completed: false)
+            try await timerSync.stopTimer(reason: .shortcut)
         } catch {
-            await timerSync.stopLocalTimer(completed: false)
+            await timerSync.stopLocalTimer(reason: .shortcut)
         }
 
         return .result(dialog: "Focus session ended.")

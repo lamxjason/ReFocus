@@ -63,11 +63,11 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    try requireContains(designSystem, "static let background = Color(hex: \"F6F7FB\")", "Brand palette must keep the calm paper shell.")
-    try requireContains(designSystem, "static let brand = Color(hex: \"101114\")", "Brand palette must keep ink as the action color.")
-    try requireContains(designSystem, "static let accent = Color(hex: \"101114\")", "Brand palette must keep one product action color.")
-    try requireContains(designSystem, "static let sunSignal = Color(hex: \"6F7480\")", "Warning/caution must be quiet steel, not amber.")
-    try requireContains(designSystem, "static let roseSignal = Color(hex: \"8E4D5A\")", "Destructive color must be restrained rose, not bright UI candy.")
+    try requireContains(designSystem, "static let background = Color(hex: \"0B0C0F\")", "Brand palette must keep the dark calm shell.")
+    try requireContains(designSystem, "static let brand = Color(hex: \"F2F3F7\")", "Brand palette must keep light as the action color.")
+    try requireContains(designSystem, "static let accent = Color(hex: \"F2F3F7\")", "Brand palette must keep one product action color.")
+    try requireContains(designSystem, "static let sunSignal = Color(hex: \"8A909C\")", "Warning/caution must be quiet steel, not amber.")
+    try requireContains(designSystem, "static let roseSignal = Color(hex: \"C47884\")", "Destructive color must be restrained rose, not bright UI candy.")
     try requireContains(designSystem, "static let caution = sunSignal", "Caution must use the quiet steel token.")
     try requireContains(designSystem, "static let warning = caution", "Warning alias must stay neutral.")
     try requireContains(designSystem, "static let destructive = negative", "Destructive alias must stay tied to the restrained error token.")
@@ -94,10 +94,11 @@ do {
         }
     }
 
-    try requireContains(richGradients, "colors: [Color(hex: \"E8ECF2\"), Color(hex: \"C7CDD8\")]", "Legacy coral gradient must collapse into a neutral paper gradient.")
-    try requireContains(richGradients, "colors: [Color(hex: \"2B2E34\"), Color(hex: \"687083\")]", "Legacy ocean gradient must collapse into ink and steel.")
-    try requireContains(richGradients, "colors: [Color(hex: \"2B2E34\"), Color(hex: \"7A828E\")]", "Legacy aurora gradient must collapse into graphite and steel.")
-    try requireContains(richGradients, "colors: [Color(hex: \"DDE2EA\"), Color(hex: \"B8BEC9\")]", "Legacy sunset gradient must collapse into border neutrals.")
+    try requireNotContains(richGradients, "enum RichGradients", "Leftover unused RichGradients stays deleted.")
+    try requireNotContains(richGradients, "static let coral = LinearGradient", "Leftover unused RichGradients.coral stays deleted.")
+    try requireNotContains(richGradients, "static let ocean = LinearGradient", "Leftover unused RichGradients.ocean stays deleted.")
+    try requireNotContains(richGradients, "static let aurora = LinearGradient", "Leftover unused RichGradients.aurora stays deleted.")
+    try requireNotContains(richGradients, "static let sunset = LinearGradient", "Leftover unused RichGradients.sunset stays deleted.")
 
     let ledgerNeedles = [
         "Opal Calm Brand Palette Reset",
@@ -117,7 +118,7 @@ do {
 
     try requireContains(physicalQA, "does **not** prove", "Physical QA must keep palette proof separate from real device blocking proof.")
 
-    print("Opal/Calm brand palette verified: ink actions, paper surfaces, steel warning states, restrained destructive color, and neutral legacy gradients.")
+    print("Opal/Calm brand palette verified: ink actions, paper surfaces, steel warning states, restrained destructive color. Leftover unused RichGradients stays deleted.")
 } catch {
     let message = "Opal/Calm brand palette verification failed: \(error)\n"
     FileHandle.standardError.write(Data(message.utf8))

@@ -88,11 +88,15 @@ do {
         "static func startSyncedOrLocalResult(",
         "External starts need a result-returning helper, not only a Bool."
     )
+    try require(
+        !timerSyncManager.contains("static func startSyncedOrLocal("),
+        "Leftover unused startSyncedOrLocal stays deleted. Live startSyncedOrLocalResult stays."
+    )
 
     let startResult = try section(
         timerSyncManager,
         from: "static func startSyncedOrLocalResult(",
-        to: "static func startSyncedOrLocal("
+        to: "private static func startReadiness("
     )
 
     try requireContains(

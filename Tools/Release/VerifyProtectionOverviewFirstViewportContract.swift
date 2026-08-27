@@ -88,37 +88,21 @@ do {
     try requireNotContains(blocks, "Upgrade when you want the same list on Mac and iPhone.", "Blocks copy must not use old same-list phrasing.")
 
     for token in [
-        "Text(websiteTogetherTitle)",
-        "Text(websiteTogetherPrimaryActionTitle)",
-        "private var websiteLinkedDevicesStrip: some View",
-        "websiteLinkedDeviceStatus(",
-        "title: \"Sites\"",
-        "title: currentDeviceShortTitle",
-        "title: otherDeviceShortTitle",
-        "Text(savedWebsiteListSubtitle)",
-        "Saved on Mac and iPhone.",
-        "Sign in with Apple on Mac and iPhone.",
-        "Add sites first.",
-        #"Open ReFocus on \(otherDeviceShortTitle)."#,
-        "private var websiteSharedListValue: String",
-        "private var websiteBlockingScopeValue: String",
-        "private var safariPreparedCompactNotice: some View",
-        "private var websiteList: some View {\n        LazyVStack",
-        "Text(\"Starter lists\")",
-        "private var shouldShowStarterListsWithSavedSites: Bool",
-        "displayedWebsiteCount > 0 && displayedWebsiteCount < 5",
-        "missingDomains.isEmpty ? \"Added\" : \"Add\"",
-        "return \"See plan\"",
-        "return \"Sign in\"",
-        "return \"Update\"",
-        "return \"Saved\"",
-        "return \"Add sites first.\""
+        "websiteCommandHeader",
+        "addWebsiteSection",
+        "WebsiteInteriorHonestyPlanner.title",
+        "if displayedWebsiteCount > 0",
+        "websiteList"
     ] {
-        try requireContains(websites, token, "Websites first viewport must stay compact around add field, saved sites, and starter lists.")
+        try requireContains(websites, token, "Websites first viewport must stay compact around header, add field, and saved sites.")
     }
+    try requireNotContains(websites, "Text(\"Starter lists\")", "Websites must not remount leftover starter lists.")
+    try requireNotContains(websites, "WebsitePresetPack", "Websites must not remount leftover starter packs.")
+    try requireNotContains(websites, "private var shouldShowStarterListsWithSavedSites: Bool", "Websites must not keep leftover starter-list gating.")
     try requireNotContains(websites, "private var websiteTogetherSteps: [ReFocusTogetherSetupStep]", "Websites first viewport must not reintroduce the multi-step setup rail.")
-    try requireNotContains(websites, "Text(\"Or type one website above.\")", "Websites starter lists must avoid extra helper copy.")
-    try requireNotContains(websites, "Text(\"Packs\")", "Websites starter section must use the current plain label.")
+    try requireNotContains(websites, "ReFocusTogetherSetupCard(", "Websites must not remount leftover together setup card.")
+    try requireNotContains(websites, "Text(\"Or type one website above.\")", "Websites must avoid leftover starter-list helper copy.")
+    try requireNotContains(websites, "Text(\"Packs\")", "Websites must not restore pack labeling.")
 
     try requireContains(developmentStatus, "Protection Overview First Viewport", "Development status must record the Protection overview first-viewport guard.")
     try requireContains(developmentStatus, "VerifyProtectionOverviewFirstViewportContract.swift", "Development status must mention this verifier.")

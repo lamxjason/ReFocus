@@ -89,28 +89,14 @@ do {
         from: "private func extraTargetTile(_ count: Int)",
         to: "private var fallbackTile"
     )
-    let focusSummaryOverflow = try section(
-        focusSession,
-        from: "if focusProtectionHiddenTargetCount > 0",
-        to: "}\n            }\n            .frame(height: focusSummaryIconSize)"
-    )
-    let focusPreviewOverflow = try section(
-        focusSession,
-        from: "private func focusPreviewOverflowBadge(count: Int, size: CGFloat)",
-        to: "#if os(iOS)\n    private var activeLocalTargetTokenCount"
-    )
-    let quickBlockOverflow = try section(
-        focusSession,
-        from: "if localScreenTimeTargetCount > 18",
-        to: ".padding(.vertical, 1)"
-    )
-
     try requirePlainOverflow(macAppIconStack, label: "Mac app icon stack")
     try requirePlainOverflow(websiteFaviconStack, label: "Website favicon stack")
     try requirePlainOverflow(focusModeOverflow, label: "Routine target preview")
-    try requirePlainOverflow(focusSummaryOverflow, label: "Active Focus summary")
-    try requirePlainOverflow(focusPreviewOverflow, label: "Focus setup preview")
-    try requirePlainOverflow(quickBlockOverflow, label: "Quick block token rail")
+    try require(
+        !focusSession.contains("focusProtectionHiddenTargetCount") &&
+            !focusSession.contains("if localScreenTimeTargetCount > 18"),
+        "Leftover unused Focus summary overflow badge and leftover unused quick-block overflow stay deleted. Live count lives on the blockers row."
+    )
 
     try requireFile(screenshotPath)
 
@@ -125,7 +111,7 @@ do {
         )
     }
 
-    print("Clean icon overflow treatment verified: app/site overflow counts stay plain metadata text, and screenshot/Mobbin evidence is ledgered.")
+    print("Clean icon overflow treatment verified: leftover Focus summary overflow badge stays deleted. Other overflow counts stay plain metadata text.")
 } catch {
     let message = "Clean icon overflow treatment verification failed: \(error)\n"
     FileHandle.standardError.write(Data(message.utf8))

@@ -5,15 +5,25 @@ import SwiftUI
 import UIKit
 
 /// Provides custom shield configuration for blocked apps and websites.
-/// Keeps the blocked object visible first, with plain copy around it.
+/// Keeps the blocked object visible first, with plain calm copy around it.
+///
+/// Color tokens are local hex mirrors of `DesignSystem.Colors` — this extension
+/// target cannot import the app module.
 class ShieldConfigurationExtension: ShieldConfigurationDataSource {
 
-    private static let titleColor = UIColor.white
-    private static let subtitleColor = UIColor(white: 0.72, alpha: 1.0)
-    private static let backgroundColor = UIColor(red: 0.05, green: 0.05, blue: 0.06, alpha: 1.0)
+    // MARK: - Local DesignSystem mirrors (dark calm shell)
+
+    /// `DesignSystem.Colors.background` — near-black atmosphere.
+    private static let backgroundColor = UIColor(refocusHex: 0x0B0C0F)
+    /// `DesignSystem.Colors.textPrimary` / brand action light on dark.
+    private static let titleColor = UIColor(refocusHex: 0xF2F3F7)
+    /// `DesignSystem.Colors.textSecondary`
+    private static let subtitleColor = UIColor(refocusHex: 0x9AA1AE)
+    /// Paper CTA fill (light action surface on dark).
     private static let primaryButtonBackgroundColor = UIColor(white: 0.96, alpha: 1.0)
-    private static let primaryButtonTextColor = UIColor(red: 0.04, green: 0.04, blue: 0.05, alpha: 1.0)
-    private static let shieldSubtitleText = "Available after this session."
+    /// Ink label on paper CTA — `DesignSystem.Colors.background`.
+    private static let primaryButtonTextColor = UIColor(refocusHex: 0x0B0C0F)
+
     private static let primaryActionText = "Back to Focus"
 
     // MARK: - App Shield Configuration
@@ -90,7 +100,12 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     }
 
     private func shieldSubtitle() -> ShieldConfiguration.Label {
-        .init(text: Self.shieldSubtitleText, color: Self.subtitleColor)
+        let defaults = UserDefaults(suiteName: ShieldSubtitlePlanner.suiteName)
+        let reasons = defaults.map(ShieldSubtitlePlanner.load(from:)) ?? []
+        return .init(
+            text: ShieldSubtitlePlanner.subtitle(for: reasons),
+            color: Self.subtitleColor
+        )
     }
 
     private func primaryShieldButtonLabel() -> ShieldConfiguration.Label {
@@ -172,9 +187,15 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
 
     @MainActor
     private func renderShieldIconView<Content: View>(_ content: Content) -> UIImage? {
+        // Paper plate — `DesignSystem.Colors.brand` / F2F3F7 on dark shell.
+        let paper = Color(
+            red: 242 / 255,
+            green: 243 / 255,
+            blue: 247 / 255
+        )
         let renderer = ImageRenderer(content:
             RoundedRectangle(cornerRadius: 22, style: .continuous)
-                .fill(Color.white.opacity(0.96))
+                .fill(paper.opacity(0.96))
                 .frame(width: 96, height: 96)
                 .overlay {
                     content
@@ -189,7 +210,20 @@ class ShieldConfigurationExtension: ShieldConfigurationDataSource {
     private func fallbackShieldIcon(systemName: String) -> UIImage? {
         let configuration = UIImage.SymbolConfiguration(pointSize: 34, weight: .semibold)
         let image = UIImage(systemName: systemName, withConfiguration: configuration)
-        return image?.withTintColor(.white, renderingMode: .alwaysOriginal)
+        // Fallback marks use light action text on the dark field.
+        return image?.withTintColor(Self.titleColor, renderingMode: .alwaysOriginal)
     }
 
+}
+
+// MARK: - Hex → UIColor (extension-local; matches DesignSystem)
+
+private extension UIColor {
+    /// RGB from `0xRRGGBB`, same convention as `Color(hex:)` in DesignSystem.
+    convenience init(refocusHex hex: UInt32, alpha: CGFloat = 1.0) {
+        let r = CGFloat((hex >> 16) & 0xFF) / 255
+        let g = CGFloat((hex >> 8) & 0xFF) / 255
+        let b = CGFloat(hex & 0xFF) / 255
+        self.init(red: r, green: g, blue: b, alpha: alpha)
+    }
 }

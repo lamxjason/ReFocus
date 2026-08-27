@@ -61,7 +61,12 @@ enum WebsiteSyncMutationPlanner {
                     id: $0.id,
                     userId: currentUserId,
                     domain: $0.domain,
-                    createdAt: $0.createdAt
+                    createdAt: $0.createdAt,
+                    revision: $0.revision,
+                    modifiedAt: $0.modifiedAt,
+                    modifiedByDeviceID: $0.modifiedByDeviceID,
+                    lastMutationID: $0.lastMutationID,
+                    deletedAt: $0.deletedAt
                 )
             }
     }
@@ -122,5 +127,21 @@ enum WebsiteSyncMutationPlanner {
 
             return seenDomains.insert(website.domain).inserted
         }
+    }
+
+    static func mergeDecision(
+        localBaseRevision: Int64,
+        pendingMutationID: UUID?,
+        remoteWebsite: BlockedWebsite
+    ) -> SyncMergeDecision {
+        guard let version = remoteWebsite.syncVersion else {
+            return pendingMutationID == nil ? .acceptRemote : .retainLocalAndRetry
+        }
+        return SyncMergeResolver.decision(
+            localBaseRevision: localBaseRevision,
+            pendingMutationID: pendingMutationID,
+            acknowledgedMutationID: remoteWebsite.lastMutationID,
+            remote: version
+        )
     }
 }

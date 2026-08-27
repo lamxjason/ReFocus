@@ -89,7 +89,8 @@ func run() throws {
 
     try require(
             paywall.contains("private var planHeaderRow: some View") &&
-            paywall.contains("struct PaywallSyncValueStrip: View") &&
+            !paywall.contains("struct PaywallSyncValueStrip") &&
+            paywall.contains("struct PaywallValueStepList: View") &&
             paywall.contains("Saved sites work on Mac and iPhone. Apps stay on each device.") &&
             paywall.contains("\"Sites\", \"Add the pages you keep reopening.\"") &&
             paywall.contains("\"Devices\", \"Use them on Mac and iPhone.\"") &&

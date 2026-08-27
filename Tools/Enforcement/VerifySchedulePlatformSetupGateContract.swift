@@ -86,12 +86,12 @@ do {
         "Schedule setup gate must model platform readiness from actual schedule targets."
     )
 
-    let startNow = try section(schedules, from: "private func startAppliedScheduleNow()", to: "private func editAppliedScheduleTemplate()")
+    let startNow = try section(schedules, from: "private func runScheduleProofTest(_ schedule: FocusSchedule)", to: "private func canRunScheduleNow(_ schedule: FocusSchedule?)")
     try requireOrder(
         startNow,
         "guard canRunScheduleNow(schedule) else",
-        "scheduleManager.startScheduleNow(schedule)",
-        "Template Start Now must gate setup before manual schedule activation."
+        "scheduleManager.startScheduleProofTest(schedule)",
+        "Template Start Now must gate setup before a proof-test activation. Leftover unused startScheduleNow stays deleted."
     )
     try require(
         startNow.contains("openSchedulePlatformSetup(for: schedule)") &&

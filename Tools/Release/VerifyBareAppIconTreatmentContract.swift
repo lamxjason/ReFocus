@@ -68,7 +68,7 @@ do {
     let summaryMark = try section(
         brandIcon,
         from: "struct ReFocusTargetSummaryMark: View",
-        to: "struct ReFocusPresetPackMark: View"
+        to: "struct ReFocusTabMark: View"
     )
     let targetMark = try section(
         brandIcon,

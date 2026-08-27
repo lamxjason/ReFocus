@@ -41,10 +41,11 @@ struct ReFocusFocusFilter: SetFocusFilterIntent {
             )
             _ = result
         } else {
-            // Just activate blocking without a timer
+            // Blocking only — own store, no timer, so ending Focus
+            // cannot start a session and ending a session cannot lift this.
             let snapshot = await FocusTimerStartPolicy.preparePolicy(mode: mode)
             if snapshot.startRefusalReason == nil, snapshot.hasProtectionTargets {
-                await BlockEnforcementManager.shared.startEnforcement()
+                await BlockEnforcementManager.shared.activateFocusFilterBlocking()
             }
         }
 
@@ -64,49 +65,6 @@ struct FocusModeOptionsProvider: DynamicOptionsProvider {
     func defaultResult() async -> String? {
         await MainActor.run {
             FocusModeManager.shared.selectedMode?.id.uuidString
-        }
-    }
-}
-
-/// Entity for Focus Mode selection
-@available(iOS 16.0, *)
-struct FocusModeEntity: AppEntity {
-    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Focus Mode"
-    static let defaultQuery = FocusModeQuery()
-
-    var id: String
-    var name: String
-    var icon: String
-
-    var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(
-            title: "\(name)",
-            image: .init(systemName: icon)
-        )
-    }
-}
-
-@available(iOS 16.0, *)
-struct FocusModeQuery: EntityQuery {
-    func entities(for identifiers: [String]) async throws -> [FocusModeEntity] {
-        await MainActor.run {
-            FocusModeManager.shared.modes
-                .filter { identifiers.contains($0.id.uuidString) }
-                .map { FocusModeEntity(id: $0.id.uuidString, name: $0.name, icon: $0.icon) }
-        }
-    }
-
-    func suggestedEntities() async throws -> [FocusModeEntity] {
-        await MainActor.run {
-            FocusModeManager.shared.modes
-                .map { FocusModeEntity(id: $0.id.uuidString, name: $0.name, icon: $0.icon) }
-        }
-    }
-
-    func defaultResult() async -> FocusModeEntity? {
-        await MainActor.run {
-            guard let mode = FocusModeManager.shared.selectedMode else { return nil }
-            return FocusModeEntity(id: mode.id.uuidString, name: mode.name, icon: mode.icon)
         }
     }
 }

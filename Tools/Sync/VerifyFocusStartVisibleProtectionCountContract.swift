@@ -52,20 +52,20 @@ do {
         try requireContains(focus, token, "Focus start visible site count must include synced websites plus local Screen Time web-domain tokens.")
     }
 
-    for token in [
-        "return \"\\(activeBlockedSiteCount) site\\(activeBlockedSiteCount == 1 ? \"\" : \"s\") on iPhone\"",
-        "return \"\\(activeBlockedSiteCount) site\\(activeBlockedSiteCount == 1 ? \"\" : \"s\") on Mac and iPhone\"",
-        "return \"\\(activeBlockedSiteCount) site\\(activeBlockedSiteCount == 1 ? \"\" : \"s\")\"",
-        "return \"\\(siteText) on iPhone\"",
-        "return \"\\(siteText) on Mac and iPhone\""
-    ] {
-        try requireContains(focus, token, "Focus start summary must distinguish shared websites, local iPhone web-domain tokens, and mixed website sources.")
-    }
+    let blockers = try source("ReFocus/Core/Models/FocusBlockersRowPlanner.swift")
+    try requireContains(
+        blockers,
+        "return \"\\(siteCount) site\\(siteCount == 1 ? \"\" : \"s\")\"",
+        "Live blockers row must count sites without claiming Mac and iPhone from saved hosts alone."
+    )
+    try require(
+        !focus.contains("return \"\\(siteText) on Mac and iPhone\""),
+        "Focus start must not say Mac and iPhone from Premium or sign-in alone."
+    )
 
     for token in [
-        "private var focusStartActionTitle: String",
-        "return \"Choose what to block\"",
-        "return \"Start Focus\""
+        "FocusStartRoutePlanner.route(",
+        "iPhoneFocusStartActionTitle"
     ] {
         try requireContains(focus, token, "Focus start guard and primary action must treat local web-domain tokens as real protection targets.")
     }

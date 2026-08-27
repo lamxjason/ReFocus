@@ -85,10 +85,11 @@ func run() throws {
         "BlockEnforcementManager must own synced website blocker refreshes so iOS Safari rules follow active protection state."
     )
 
-    let startBody = body(of: "func startEnforcement()", in: enforcement)
+    let startBody = body(of: "func activate(for session: SharedTimerState)", in: enforcement)
     try require(
-        startBody.contains("refreshSyncedWebsiteBlockingRules()"),
-        "Starting enforcement must write active synced website domains to platform blockers."
+        startBody.contains("screenTimeEnforcer.applyBlocks(") ||
+            startBody.contains("enableFilterAndWait("),
+        "Starting a session must apply Screen Time or wait for the Mac Network Filter. Leftover unused startEnforcement stays deleted."
     )
 
     let stopBody = body(of: "func stopEnforcement()", in: enforcement)

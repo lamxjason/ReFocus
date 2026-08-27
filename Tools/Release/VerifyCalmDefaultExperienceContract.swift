@@ -56,10 +56,17 @@ func run() throws {
     )
 
     try require(
-        localPreferences.contains("var shouldShowRewardPopups: Bool") &&
-            localPreferences.contains("Variable rewards are disabled for every experience mode") &&
-            localPreferences.contains("return false"),
-        "LocalPreferencesManager must fail closed for variable reward popups in every mode."
+        !localPreferences.contains("shouldShowRewardPopups") &&
+            localPreferences.contains("@Published var isMinimalModeEnabled: Bool"),
+        "Leftover unused shouldShowRewardPopups stays deleted. Live isMinimalModeEnabled stays."
+    )
+
+    try require(
+        localPreferences.contains("@Published var isMinimalModeEnabled: Bool") &&
+            !localPreferences.contains("showStreakWarnings") &&
+            !localPreferences.contains("enableMinimalMode") &&
+            !localPreferences.contains("disableMinimalMode"),
+        "LocalPreferencesManager leftover unused showStreakWarnings stays deleted. Live isMinimalModeEnabled stays."
     )
 
     try require(

@@ -58,11 +58,6 @@ do {
     let developmentStatus = try source("DEVELOPMENT_STATUS.md")
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
-    let starterKitCard = try section(
-        focusModes,
-        from: "private func starterKitCard(_ kit: FocusModeStarterKit) -> some View",
-        to: "private func starterKitMetadata"
-    )
     let focusModeRow = try section(
         focusModes,
         from: "struct FocusModeRow: View",
@@ -77,17 +72,10 @@ do {
             focusModes.contains("ReFocusScreenTimeTargetIcon(") &&
             focusModes.contains("showsCountBadge: screenTimeTargetCount > 1") &&
             !focusModes.contains("private func screenTimeTokenTile<Content: View>") &&
-            focusModes.contains("private var shouldLeadWithStarterRoutines: Bool") &&
-            focusModes.contains("modeManager.modes.allSatisfy") &&
-            focusModes.contains("modeHasLocalAppTargets"),
-        "Routines must have one shared target-preview component, show one native app icon with a count badge, and lead with starter routines when saved routines are empty shells."
-    )
-
-    try require(
-        starterKitCard.contains("RoutineTargetIconPreview(") &&
-            starterKitCard.contains("domains: kit.websiteDomains") &&
-            !starterKitCard.contains("Image(systemName: kit.icon)"),
-        "Starter routine rows must show real website favicon previews instead of generic kit symbols."
+            !focusModes.contains("private var shouldLeadWithStarterRoutines: Bool") &&
+            !focusModes.contains("FocusModeStarterKit") &&
+            !focusModes.contains("starterKitCard"),
+        "Routines must have one shared target-preview component and no starter-pack gallery."
     )
 
     try require(

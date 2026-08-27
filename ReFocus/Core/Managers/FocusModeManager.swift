@@ -35,8 +35,7 @@ final class FocusModeManager: ObservableObject {
         modes.append(mode)
         saveModes()
 
-        if syncToServer && FocusModeSyncManager.shared.canAttemptPremiumSync {
-            // Sync to server
+        if syncToServer {
             Task {
                 do {
                     try await FocusModeSyncManager.shared.pushMode(mode)
@@ -52,8 +51,7 @@ final class FocusModeManager: ObservableObject {
             modes[index] = mode
             saveModes()
 
-            if syncToServer && FocusModeSyncManager.shared.canAttemptPremiumSync {
-                // Sync to server
+            if syncToServer {
                 Task {
                     do {
                         try await FocusModeSyncManager.shared.updateMode(mode)
@@ -72,8 +70,7 @@ final class FocusModeManager: ObservableObject {
         }
         saveModes()
 
-        if syncToServer && FocusModeSyncManager.shared.canAttemptPremiumSync {
-            // Sync to server
+        if syncToServer {
             Task {
                 do {
                     try await FocusModeSyncManager.shared.deleteMode(mode)
@@ -111,15 +108,6 @@ final class FocusModeManager: ObservableObject {
             modes[index] = mode
             saveModes()
         }
-    }
-
-    func duplicateMode(_ mode: FocusMode) {
-        var newMode = mode
-        newMode.id = UUID()
-        newMode.name = "\(mode.name) Copy"
-        newMode.createdAt = Date()
-        newMode.lastUsedAt = nil
-        addMode(newMode)
     }
 
     func clearLocalAppSelections() -> Int {
@@ -214,25 +202,5 @@ final class FocusModeManager: ObservableObject {
         if needsSave {
             saveModes()
         }
-    }
-
-    // MARK: - Quick Create
-
-    func createMode(
-        name: String,
-        icon: String = "timer",
-        color: String = "DDE3F1",
-        duration: TimeInterval,
-        isStrictMode: Bool = false
-    ) -> FocusMode {
-        let mode = FocusMode(
-            name: name,
-            icon: icon,
-            color: color,
-            duration: duration,
-            isStrictMode: isStrictMode
-        )
-        addMode(mode)
-        return mode
     }
 }

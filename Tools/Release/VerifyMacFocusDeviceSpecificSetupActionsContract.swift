@@ -51,40 +51,19 @@ func run() throws {
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 
-    let macWebsitePreflightRow = try section(
-        macFocus,
-        from: "private var macWebsiteFilterPreflightRow: MacProtectionPreflightRow {",
-        to: "private var macDeviceSyncPreflightRow: MacProtectionPreflightRow"
-    )
-    try requireContains(
-        macWebsitePreflightRow,
-        "actionTitle: macBlockingNeedsSignedBuild\n                ? \"Set up Mac\"\n                : (isTurningOnMacBlocking ? \"Turning on\" : \"Turn on Mac\")",
-        "Mac Focus website preflight row must name Mac instead of using generic Turn on."
-    )
     try require(
-        !macWebsitePreflightRow.contains(": (isTurningOnMacBlocking ? \"Turning on\" : \"Turn on\""),
-        "Mac Focus website preflight row must not keep generic Turn on copy."
-    )
-
-    let macSetupAttention = try section(
-        macFocus,
-        from: "private var macSetupAttention: MacSetupAttention? {",
-        to: "private var needsMacWebsiteBlockingSetup: Bool"
-    )
-    try requireContains(
-        macSetupAttention,
-        "actionTitle: macBlockingNeedsSignedBuild ? \"Set up Mac\" : (isTurningOnMacBlocking ? \"Turning on\" : \"Turn on Mac\")",
-        "Mac Focus setup attention row must name Mac instead of using generic Turn on."
-    )
-    try require(
-        !macSetupAttention.contains(": (isTurningOnMacBlocking ? \"Turning on\" : \"Turn on\""),
-        "Mac Focus setup attention row must not keep generic Turn on copy."
+        !macFocus.contains("private var macWebsiteFilterPreflightRow"),
+        "Mac Focus must not remount leftover website preflight rows."
     )
 
     try requireContains(
         macFocus,
-        "return isTurningOnMacBlocking ? \"Turning on\" : \"Turn on Mac\"",
-        "Mac Focus primary action must match the device-specific setup language before Focus can start."
+        "FocusStartRoutePlanner.startTitle(for: macStartRoute)",
+        "Mac Focus primary action must stay on the live start route."
+    )
+    try require(
+        !macFocus.contains("private var macSetupAttention"),
+        "Mac Focus must not remount leftover unused setup-attention chrome."
     )
     try require(
         !macFocus.contains("return isTurningOnMacBlocking ? \"Turning on\" : \"Turn on\"") &&

@@ -58,20 +58,20 @@ do {
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
     let linkMark = try section(brandIcon, from: "struct ReFocusLinkMark: View", to: "struct ReFocusTargetMark: View")
-    let targetMark = try section(brandIcon, from: "struct ReFocusTargetMark: View", to: "struct ReFocusPresetPackMark: View")
+    let targetMark = try section(brandIcon, from: "struct ReFocusTargetMark: View", to: "struct ReFocusTabMark: View")
     let premiumIcons = try section(iconography, from: "enum Premium {", to: "}")
 
     try requireContains(iconography, "static let websitePolicy = \"globe\"", "Setup website-list icons must use the familiar website symbol.")
     try requireContains(iconography, "static let policy = \"globe\"", "Website policy rows must use the familiar website symbol.")
     try requireContains(iconography, "static let websitePolicyEmpty = \"globe\"", "Premium empty website-list state must use the same website symbol.")
     try requireContains(iconography, "static let platformPrepared = \"checkmark.shield\"", "Prepared website blocking must use a protection-state mark, not a generic check circle.")
-    try requireContains(iconography, "static let policyPending = \"shield.slash\"", "Pending website blocking must use a clear not-protected mark.")
     try requireContains(iconography, "static let diagnostics = \"gearshape\"", "Diagnostics/fix states must use one clear fix icon.")
     try requireContains(premiumIcons, "static let diagnostics = \"gearshape\"", "Premium diagnostics/fix rows must not use a success-looking checkmark icon.")
     try requireContains(iconography, "static let proofRun = \"play.circle\"", "Starting a blocking proof should look like an action, not a completed check.")
-    try requireContains(premiumIcons, "static let startSetup = \"timer\"", "Premium Start Focus actions must use the Focus timer cue, not a completed-check icon.")
+    try requireContains(iconography, "static let focusStart = \"timer\"", "Start Focus actions must use the Focus timer cue, not a completed-check icon.")
     try requireContains(premiumIcons, "static let setupHandoff = \"doc.on.clipboard\"", "Premium setup handoff rows must use a copyable-handoff icon, not a completed-check icon.")
-    try require(!premiumIcons.contains("static let startSetup = \"checkmark.circle\""), "Premium Start Focus must not use a checkmark before focus actually starts.")
+    try require(!iconography.contains("static let policyPending"), "Leftover unused Website.policyPending stays deleted.")
+    try require(!premiumIcons.contains("static let startSetup"), "Leftover unused Premium.startSetup stays deleted.")
     try require(!premiumIcons.contains("static let setupHandoff = \"checkmark.circle\""), "Premium setup handoff must not look like a completed state.")
 
     try requireContains(linkMark, "case .websiteList:\n            return \"globe\"", "Shared website-list marks must use the familiar website symbol.")
@@ -79,14 +79,10 @@ do {
     try require(!linkMark.contains("return \"list.bullet.rectangle\""), "Website-list marks must not regress to the fussy list symbol.")
     try require(!targetMark.contains("return \"list.bullet.rectangle\""), "Website target marks must not regress to the fussy list symbol.")
 
-    for (name, text) in [
-        ("iOS Websites", websiteList),
-        ("macOS Websites", macWebsites),
-        ("Mac Focus", macFocus),
-        ("Settings", settings)
-    ] {
-        try requireContains(text, "ReFocusIconography.Website.policy", "\(name) must route website-list rows through the shared policy icon.")
-    }
+    try requireContains(settings, "ReFocusIconography.Website.policy", "Settings must route website-list rows through the shared policy icon.")
+    try requireContains(websiteList, "ReFocusIconography.Website.openDomain", "iOS Websites must use the shared open-domain icon.")
+    try requireContains(macWebsites, "ReFocusIconography.Website.openDomain", "macOS Websites must use the shared open-domain icon.")
+    try requireContains(macFocus, "FocusIdleView", "Mac Focus must mount the live idle instrument.")
 
     try require(
         paywall.contains("if premiumManager.isPremium {\n            ReFocusSharedListObject(size: 84, tone: .synced)") &&

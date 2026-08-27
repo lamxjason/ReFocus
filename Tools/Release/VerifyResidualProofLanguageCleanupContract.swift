@@ -44,10 +44,8 @@ do {
 
     try require(
         !websites.contains("ReFocus will update this list across devices when realtime is ready") &&
-            websites.contains("Saved here. Retry for \\(otherDeviceShortTitle).") &&
-            websites.contains("Saving sites.") &&
-            websites.contains("Open ReFocus on \\(otherDeviceShortTitle)."),
-        "Websites signed-in recovery copy must use direct save/open/retry states, not passive realtime-ready copy."
+            !websites.contains("savedWebsiteListSubtitle"),
+        "Leftover Sites list subtitle stays gone. Recovery is the live mismatch card, not leftover sign-in or retry chrome."
     )
 
     try require(
@@ -130,10 +128,10 @@ do {
             !macFocus.contains("Mac apps are ready.") &&
             !macFocus.contains("Saved sites selected.") &&
             !macFocus.contains("Mac apps selected.") &&
-            macFocus.contains("macStartBlockingPhrase(activeText: \"Blocking on Mac. Saved for iPhone.\", inactiveText: \"Start Focus to block here. Saved for iPhone.\")") &&
-            macFocus.contains("macStartBlockingPhrase(activeText: \"Sites blocking. Apps stay on Mac.\", inactiveText: \"Start Focus to block here. Apps stay on Mac.\")") &&
-            macFocus.contains("Apps stay on Mac."),
-        "Mac Focus hero selected-blocker copy must avoid ready language, reserve blocking language for active Focus, and use Start Focus copy before live blocking proof."
+            !macFocus.contains("private func macStartBlockingPhrase") &&
+            macFocus.contains("FocusIdleView(") &&
+            macFocus.contains("FocusStartRoutePlanner.startTitle(for: macStartRoute)"),
+        "Mac Focus start must stay on the live idle instrument and must not remount leftover unused ready or blocking-phrase chrome.")
     )
 
     try require(

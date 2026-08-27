@@ -33,10 +33,11 @@ final class SafariContentBlockerManager: ObservableObject {
     // MARK: - Public Methods
 
     /// Update the blocked domains list and notify Safari
-    func updateBlockedDomains(_ domains: Set<String>) async {
+    @discardableResult
+    func updateBlockedDomains(_ domains: Set<String>) async -> Bool {
         guard let containerURL = containerURL else {
             lastUpdateError = ContentBlockerError.appGroupNotFound
-            return
+            return false
         }
 
         let blockerListURL = containerURL.appendingPathComponent(blockerListFilename)
@@ -57,8 +58,10 @@ final class SafariContentBlockerManager: ObservableObject {
             try await reloadContentBlocker()
             try await refreshBlockerStatus()
             lastUpdateError = nil
+            return true
         } catch {
             lastUpdateError = error
+            return false
         }
     }
 
@@ -80,9 +83,59 @@ final class SafariContentBlockerManager: ObservableObject {
         }
     }
 
-    /// Clear all blocked domains
-    func clearBlockedDomains() async {
-        await updateBlockedDomains([])
+    // MARK: - Privacy-Safe Enforcement Reporting
+
+    func enforcementOutcome(
+        for domains: Set<String>
+    ) async -> LocalEnforcementLayerOutcome {
+        let targetCount = Set(
+            domains.map(BlockedWebsite.normalizeDomain).filter { !$0.isEmpty }
+        ).count
+
+        do {
+            try await refreshBlockerStatus()
+        } catch {
+            lastUpdateError = error
+        }
+
+        if let lastUpdateError {
+            return LocalEnforcementLayerOutcome(
+                targetCount: targetCount,
+                state: .failed,
+                reasonCode: lastUpdateError is ContentBlockerError
+                    ? .internalError
+                    : .safariExtensionDisabled
+            )
+        }
+        guard targetCount > 0 else {
+            return blockedDomainCount == 0
+                ? .inactive()
+                : LocalEnforcementLayerOutcome(
+                    targetCount: 0,
+                    state: .failed,
+                    reasonCode: .policyMismatch
+                )
+        }
+        guard isEnabled else {
+            return LocalEnforcementLayerOutcome(
+                targetCount: targetCount,
+                state: .failed,
+                reasonCode: .safariExtensionDisabled
+            )
+        }
+        guard blockedDomainCount == targetCount else {
+            return LocalEnforcementLayerOutcome(
+                targetCount: targetCount,
+                state: .degraded,
+                reasonCode: .policyMismatch
+            )
+        }
+
+        return LocalEnforcementLayerOutcome(
+            targetCount: targetCount,
+            state: .active,
+            reasonCode: .none
+        )
     }
 
     // MARK: - Private Methods

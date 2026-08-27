@@ -1,5 +1,23 @@
 import Foundation
 
+enum FocusSessionEndReason: String, Codable, Sendable {
+    case expired = "natural_expiry"
+    case userEnded = "user_ended"
+    case shortcut
+    case controlCenter = "control_center"
+    case liveActivity = "live_activity"
+    case deepLink = "deep_link"
+    case watch
+    case emergencyExit = "emergency_exit"
+    case signedOut = "signed_out"
+    case subscriptionChanged = "subscription_changed"
+    case enforcementRecovery = "enforcement_recovery"
+
+    var recordsCompletedFocus: Bool {
+        self == .expired
+    }
+}
+
 /// Represents a completed or in-progress focus session
 struct FocusSession: Codable, Identifiable, Sendable {
     let id: UUID
@@ -15,6 +33,11 @@ struct FocusSession: Codable, Identifiable, Sendable {
     let blockedWebsites: [String]  // Actual domains that were blocked
     let modeName: String?          // Focus mode used for this session
     let isHardMode: Bool           // Whether strict/hard mode was active
+    var completionReason: FocusSessionEndReason?
+    var finalizedAt: Date?
+    /// `.active` only when a platform receipt confirmed enforcement for this session.
+    /// Missing (legacy / server rows) is treated as unproven — focused, not protected.
+    var enforcementOverallState: EnforcementState?
     let createdAt: Date
 
     enum CodingKeys: String, CodingKey {
@@ -31,6 +54,9 @@ struct FocusSession: Codable, Identifiable, Sendable {
         case blockedWebsites = "blocked_websites"
         case modeName = "mode_name"
         case isHardMode = "is_hard_mode"
+        case completionReason = "completion_reason"
+        case finalizedAt = "finalized_at"
+        case enforcementOverallState = "enforcement_overall_state"
         case createdAt = "created_at"
     }
 
@@ -48,6 +74,9 @@ struct FocusSession: Codable, Identifiable, Sendable {
         blockedWebsites: [String] = [],
         modeName: String? = nil,
         isHardMode: Bool = false,
+        completionReason: FocusSessionEndReason? = nil,
+        finalizedAt: Date? = nil,
+        enforcementOverallState: EnforcementState? = nil,
         createdAt: Date = Date()
     ) {
         self.id = id
@@ -57,12 +86,15 @@ struct FocusSession: Codable, Identifiable, Sendable {
         self.endTime = endTime
         self.plannedDurationSeconds = plannedDurationSeconds
         self.actualDurationSeconds = actualDurationSeconds
-        self.wasCompleted = wasCompleted
+        self.wasCompleted = completionReason?.recordsCompletedFocus ?? wasCompleted
         self.blockedWebsiteCount = blockedWebsiteCount
         self.blockedAppCount = blockedAppCount
         self.blockedWebsites = blockedWebsites
         self.modeName = modeName
         self.isHardMode = isHardMode
+        self.completionReason = completionReason
+        self.finalizedAt = finalizedAt
+        self.enforcementOverallState = enforcementOverallState
         self.createdAt = createdAt
     }
 
@@ -76,20 +108,26 @@ struct FocusSession: Codable, Identifiable, Sendable {
         endTime = try container.decodeIfPresent(Date.self, forKey: .endTime)
         plannedDurationSeconds = try container.decode(Int.self, forKey: .plannedDurationSeconds)
         actualDurationSeconds = try container.decodeIfPresent(Int.self, forKey: .actualDurationSeconds)
-        wasCompleted = try container.decodeIfPresent(Bool.self, forKey: .wasCompleted) ?? false
+        let encodedCompletion = try container.decodeIfPresent(Bool.self, forKey: .wasCompleted) ?? false
         blockedWebsiteCount = try container.decodeIfPresent(Int.self, forKey: .blockedWebsiteCount) ?? 0
         blockedAppCount = try container.decodeIfPresent(Int.self, forKey: .blockedAppCount) ?? 0
         blockedWebsites = try container.decodeIfPresent([String].self, forKey: .blockedWebsites) ?? []
         modeName = try container.decodeIfPresent(String.self, forKey: .modeName)
         isHardMode = try container.decodeIfPresent(Bool.self, forKey: .isHardMode) ?? false
+        completionReason = try container.decodeIfPresent(
+            FocusSessionEndReason.self,
+            forKey: .completionReason
+        )
+        finalizedAt = try container.decodeIfPresent(Date.self, forKey: .finalizedAt)
+        enforcementOverallState = try container.decodeIfPresent(
+            EnforcementState.self,
+            forKey: .enforcementOverallState
+        )
+        wasCompleted = completionReason?.recordsCompletedFocus ?? encodedCompletion
         createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? startTime
     }
 
     // MARK: - Computed Properties
-
-    var isCompleted: Bool {
-        endTime != nil
-    }
 
     var duration: TimeInterval {
         if let actual = actualDurationSeconds {
@@ -108,24 +146,14 @@ struct FocusSession: Codable, Identifiable, Sendable {
         return "\(minutes) min"
     }
 
-    var successRate: Double {
-        guard let actual = actualDurationSeconds, plannedDurationSeconds > 0 else { return 0 }
-        return min(1.0, Double(actual) / Double(plannedDurationSeconds))
-    }
-
-    var formattedDate: String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return formatter.string(from: startTime)
-    }
-
     // MARK: - Mutations
 
     mutating func complete() {
         let now = Date()
         endTime = now
         actualDurationSeconds = Int(now.timeIntervalSince(startTime))
+        completionReason = .expired
+        finalizedAt = now
         wasCompleted = true
     }
 
@@ -133,6 +161,14 @@ struct FocusSession: Codable, Identifiable, Sendable {
         let now = Date()
         endTime = now
         actualDurationSeconds = Int(now.timeIntervalSince(startTime))
+        completionReason = .userEnded
+        finalizedAt = now
         wasCompleted = false
+    }
+
+    func withEnforcementOverallState(_ state: EnforcementState?) -> FocusSession {
+        var copy = self
+        copy.enforcementOverallState = state
+        return copy
     }
 }

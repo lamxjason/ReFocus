@@ -36,7 +36,6 @@ func requireAbsent(_ source: String, _ forbidden: [String], _ message: String) t
 }
 
 let settings = try source("ReFocus/Features/RegretPrevention/RegretWindowsSettingsView.swift")
-let overlay = try source("ReFocus/Features/RegretPrevention/RegretPreventionView.swift")
 let settingsRoot = try source("ReFocus/Features/Settings/SettingsView.swift")
 let principles = try source("PRODUCT_PRINCIPLES.md")
 let status = try source("DEVELOPMENT_STATUS.md")
@@ -84,21 +83,6 @@ try requireAbsent(
 )
 
 try require(
-    overlay.contains("Guard time") &&
-        overlay.contains("Blocks are on") &&
-        overlay.contains("This guard time is scheduled.") &&
-        overlay.contains("Keep Guard On") &&
-        overlay.contains("Blocks stay on"),
-    "Active guard overlay must use the same simple language as settings."
-)
-
-try requireAbsent(
-    overlay,
-    ["Protected window", "Turn Off Protection", "Keep Protection On", "I Understand", "End Protection Early"],
-    "Active guard overlay must avoid the old protection-window and generic acknowledgment labels."
-)
-
-try require(
     settingsRoot.contains("title: \"Guard times\"") &&
         settingsRoot.contains("Late night and after-focus blocks") &&
         settingsRoot.contains("guard time\\(regretManager.config.enabledWindows.count == 1 ? \"\" : \"s\")"),
@@ -134,4 +118,4 @@ try require(
     "MOBBIN_REFERENCES.md must tie Guard times to the inspected Opal row/list references."
 )
 
-print("Guard times simplicity verified: settings, overlay, Settings row, Mobbin refs, and ledgers use simple row-first language.")
+print("Guard times simplicity verified: settings, Settings row, Mobbin refs, and ledgers use simple row-first language. The unused overlay is gone.")

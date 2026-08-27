@@ -56,41 +56,21 @@ do {
         ("MacWebsitesView", macWebsites)
     ] {
         try require(
-            text.contains("Text(\"Distracting sites\")"),
+            text.contains("WebsiteInteriorHonestyPlanner.title"),
             "\(name) must lead with the saved object, not the sync mechanism."
-        )
-        try require(
-            text.contains("Add sites to block."),
-            "\(name) must explain the empty website state as one direct action."
-        )
-        try require(
-            text.contains("Sign in once. These sites appear on Mac and iPhone.") ||
-                text.contains("Sign in for Mac and iPhone.") ||
-                text.contains("Start Focus to block here. Sign in for Mac too.") ||
-                text.contains("Sign in with Apple on Mac and iPhone.") ||
-                text.contains("Sign in to use saved sites on iPhone."),
-            "\(name) must make account setup feel like one plain saved-site step."
-        )
-        try require(
-            text.contains("See yearly plan for saved sites on Mac and iPhone.") ||
-                text.contains("Start Focus here. See plan for Mac and iPhone.") ||
-                text.contains("Start Focus to block here. See plan for Mac too.") ||
-                text.contains("$99/year. Mac and iPhone.") ||
-                text.contains("Add sites once. They appear on Mac and iPhone."),
-            "\(name) must describe premium website sync as one upgrade tied to saved sites."
-        )
-        try require(
-            text.contains("Saved sites on Mac and iPhone.") &&
-                !text.contains("App selections sync between Mac and iPhone."),
-            "\(name) must state the paid cross-device value without implying app selections sync."
         )
         try require(
             text.contains("Text(\"Sites\")"),
             "\(name) must label saved domains in user language instead of website-list architecture."
         )
         try require(
-            text.contains("Saved on Mac and iPhone."),
-            "\(name) must reserve the Mac and iPhone saved claim for proof-ready state."
+            !text.contains("savedWebsiteListSubtitle") &&
+                !text.contains("App selections sync between Mac and iPhone.") &&
+                !text.contains("syncRetryError") &&
+                !text.contains("recordWebsiteSyncReceipt") &&
+                !text.contains("leftoverReceiptReadyTitle") &&
+                !text.contains("currentWebsiteSyncReceiptStatusTitle"),
+            "\(name) leftover list subtitle stays gone. Leftover unused local syncRetryError stays gone. Leftover unused Sites receipt recording stays gone. A match is not a Mac-and-iPhone receipt. Blocks still shows its own copy."
         )
 
         let commandSubtitle = try section(
@@ -99,9 +79,7 @@ do {
             to: "private var displayedWebsiteCount: Int"
         )
         try require(
-                commandSubtitle.contains("Add sites to block.") &&
-                commandSubtitle.contains("Saved. Focus is off.") &&
-                commandSubtitle.contains("Blocking during Focus.") &&
+                commandSubtitle.contains("WebsiteInteriorHonestyPlanner.subtitle") &&
                 !commandSubtitle.contains("Saved here. Sign in to share.") &&
                 !commandSubtitle.contains("Saved here. Upgrade for Mac and iPhone.") &&
                 !commandSubtitle.contains("Saved here. Upgrade") &&
@@ -110,28 +88,16 @@ do {
                 !commandSubtitle.contains("Sign in once so Mac and iPhone use these sites.") &&
                 !commandSubtitle.contains("Choose the saved sites to use on Mac and iPhone.") &&
                 !commandSubtitle.contains("One website list"),
-            "\(name) command subtitle must not fall back to architecture or vague failed-save copy."
-        )
-
-        let savedListSubtitle = try section(
-            text,
-            from: "private var savedWebsiteListSubtitle: String {",
-            to: "// MARK: - Website List"
-        )
-        try require(
-            savedListSubtitle.contains("return \"\""),
-            "\(name) saved-list subtitle must stay quiet when the ready state is already clear."
+            "\(name) command subtitle must use the honesty planner and must not fall back to architecture copy."
         )
     }
 
     try require(
-            websiteList.contains("Preview. Blocking works on iPhone or Mac.") &&
             websiteList.contains("Start Focus when ready.") &&
-            websiteList.contains("if isIOSSimulatorBuild { return \"Start Focus\" }") &&
-            websiteList.contains("if isIOSSimulatorBuild { return \"Start\" }") &&
-            websiteList.contains("private var shouldShowWebsiteCountBadge: Bool") &&
-            websiteList.contains("displayedWebsiteCount > 1") &&
-            websiteList.contains("Preview only") &&
+            websiteList.contains("WebsiteInteriorHonestyPlanner") &&
+            !websiteList.contains("websiteBlockingTestRow") &&
+            !websiteList.contains("private var shouldShowWebsiteCountBadge: Bool") &&
+            !websiteList.contains("websiteListCountBadge") &&
             !websiteList.contains("Test on iPhone") &&
             !websiteList.contains("Set up iPhone") &&
             !websiteList.contains("Use iPhone") &&

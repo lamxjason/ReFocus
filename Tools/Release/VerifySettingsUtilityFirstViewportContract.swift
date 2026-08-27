@@ -67,11 +67,13 @@ do {
             settings.contains("settingsEssentialsSection") &&
             settings.contains("settingsListGroup") &&
             settings.contains("syncHealthDetailsSection") &&
-            settings.contains("premiumSection") &&
+            !settings.contains("private var premiumSection") &&
+            settings.contains("calmAccountEssentialsStack") &&
+            settings.contains("premiumSubscriptionControlPanel") &&
             settings.contains("accountSection") &&
             settings.contains("featuresSection") &&
             !settings.contains("syncHealthControlRoom"),
-        "Settings must keep one grouped Mac/iPhone essentials list, account, device sync, and feature controls reachable without the old duplicate control-room card."
+        "Settings must keep one grouped Mac/iPhone essentials list, account, device sync, and feature controls reachable without the leftover unused premiumSection wrapper or the old duplicate control-room card."
     )
 
     try requireOrder(
@@ -90,7 +92,6 @@ do {
         essentialsSection,
         [
             "settingsCommandHeader",
-            "premiumSubscriptionControlPanel",
             "syncHealthDetailsSection",
             "minimalModeSettingsRow",
             "notificationsSettingsRow"

@@ -51,10 +51,12 @@ let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
 let linkMark = try section(brandIcon, from: "struct ReFocusLinkMark: View", to: "struct ReFocusTargetMark: View")
-let targetMark = try section(brandIcon, from: "struct ReFocusTargetMark: View", to: "struct ReFocusPresetPackMark: View")
+let targetMark = try section(brandIcon, from: "struct ReFocusTargetMark: View", to: "struct ReFocusTabMark: View")
 
 try requireContains(linkMark, "return \"globe\"", "The Mac/iPhone shared-list hero must use the familiar website mark.")
-try requireContains(linkMark, "return \"macbook.and.iphone\"", "The device fallback mark must use the native Mac+iPhone symbol.")
+try require(!linkMark.contains("return \"macbook.and.iphone\""), "Leftover unused devices pair glyph stays deleted.")
+try requireContains(linkMark, "return \"iphone\"", "iPhone marks must use the native iPhone symbol.")
+try requireContains(linkMark, "return \"laptopcomputer\"", "Mac marks must use the native Mac symbol.")
 try require(!linkMark.contains("ReFocusBlockedListGlyph("), "Small shared-list marks must not use the fussy drawn website-list glyph.")
 try require(!linkMark.contains("ReFocusDevicePairGlyph("), "Small shared-list marks must not use miniature drawn device-pair art.")
 

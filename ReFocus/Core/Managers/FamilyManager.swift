@@ -144,7 +144,7 @@ final class FamilyManager: ObservableObject {
         switch change {
         case .insert(let action):
             // New lock request - check if it's for us
-            if let lock = try? action.decodeRecord(as: AccountabilityLockRow.self, decoder: JSONDecoder()) {
+            if let lock = try? action.decodeRecord(as: AccountabilityLockRow.self, decoder: RealtimeJSONDecoder.decoder) {
                 if lock.targetUserId == userId && lock.status == "pending" {
                     pendingLocks.append(lock.toLock())
                     // Send notification for new lock request
@@ -157,7 +157,7 @@ final class FamilyManager: ObservableObject {
             }
         case .update(let action):
             // Lock status changed
-            if let lock = try? action.decodeRecord(as: AccountabilityLockRow.self, decoder: JSONDecoder()) {
+            if let lock = try? action.decodeRecord(as: AccountabilityLockRow.self, decoder: RealtimeJSONDecoder.decoder) {
                 // Remove from pending if no longer pending
                 pendingLocks.removeAll { $0.id == lock.id }
 
@@ -237,7 +237,7 @@ final class FamilyManager: ObservableObject {
 
     func createFamilyGroup(name: String) async throws -> FamilyGroup {
         let userId = try supabase.requireUserId()
-        guard premium.isPremium else {
+        guard premium.canUsePremiumSync else {
             throw FamilyError.premiumRequired
         }
 
@@ -336,21 +336,6 @@ final class FamilyManager: ObservableObject {
         pendingLocks = []
         activeLocks = []
         activityFeed = []
-    }
-
-    func removeMember(_ memberId: UUID) async throws {
-        guard isOwner, let group = familyGroup else {
-            throw FamilyError.notAuthorized
-        }
-
-        try await supabase.client
-            .from("family_members")
-            .delete()
-            .eq("family_group_id", value: group.id.uuidString)
-            .eq("user_id", value: memberId.uuidString)
-            .execute()
-
-        await fetchFamilyGroup()
     }
 
     // MARK: - Accountability Locks
@@ -453,6 +438,12 @@ final class FamilyManager: ObservableObject {
                 .value
 
             activeLocks = active.map { $0.toLock() }.filter { $0.isActive }
+
+            if let lock = activeLocks.first {
+                onFamilyLockActivated?(lock)
+            } else {
+                onFamilyLockDeactivated?()
+            }
             
             // Check for and clean up any expired locks
             await checkExpiredLocks()
@@ -536,13 +527,6 @@ final class FamilyManager: ObservableObject {
                 "description": description
             ])
             .execute()
-    }
-
-    // Post session completion to family feed
-    func notifySessionCompleted(durationMinutes: Int) async {
-        guard isInFamily else { return }
-        try? await postActivity(.sessionCompleted, description: "completed a \(durationMinutes)-minute focus session")
-        await fetchActivityFeed()
     }
 
     // MARK: - Helpers

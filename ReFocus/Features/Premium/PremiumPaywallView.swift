@@ -6,8 +6,52 @@ import UIKit
 import AppKit
 #endif
 
+/// Ink-on-paper Premium primary CTA fill — light decision on the dark calm shell.
+private enum PremiumPaywallCTAChrome {
+    static let primaryFill = LinearGradient(
+        colors: [
+            DesignSystem.Colors.textPrimary,
+            DesignSystem.Colors.brand.opacity(0.92)
+        ],
+        startPoint: .topLeading,
+        endPoint: .bottomTrailing
+    )
+}
+
+/// Global App Store price voice for the yearly plan.
+/// USD keeps the calm `$99/year` brand line; other storefronts keep StoreKit's localized display.
+enum PremiumPriceVoice {
+    static func formattedYearlyPrice(for product: Product) -> String {
+        let display = product.displayPrice
+        let normalized = display.replacingOccurrences(of: " ", with: "")
+        if normalized.hasPrefix("$") {
+            if normalized == "$99" || normalized.hasPrefix("$99.00") || normalized.hasPrefix("$99.99") {
+                return "$99/year"
+            }
+        }
+        if display.localizedCaseInsensitiveContains("year") {
+            return display
+        }
+        return "\(display)/year"
+    }
+
+    static func subscribeYearlyTitle(for product: Product) -> String {
+        "Subscribe for \(formattedYearlyPrice(for: product))"
+    }
+}
+
+private enum PurchaseTrustEvent {
+    case purchaseVerified(Date)
+    case purchaseMissing(Date)
+    case restoreVerified(Date)
+    case restoreMissing(Date)
+    case restoreCheckFailed(Date)
+    case restoreAccountMismatch(Date)
+}
+
 struct PremiumPaywallView: View {
     @Environment(\.dismiss) var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var premiumManager = PremiumManager.shared
     @StateObject private var supabaseManager = SupabaseManager.shared
     @StateObject private var syncCoordinator = SyncCoordinator.shared
@@ -28,12 +72,27 @@ struct PremiumPaywallView: View {
     @State private var restoreCompletedAt: Date?
     @State private var restoreCheckedAt: Date?
     @State private var restoreMissingAt: Date?
+    @State private var restoreCheckFailedAt: Date?
+    @State private var latestPurchaseTrustEvent: PurchaseTrustEvent?
     @State private var productCatalogReportCopiedAt: Date?
     @State private var premiumSetupHandoffCopiedAt: Date?
     @State private var premiumMacBlockingFixCopiedAt: Date?
     @State private var isShowingProductCatalogHelp = false
+    @State private var lastProductRetryFailed = false
     @State private var isTurningOnMacWebsiteBlocking = false
+    @State private var showingPurchaseAccountSetup = false
+    @State private var pendingPurchaseProductID: String?
     private let supportEmailAddress = "support@refocus.app"
+    private let onVerifiedPurchase: (() -> Void)?
+    private let rendersInlineForQASnapshot: Bool
+
+    init(
+        onVerifiedPurchase: (() -> Void)? = nil,
+        rendersInlineForQASnapshot: Bool = false
+    ) {
+        self.onVerifiedPurchase = onVerifiedPurchase
+        self.rendersInlineForQASnapshot = rendersInlineForQASnapshot
+    }
 
     private var currentDeviceName: String {
         #if os(macOS)
@@ -52,85 +111,100 @@ struct PremiumPaywallView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ZStack {
-                DesignSystem.Colors.background
-                    .ignoresSafeArea()
-
-                premiumBackgroundWash
-                    .ignoresSafeArea()
-
-                ScrollView {
-                    VStack(spacing: DesignSystem.Spacing.md) {
-                        headerSection
-                            .padding(.top, DesignSystem.Spacing.sm)
-
-                        if premiumManager.isPremium {
-                            premiumSetupSection
-                        } else if !premiumManager.products.isEmpty {
-                            productsSection
-                        } else if premiumManager.isLoading {
-                            productsLoadingSection
-                        } else {
-                            productsUnavailableSection
-                        }
-
-                        if let error = premiumManager.purchaseError {
-                            purchaseErrorSection(error)
-                        }
-
-                        if let syncError = premiumManager.syncActivationError, !premiumManager.isPremium {
-                            syncActivationErrorSection(syncError)
-                        }
-
-                        restoreButton
-
-                        termsSection
-                    }
-                    .padding(DesignSystem.Spacing.lg)
-                }
+        Group {
+            #if os(macOS) && DEBUG
+            if rendersInlineForQASnapshot {
+                paywallSurface
+            } else {
+                paywallNavigationContainer
             }
-            .navigationTitle(premiumManager.isPremium ? "Plan" : "")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
+            #else
+            paywallNavigationContainer
             #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button {
-                        dismiss()
-                    } label: {
-                        Image(systemName: ReFocusIconography.Premium.dismiss)
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    }
-                }
-            }
         }
+        .preferredColorScheme(.dark)
         #if os(iOS)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
         .presentationBackground(DesignSystem.Colors.background)
         #endif
+        .sheet(isPresented: $showingPurchaseAccountSetup) {
+            SyncSignInSheet(
+                allowsAccountSetupBeforePremium: true,
+                onSetupComplete: continuePendingPurchaseAfterSignIn
+            )
+        }
+        .transaction { transaction in
+            if reduceMotion {
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+        }
+    }
+
+    private var paywallNavigationContainer: some View {
+        NavigationStack {
+            paywallSurface
+                .navigationTitle(premiumManager.isPremium ? "Plan" : "")
+                #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+                #endif
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button {
+                            dismiss()
+                        } label: {
+                            Image(systemName: ReFocusIconography.Premium.dismiss)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        }
+                    }
+                }
+        }
+    }
+
+    private var paywallSurface: some View {
+        ZStack {
+            DesignSystem.Colors.background
+                .ignoresSafeArea()
+
+            ScrollView {
+                VStack(spacing: DesignSystem.Spacing.md) {
+                    headerSection
+                        .padding(.top, DesignSystem.Spacing.sm)
+
+                    if !premiumManager.isPremium {
+                        premiumTrustTimeline
+                    }
+
+                    if premiumManager.isPremium {
+                        premiumSetupSection
+                    } else if !premiumManager.products.isEmpty {
+                        productsSection
+                    } else if premiumManager.isLoading {
+                        productsLoadingSection
+                    } else {
+                        productsUnavailableSection
+                    }
+
+                    if let error = premiumManager.purchaseError {
+                        purchaseErrorSection(error)
+                    }
+
+                    if let syncError = premiumManager.syncActivationError, !premiumManager.isPremium {
+                        syncActivationErrorSection(syncError)
+                    }
+
+                    restoreButton
+
+                    termsSection
+                }
+                .padding(DesignSystem.Spacing.lg)
+            }
+        }
     }
 
     // MARK: - Header
-
-    private var premiumBackgroundWash: some View {
-        VStack(spacing: 0) {
-            LinearGradient(
-                colors: [
-                    DesignSystem.Colors.backgroundElevated.opacity(0.82),
-                    DesignSystem.Colors.backgroundSubtle.opacity(0.48),
-                    DesignSystem.Colors.background.opacity(0)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .frame(height: 280)
-
-            Spacer(minLength: 0)
-        }
-    }
 
     private var headerSection: some View {
         VStack(spacing: premiumManager.isPremium ? DesignSystem.Spacing.sm : DesignSystem.Spacing.md) {
@@ -141,7 +215,7 @@ struct PremiumPaywallView: View {
 
             VStack(spacing: DesignSystem.Spacing.sm) {
                 Text(premiumHeaderTitle)
-                    .font(.system(size: premiumManager.isPremium ? 25 : 29, weight: .semibold))
+                    .font(.system(size: premiumManager.isPremium ? 25 : 30, weight: .semibold, design: .rounded))
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
@@ -178,6 +252,54 @@ struct PremiumPaywallView: View {
         return "Add sites once. Start Focus on Mac or iPhone."
     }
 
+    /// Opal-style trust framing without inventing a free trial — what unlocks
+    /// today, what sync does, and when renewal happens.
+    private var premiumTrustTimeline: some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+            trustTimelineRow(
+                icon: ReFocusIconography.Premium.cloudBoundary,
+                title: "Today: unlock sync",
+                detail: "Save sites once and use them on Mac and iPhone."
+            )
+            trustTimelineRow(
+                icon: ReFocusIconography.Premium.deviceSync,
+                title: "During Focus: same blocks",
+                detail: "Start a session on either device. Blocking stays local and private."
+            )
+            trustTimelineRow(
+                icon: ReFocusIconography.Premium.purchasePending,
+                title: "Renewal: billed by Apple",
+                detail: "Cancel anytime in Settings. No surprise trial charge — you subscribe now."
+            )
+        }
+        .padding(DesignSystem.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg, elevated: true, shadowRadius: 14)
+    }
+
+    private func trustTimelineRow(icon: String, title: String, detail: String) -> some View {
+        HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
+            Image(systemName: icon)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(DesignSystem.Colors.brand)
+                .frame(width: 28, height: 28)
+                .background {
+                    Circle()
+                        .fill(DesignSystem.Colors.backgroundElevated)
+                }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+                Text(detail)
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+
     private var savedWebsiteCount: Int {
         websiteSyncManager.blockedWebsites.count
     }
@@ -189,7 +311,8 @@ struct PremiumPaywallView: View {
     // MARK: - Products
 
     private var productsSection: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+        // Calm paywall density: annual leads; Monthly option sits as a quieter secondary card.
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             if let primarySubscriptionProduct {
                 ProductRow(
                     product: primarySubscriptionProduct,
@@ -219,7 +342,7 @@ struct PremiumPaywallView: View {
 
             premiumPurchaseNextStepPreview
 
-            if purchasingProductID != nil || isRestoringPurchases || purchaseCompletedAt != nil || purchaseMissingAt != nil || restoreCompletedAt != nil || restoreMissingAt != nil {
+            if purchasingProductID != nil || isRestoringPurchases || latestPurchaseTrustEvent != nil {
                 purchaseTrustStatusStrip
             }
         }
@@ -240,30 +363,28 @@ struct PremiumPaywallView: View {
             Image(systemName: purchaseTrustStatusIcon)
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(purchaseTrustStatusColor)
-                .frame(width: 26, height: 26)
+                .frame(width: 28, height: 28)
                 .background {
-                    RoundedRectangle(cornerRadius: 8)
+                    Circle()
                         .fill(purchaseTrustStatusColor.opacity(0.12))
                 }
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text("App Store")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(DesignSystem.Typography.captionMedium)
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
 
                 Text(purchaseTrustStatusText)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(DesignSystem.Typography.caption)
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: 0)
         }
-        .padding(DesignSystem.Spacing.sm)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundSubtle)
-        }
+        .padding(DesignSystem.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 
     private var premiumPurchaseNextStepPreview: some View {
@@ -312,7 +433,9 @@ struct PremiumPaywallView: View {
 
             Button {
                 Task {
+                    lastProductRetryFailed = false
                     await premiumManager.loadProducts()
+                    lastProductRetryFailed = premiumManager.products.isEmpty
                 }
             } label: {
                 HStack(spacing: 7) {
@@ -324,18 +447,21 @@ struct PremiumPaywallView: View {
 
                     Text(isLoading ? "Loading yearly plan" : "See yearly plan")
                 }
-                .font(DesignSystem.Typography.button)
-                .foregroundStyle(DesignSystem.Colors.background)
-                .frame(maxWidth: .infinity)
-                .frame(height: DesignSystem.Sizes.buttonHeight)
-                .background {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                        .fill(premiumPrimaryActionFill)
-                }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PremiumPrimaryCTAButtonStyle(fill: premiumPrimaryActionFill))
             .disabled(isLoading)
             .accessibilityValue(isLoading ? "Loading Apple subscription" : "Available")
+
+            if let retryCaption = PaywallProductRetryCopyPolicy.caption(
+                didRetryFail: lastProductRetryFailed,
+                isLoading: isLoading
+            ) {
+                Text(retryCaption)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityLabel(retryCaption)
+            }
 
             premiumPurchaseNextStepPreview
 
@@ -442,40 +568,17 @@ struct PremiumPaywallView: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
-        .padding(DesignSystem.Spacing.sm)
-        .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(DesignSystem.Colors.backgroundCard)
-
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                DesignSystem.Colors.backgroundCardHover.opacity(0.54),
-                                DesignSystem.Colors.backgroundCard.opacity(0)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            }
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .padding(DesignSystem.Spacing.md)
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.md,
+            elevated: true,
+            shadowRadius: 16
+        )
     }
 
+    /// Ink-on-paper Premium action fill — light decision on the dark calm shell.
     private var premiumPrimaryActionFill: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color(hex: "101114"),
-                Color(hex: "1D2638")
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+        PremiumPaywallCTAChrome.primaryFill
     }
 
     private func productCatalogActionLabel(_ title: String, icon: String) -> some View {
@@ -519,18 +622,57 @@ struct PremiumPaywallView: View {
                 await restoreOrRefreshPurchases()
             }
         } label: {
-            HStack(spacing: DesignSystem.Spacing.xs) {
-                if isRestoringPurchases {
-                    ProgressView()
-                        .controlSize(.small)
+            HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
+                Group {
+                    if isRestoringPurchases {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: ReFocusIconography.Website.restorePolicy)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.brand)
+                    }
+                }
+                .frame(width: 28, height: 28)
+                .background {
+                    Circle()
+                        .fill(DesignSystem.Colors.backgroundElevated)
                 }
 
-                Text(isRestoringPurchases ? "Checking purchase" : (premiumManager.isPremium ? "Check purchase" : "Restore purchase"))
-                    .font(DesignSystem.Typography.callout)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(isRestoringPurchases ? "Checking purchase" : (premiumManager.isPremium ? "Check purchase" : "Restore purchase"))
+                        .font(DesignSystem.Typography.captionMedium)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                    Text(restorePurchaseDetailText)
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 0)
             }
-            .foregroundStyle(DesignSystem.Colors.textSecondary)
+            .padding(DesignSystem.Spacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
         }
+        .buttonStyle(.plain)
         .disabled(premiumManager.isLoading || isRestoringPurchases || purchasingProductID != nil)
+        .accessibilityLabel(
+            isRestoringPurchases
+                ? "Checking purchase"
+                : (premiumManager.isPremium ? "Check purchase" : "Restore purchase")
+        )
+    }
+
+    private var restorePurchaseDetailText: String {
+        if isRestoringPurchases {
+            return "Talking to the App Store."
+        }
+        if premiumManager.isPremium {
+            return "Refresh Premium for this Apple ID."
+        }
+        return "Already on Premium? Refresh with this Apple ID."
     }
 
     // MARK: - Premium Setup
@@ -566,14 +708,7 @@ struct PremiumPaywallView: View {
             }
         }
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg, elevated: true, shadowRadius: 14)
     }
 
     @ViewBuilder
@@ -801,10 +936,19 @@ struct PremiumPaywallView: View {
                     icon: contentBlocker.isEnabled ? ReFocusIconography.Premium.safariPrepared : ReFocusIconography.Premium.safari,
                     title: "Safari",
                     detail: contentBlocker.isEnabled
-                        ? "Safari can block saved sites during Focus."
+                        ? FocusHeroHonestyPlanner.safariRulesSurfaceDetail(
+                            premiumSafariDiagnosticsStatus
+                        )
                         : "Turn on Safari before saved sites can block here.",
-                    status: contentBlocker.isEnabled ? "Enabled" : "Settings",
-                    color: contentBlocker.isEnabled ? DesignSystem.Colors.positive : DesignSystem.Colors.warning
+                    status: contentBlocker.isEnabled
+                        ? FocusHeroHonestyPlanner.safariRulesSurfaceStatus(
+                            premiumSafariDiagnosticsStatus
+                        )
+                        : "Settings",
+                    color: FocusHeroHonestyPlanner.safariLaunchReadinessMayCount(
+                        safariEnabled: contentBlocker.isEnabled,
+                        diagnosticsStatus: premiumSafariDiagnosticsStatus
+                    ) ? DesignSystem.Colors.positive : DesignSystem.Colors.warning
                 )
                 #elseif os(macOS)
                 premiumSetupStepRow(
@@ -1075,27 +1219,6 @@ struct PremiumPaywallView: View {
         return "Start Focus"
     }
 
-    private var premiumSetupNextStepTitle: String {
-        if !supabaseManager.isAuthenticated {
-            return "Sign in"
-        }
-
-        if !isPremiumSetupComplete {
-            return "Save on \(currentDeviceName)"
-        }
-
-        if shouldAddPremiumWebsites { return "Add sites" }
-
-        #if os(iOS)
-        if shouldTurnOnPremiumSafari { return "Turn on Safari" }
-        #elseif os(macOS)
-        if shouldFixPremiumMacBlocking { return "Set up Mac" }
-        if shouldTurnOnPremiumMacBlocking { return "Turn on Mac" }
-        #endif
-
-        return "Set up first focus"
-    }
-
     private var premiumSetupNextActionTitle: String {
         if isTurningOnMacWebsiteBlocking {
             return "Turning on"
@@ -1199,12 +1322,17 @@ struct PremiumPaywallView: View {
         if blockEnforcementManager.isScreenTimeAuthorized { count += 1 }
         if blockEnforcementManager.localAppSelection.hasSelections { count += 1 }
         if !websiteSyncManager.blockedWebsites.isEmpty { count += 1 }
-        if contentBlocker.isEnabled { count += 1 }
+        if FocusHeroHonestyPlanner.safariLaunchReadinessMayCount(
+            safariEnabled: contentBlocker.isEnabled,
+            diagnosticsStatus: premiumSafariDiagnosticsStatus
+        ) { count += 1 }
         #elseif os(macOS)
         if macAppBlocker.hasAccessibilityPermission { count += 1 }
         if !macAppBlocker.blockedApps.isEmpty { count += 1 }
         if !websiteSyncManager.blockedWebsites.isEmpty { count += 1 }
-        if networkManager.isEnabled { count += 1 }
+        if FocusHeroHonestyPlanner.macFilterLaunchReadinessMayCount(
+            premiumMacFilterDiagnosticsStatus
+        ) { count += 1 }
         #endif
         return count
     }
@@ -1222,6 +1350,16 @@ struct PremiumPaywallView: View {
     }
 
     #if os(iOS)
+    private var premiumSafariDiagnosticsStatus: String {
+        FocusHeroHonestyPlanner.safariRulesStatus(
+            savedHostCount: websiteSyncManager.blockedWebsites.count,
+            writtenRuleCount: contentBlocker.blockedDomainCount,
+            compiledHostCount: blockEnforcementManager.compiledWebsiteDomains.count,
+            safariEnabled: contentBlocker.isEnabled,
+            shouldBlock: blockEnforcementManager.websitePolicyShouldBlock
+        )
+    }
+
     private var shouldTurnOnPremiumSafari: Bool {
         isPremiumSetupComplete &&
             !websiteSyncManager.blockedWebsites.isEmpty &&
@@ -1245,15 +1383,32 @@ struct PremiumPaywallView: View {
         networkManager.activationFailureNeedsSignedBuild
     }
 
+    private var premiumMacFilterDiagnosticsStatus: String {
+        FocusHeroHonestyPlanner.macFilterRulesStatus(
+            savedHostCount: websiteSyncManager.blockedWebsites.count,
+            filterEnabled: networkManager.isEnabled,
+            blockingIsActive: networkManager.policyBlockingIsActive,
+            shouldBlock: BlockEnforcementManager.shared.websitePolicyShouldBlock,
+            savedHosts: networkManager.savedPolicyHosts,
+            compiledHosts: BlockEnforcementManager.shared.compiledWebsiteDomains,
+            needsSignedBuild: macBlockingNeedsSignedBuild,
+            fallbackStatus: networkManager.status
+        )
+    }
+
     private var premiumMacWebsiteBlockerIcon: String {
-        if networkManager.isEnabled { return ReFocusIconography.Premium.networkFilter }
+        if FocusHeroHonestyPlanner.macFilterLaunchReadinessMayCount(
+            premiumMacFilterDiagnosticsStatus
+        ) { return ReFocusIconography.Premium.networkFilter }
         if macBlockingNeedsSignedBuild { return ReFocusIconography.Premium.diagnostics }
         return ReFocusIconography.Premium.networkSetup
     }
 
     private var premiumMacWebsiteBlockerDetail: String {
         if networkManager.isEnabled {
-            return "Saved sites block during Focus on Mac."
+            return FocusHeroHonestyPlanner.macFilterRulesSurfaceDetail(
+                premiumMacFilterDiagnosticsStatus
+            )
         }
 
         if macBlockingNeedsSignedBuild {
@@ -1264,13 +1419,19 @@ struct PremiumPaywallView: View {
     }
 
     private var premiumMacWebsiteBlockerStatus: String {
-        if networkManager.isEnabled { return "Enabled" }
+        if networkManager.isEnabled {
+            return FocusHeroHonestyPlanner.macFilterRulesSurfaceStatus(
+                premiumMacFilterDiagnosticsStatus
+            )
+        }
         if macBlockingNeedsSignedBuild { return "Set up" }
         return "Settings"
     }
 
     private var premiumMacWebsiteBlockerColor: Color {
-        networkManager.isEnabled ? DesignSystem.Colors.positive : DesignSystem.Colors.warning
+        FocusHeroHonestyPlanner.macFilterLaunchReadinessMayCount(
+            premiumMacFilterDiagnosticsStatus
+        ) ? DesignSystem.Colors.positive : DesignSystem.Colors.warning
     }
     #endif
 
@@ -1334,16 +1495,26 @@ struct PremiumPaywallView: View {
 
     private var purchaseTrustStatusIcon: String {
         if purchasingProductID != nil || isRestoringPurchases { return ReFocusIconography.Premium.purchasePending }
-        if purchaseMissingAt != nil || restoreMissingAt != nil { return ReFocusIconography.Premium.billingSupport }
-        if purchaseCompletedAt != nil || restoreCompletedAt != nil { return ReFocusIconography.Premium.purchaseVerified }
-        return ReFocusIconography.Premium.nativeBlocking
+        switch latestPurchaseTrustEvent {
+        case .purchaseMissing, .restoreMissing, .restoreCheckFailed, .restoreAccountMismatch:
+            return ReFocusIconography.Premium.billingSupport
+        case .purchaseVerified, .restoreVerified:
+            return ReFocusIconography.Premium.purchaseVerified
+        case nil:
+            return ReFocusIconography.Premium.nativeBlocking
+        }
     }
 
     private var purchaseTrustStatusColor: Color {
         if purchasingProductID != nil || isRestoringPurchases { return DesignSystem.Colors.accent }
-        if purchaseMissingAt != nil || restoreMissingAt != nil { return DesignSystem.Colors.warning }
-        if purchaseCompletedAt != nil || restoreCompletedAt != nil { return DesignSystem.Colors.positive }
-        return DesignSystem.Colors.textMuted
+        switch latestPurchaseTrustEvent {
+        case .purchaseMissing, .restoreMissing, .restoreCheckFailed, .restoreAccountMismatch:
+            return DesignSystem.Colors.warning
+        case .purchaseVerified, .restoreVerified:
+            return DesignSystem.Colors.positive
+        case nil:
+            return DesignSystem.Colors.textMuted
+        }
     }
 
     private var purchaseTrustStatusText: String {
@@ -1355,27 +1526,22 @@ struct PremiumPaywallView: View {
             return "Checking App Store purchases."
         }
 
-        if let purchaseCompletedAt {
-            return "Purchase verified \(relativeStatusTime(purchaseCompletedAt)). \(premiumPostPurchaseNextStepText)"
+        switch latestPurchaseTrustEvent {
+        case .purchaseVerified(let date):
+            return "Purchase verified \(relativeStatusTime(date)). \(premiumPostPurchaseNextStepText)"
+        case .purchaseMissing(let date):
+            return "Purchase finished, but your plan is not active yet \(relativeStatusTime(date)). Restore purchases or contact support."
+        case .restoreVerified(let date):
+            return "Purchase refreshed \(relativeStatusTime(date)). \(premiumPostPurchaseNextStepText)"
+        case .restoreMissing(let date):
+            return "No active subscription found \(relativeStatusTime(date)). Check the Apple ID or subscribe here."
+        case .restoreCheckFailed(let date):
+            return "Could not reach the App Store \(relativeStatusTime(date)). Your plan is unchanged — try again when online."
+        case .restoreAccountMismatch(let date):
+            return "\(PremiumAccountMismatchCopy.restoreError) Checked \(relativeStatusTime(date))."
+        case nil:
+            return "Billed by Apple."
         }
-
-        if let purchaseMissingAt {
-            return "Purchase finished, but your plan is not active yet \(relativeStatusTime(purchaseMissingAt)). Restore purchases or contact support."
-        }
-
-        if let restoreCompletedAt {
-            return "Purchase refreshed \(relativeStatusTime(restoreCompletedAt)). \(premiumPostPurchaseNextStepText)"
-        }
-
-        if let restoreMissingAt {
-            return "No active subscription found \(relativeStatusTime(restoreMissingAt)). Check the Apple ID or subscribe here."
-        }
-
-        return "Billed by Apple."
-    }
-
-    private var premiumPaidWebsiteListText: String {
-        savedWebsiteCount > 0 ? "your saved sites" : "saved sites"
     }
 
     private var premiumPostPurchaseNextStepText: String {
@@ -1543,19 +1709,49 @@ struct PremiumPaywallView: View {
     private func purchasePremiumProduct(_ product: Product) async {
         guard purchasingProductID == nil, !isRestoringPurchases else { return }
 
+        guard supabaseManager.isAuthenticated else {
+            pendingPurchaseProductID = product.id
+            showingPurchaseAccountSetup = true
+            return
+        }
+
         purchasingProductID = product.id
         defer { purchasingProductID = nil }
 
         let success = await premiumManager.purchase(product)
         await refreshPremiumSetupState()
         if success, premiumManager.isPremium {
-            purchaseCompletedAt = Date()
+            ReFocusHaptics.completion()
+            let eventDate = Date()
+            purchaseCompletedAt = eventDate
             purchaseMissingAt = nil
             restoreMissingAt = nil
+            latestPurchaseTrustEvent = .purchaseVerified(eventDate)
+            if premiumManager.canUsePremiumSync {
+                onVerifiedPurchase?()
+                dismiss()
+            }
         } else if success {
+            ReFocusHaptics.failure()
             purchaseCompletedAt = nil
             restoreCompletedAt = nil
-            purchaseMissingAt = Date()
+            let eventDate = Date()
+            purchaseMissingAt = eventDate
+            latestPurchaseTrustEvent = .purchaseMissing(eventDate)
+        }
+    }
+
+    private func continuePendingPurchaseAfterSignIn() {
+        guard let pendingPurchaseProductID,
+              let product = premiumManager.products.first(where: { $0.id == pendingPurchaseProductID }) else {
+            self.pendingPurchaseProductID = nil
+            return
+        }
+
+        self.pendingPurchaseProductID = nil
+        showingPurchaseAccountSetup = false
+        Task { @MainActor in
+            await purchasePremiumProduct(product)
         }
     }
 
@@ -1565,17 +1761,43 @@ struct PremiumPaywallView: View {
         isRestoringPurchases = true
         defer { isRestoringPurchases = false }
 
-        let restoredPremium = await premiumManager.restorePurchases()
+        let outcome = await premiumManager.restorePurchases()
         restoreCheckedAt = Date()
-        if restoredPremium, premiumManager.isPremium {
-            restoreCompletedAt = Date()
+        switch outcome {
+        case .restored:
+            ReFocusHaptics.completion()
+            let eventDate = Date()
+            restoreCompletedAt = eventDate
             purchaseMissingAt = nil
             restoreMissingAt = nil
+            restoreCheckFailedAt = nil
+            latestPurchaseTrustEvent = .restoreVerified(eventDate)
             await refreshPremiumSetupState()
-        } else {
+        case .noEntitlement:
+            ReFocusHaptics.criticalWarning()
             restoreCompletedAt = nil
             purchaseMissingAt = nil
-            restoreMissingAt = Date()
+            let eventDate = Date()
+            restoreMissingAt = eventDate
+            restoreCheckFailedAt = nil
+            latestPurchaseTrustEvent = .restoreMissing(eventDate)
+        case .belongsToAnotherAccount:
+            ReFocusHaptics.criticalWarning()
+            restoreCompletedAt = nil
+            purchaseMissingAt = nil
+            restoreMissingAt = nil
+            restoreCheckFailedAt = nil
+            latestPurchaseTrustEvent = .restoreAccountMismatch(Date())
+        case .checkFailed:
+            ReFocusHaptics.failure()
+            // The App Store never answered — do NOT tell a possibly-paying
+            // subscriber they have no plan, and keep any purchase-missing
+            // state intact for support context.
+            restoreCompletedAt = nil
+            restoreMissingAt = nil
+            let eventDate = Date()
+            restoreCheckFailedAt = eventDate
+            latestPurchaseTrustEvent = .restoreCheckFailed(eventDate)
         }
     }
 
@@ -1713,7 +1935,15 @@ struct PremiumPaywallView: View {
         isTurningOnMacWebsiteBlocking = true
         defer { isTurningOnMacWebsiteBlocking = false }
 
-        let didEnable = await networkManager.enableFilterAndWait(domains: websiteSyncManager.domains)
+        let policy = MacFilterSetupPolicyPlanner.persist(
+            setupDomains: websiteSyncManager.domains,
+            compiledLive: BlockEnforcementManager.shared.compiledWebsiteDomains,
+            liveShouldBlock: BlockEnforcementManager.shared.websitePolicyShouldBlock
+        )
+        let didEnable = await networkManager.enableFilterAndWait(
+            domains: policy.domains,
+            blockingIsActive: policy.blockingIsActive
+        )
         await networkManager.loadFilterConfiguration()
 
         if !didEnable || !networkManager.isEnabled {
@@ -1746,12 +1976,9 @@ struct PremiumPaywallView: View {
             Spacer(minLength: 0)
         }
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md, elevated: true)
         .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
                 .strokeBorder(DesignSystem.Colors.warning.opacity(0.35), lineWidth: 1)
         }
     }
@@ -1797,12 +2024,9 @@ struct PremiumPaywallView: View {
             }
         }
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md, elevated: true)
         .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
                 .strokeBorder(DesignSystem.Colors.warning.opacity(0.35), lineWidth: 1)
         }
     }
@@ -1810,78 +2034,54 @@ struct PremiumPaywallView: View {
     // MARK: - Terms
 
     private var termsSection: some View {
-        VStack(spacing: DesignSystem.Spacing.xs) {
-            Text("Subscriptions automatically renew unless cancelled at least 24 hours before the end of the current period.")
-                .font(DesignSystem.Typography.caption)
-                .foregroundStyle(DesignSystem.Colors.textTertiary)
-                .multilineTextAlignment(.center)
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
+                Image(systemName: ReFocusIconography.Premium.subscribe)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .frame(width: 28, height: 28)
+                    .background {
+                        Circle()
+                            .fill(DesignSystem.Colors.backgroundElevated)
+                    }
 
-            HStack(spacing: DesignSystem.Spacing.md) {
-                Link("Terms of Use", destination: URL(string: "https://refocus.app/terms")!)
-                Text("|")
-                Link("Privacy Policy", destination: URL(string: "https://refocus.app/privacy")!)
-            }
-            .font(DesignSystem.Typography.caption)
-            .foregroundStyle(DesignSystem.Colors.textTertiary)
-        }
-        .padding(.top, DesignSystem.Spacing.md)
-    }
-}
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Billing")
+                        .font(DesignSystem.Typography.captionMedium)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
 
-// MARK: - Feature Row
-
-struct FeatureRow: View {
-    let icon: String
-    let title: String
-    let description: String
-
-    var body: some View {
-        HStack(spacing: DesignSystem.Spacing.md) {
-            Image(systemName: icon)
-                .font(.system(size: 18))
-                .foregroundStyle(DesignSystem.Colors.accent)
-                .frame(width: 36, height: 36)
-                .background {
-                    Circle()
-                        .fill(DesignSystem.Colors.accentSoft)
+                    Text("Subscriptions automatically renew unless cancelled at least 24 hours before the end of the current period.")
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(DesignSystem.Typography.bodyMedium)
-                    .foregroundStyle(DesignSystem.Colors.textPrimary)
-
-                Text(description)
-                    .font(DesignSystem.Typography.caption)
-                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                Spacer(minLength: 0)
             }
 
-            Spacer()
+            HStack(spacing: DesignSystem.Spacing.sm) {
+                Link("Terms of Use", destination: URL(string: "https://refocus.app/terms")!)
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+
+                Text("·")
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textMuted)
+
+                Link("Privacy Policy", destination: URL(string: "https://refocus.app/privacy")!)
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+            }
+            .padding(.leading, 28 + DesignSystem.Spacing.sm)
         }
+        .padding(DesignSystem.Spacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 }
+
 
 // MARK: - Paywall Value Strip
-
-struct PaywallSyncValueStrip: View {
-    var savedWebsiteCount: Int
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(valueText)
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(DesignSystem.Colors.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .padding(.horizontal, 2)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(valueText)
-    }
-
-    private var valueText: String {
-        "Add sites once. They appear on Mac and iPhone."
-    }
-}
 
 struct PaywallValueStepList: View {
     private let steps: [(title: String, detail: String)] = [
@@ -1993,33 +2193,20 @@ struct ProductRow: View {
                     }
 
                     Text(isPurchasing ? "Confirming" : purchaseButtonTitle)
-                        .font(DesignSystem.Typography.button)
-                }
-                .foregroundStyle(DesignSystem.Colors.background)
-                .frame(maxWidth: .infinity)
-                .frame(height: DesignSystem.Sizes.buttonHeight)
-                .background {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                        .fill(DesignSystem.Colors.accent)
                 }
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PremiumPrimaryCTAButtonStyle(fill: PremiumPaywallCTAChrome.primaryFill))
             .disabled(premiumManager.isLoading || isPurchasing)
 
         }
         .padding(DesignSystem.Spacing.md)
         .padding(.vertical, isRecommended ? 2 : 0)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(
-                    isRecommended ? DesignSystem.Colors.accent.opacity(0.30) : DesignSystem.Colors.border,
-                    lineWidth: 1
-                )
-        }
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.md,
+            elevated: true,
+            selected: isRecommended,
+            shadowRadius: isRecommended ? 16 : 10
+        )
         .accessibilityLabel("\(planTitle), \(planPriceText), \(planSubtitle)")
         .accessibilityValue(isPurchasing ? "Confirming purchase" : "Available")
     }
@@ -2049,7 +2236,7 @@ struct ProductRow: View {
     private var planPriceText: String {
         switch product.id {
         case PremiumManager.yearlyProductId:
-            return "$99/year"
+            return PremiumPriceVoice.formattedYearlyPrice(for: product)
         case PremiumManager.monthlyProductId:
             return "\(product.displayPrice)/month"
         default:
@@ -2069,7 +2256,7 @@ struct ProductRow: View {
     private var purchaseButtonTitle: String {
         switch product.id {
         case PremiumManager.yearlyProductId:
-            return "Subscribe for $99/year"
+            return PremiumPriceVoice.subscribeYearlyTitle(for: product)
         case PremiumManager.monthlyProductId:
             return "Subscribe monthly"
         default:
@@ -2097,68 +2284,67 @@ struct SecondaryProductRow: View {
     @StateObject private var premiumManager = PremiumManager.shared
 
     var body: some View {
-        HStack(alignment: .center, spacing: DesignSystem.Spacing.sm) {
-            VStack(alignment: .leading, spacing: 3) {
+        // Calm secondary plan card — more breath than a dense price strip; copy locked.
+        HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
                 Text(planTitle)
-                    .font(DesignSystem.Typography.captionMedium)
+                    .font(DesignSystem.Typography.bodyMedium)
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
 
                 Text(planSubtitle)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(DesignSystem.Typography.caption)
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.82)
+                    .minimumScaleFactor(0.85)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .layoutPriority(1)
 
-            Spacer(minLength: DesignSystem.Spacing.xs)
+            Spacer(minLength: DesignSystem.Spacing.sm)
 
-            VStack(alignment: .trailing, spacing: 3) {
+            VStack(alignment: .trailing, spacing: DesignSystem.Spacing.xxxs) {
                 if isPurchasing {
                     ProgressView()
                         .controlSize(.small)
                         .tint(DesignSystem.Colors.accent)
                 } else {
                     Text(product.displayPrice)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(DesignSystem.Typography.bodyMedium)
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
                         .lineLimit(1)
-                        .minimumScaleFactor(0.8)
+                        .minimumScaleFactor(0.85)
                 }
 
                 if let subscription = product.subscription, !isPurchasing {
                     Text(subscriptionPeriodText(subscription.subscriptionPeriod))
-                        .font(.system(size: 10, weight: .medium))
+                        .font(DesignSystem.Typography.caption)
                         .foregroundStyle(DesignSystem.Colors.textTertiary)
                 }
             }
 
             Button(action: onPurchase) {
                 Text(isPurchasing ? "Confirming" : "Subscribe")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(DesignSystem.Typography.captionMedium)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-                    .foregroundStyle(DesignSystem.Colors.textPrimary)
-                    .padding(.horizontal, 10)
-                    .frame(height: 30)
+                    .minimumScaleFactor(0.82)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .padding(.horizontal, DesignSystem.Spacing.sm + 2)
+                    .frame(height: 34)
                     .background {
                         Capsule(style: .continuous)
                             .fill(DesignSystem.Colors.backgroundSubtle)
+                    }
+                    .overlay {
+                        Capsule(style: .continuous)
+                            .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
                     }
             }
             .buttonStyle(.plain)
             .disabled(premiumManager.isLoading || isPurchasing)
         }
-        .padding(DesignSystem.Spacing.sm)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundSubtle.opacity(0.72))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
-        }
+        .padding(.horizontal, DesignSystem.Spacing.lg)
+        .padding(.vertical, DesignSystem.Spacing.md)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
         .accessibilityLabel("\(planTitle), \(product.displayPrice), \(planSubtitle)")
         .accessibilityValue(isPurchasing ? "Confirming purchase" : "Secondary option")
     }
@@ -2189,6 +2375,50 @@ struct SecondaryProductRow: View {
         case .year: return "per year"
         @unknown default: return ""
         }
+    }
+}
+
+/// Ink-on-paper Premium subscribe CTA — idle lift, calm press settle via DesignSystem.Interaction.
+private struct PremiumPrimaryCTAButtonStyle: ButtonStyle {
+    let fill: LinearGradient
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = configuration.isPressed
+
+        configuration.label
+            .font(DesignSystem.Typography.button)
+            .foregroundStyle(DesignSystem.Colors.background)
+            .frame(maxWidth: .infinity)
+            .frame(height: DesignSystem.Sizes.buttonHeight)
+            .background {
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
+                    .fill(fill)
+                    .opacity(pressed ? DesignSystem.Interaction.pressFillDim : 1.0)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
+                            .strokeBorder(
+                                pressed
+                                    ? DesignSystem.Interaction.pressEdgeHighlight
+                                    : DesignSystem.Interaction.idleEdgeHighlight,
+                                lineWidth: 1
+                            )
+                    }
+            }
+            .shadow(
+                color: pressed
+                    ? DesignSystem.Interaction.pressDepthShadow
+                    : DesignSystem.Interaction.idleDepthShadow,
+                radius: pressed
+                    ? DesignSystem.Interaction.pressShadowRadius
+                    : DesignSystem.Interaction.idleShadowRadius,
+                x: 0,
+                y: pressed
+                    ? DesignSystem.Interaction.pressShadowY
+                    : DesignSystem.Interaction.idleShadowY
+            )
+            .scaleEffect(pressed ? DesignSystem.Interaction.pressScale : 1.0)
+            .opacity(pressed ? DesignSystem.Interaction.pressOpacity : 1.0)
+            .animation(DesignSystem.Animation.quick, value: pressed)
     }
 }
 

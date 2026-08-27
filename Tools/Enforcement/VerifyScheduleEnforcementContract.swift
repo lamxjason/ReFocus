@@ -84,13 +84,13 @@ func run() throws {
     let scheduleManager = try contents(of: "ReFocus/Core/Managers/ScheduleManager.swift")
     let configureBody = body(of: "func configure(with enforcementManager: BlockEnforcementManager)", in: scheduleManager)
     try require(
-        configureBody.contains("activateScheduleIfReady(activeSchedule)"),
+        configureBody.contains("checkActiveSchedule()"),
         "ScheduleManager.configure must activate enforcement immediately when the app launches inside an active schedule window."
     )
 
-    let checkBody = body(of: "func checkActiveSchedule()", in: scheduleManager)
+    let checkBody = body(of: "private func checkActiveScheduleAndWait()", in: scheduleManager)
     try require(
-        checkBody.contains("activateScheduleIfReady(foundActiveSchedule)") &&
+        checkBody.contains("activateSchedulesIfReady(foundActiveSchedules)") &&
         checkBody.contains("deactivateSchedule()"),
         "ScheduleManager.checkActiveSchedule must use schedule-specific activate/deactivate enforcement methods."
     )
@@ -99,33 +99,65 @@ func run() throws {
         "ScheduleManager.checkActiveSchedule must not use generic start/stop enforcement for schedule windows."
     )
 
-    let earlyEndBody = body(of: "func endScheduleEarly()", in: scheduleManager)
-    try require(
-        earlyEndBody.contains("deactivateSchedule()"),
-        "Ending a schedule early must deactivate only the schedule context."
+    try reject(
+        scheduleManager.contains("func endScheduleEarly()"),
+        "Leftover unused endScheduleEarly() stays deleted. Live schedule windows stay on checkActiveSchedule activate/deactivate."
     )
     try reject(
-        earlyEndBody.contains("stopEnforcement()"),
-        "Ending a schedule early must not stop unrelated timer/accountability/family blocking contexts."
+        scheduleManager.contains("func resumeSchedule()") ||
+        scheduleManager.contains("func startBreak(") ||
+        scheduleManager.contains("func endBreak()") ||
+        scheduleManager.contains("func cancelBreak()") ||
+        scheduleManager.contains("func clearEndedSchedule()") ||
+        scheduleManager.contains("endedSchedule") ||
+        scheduleManager.contains("isScheduleSkipped") ||
+        scheduleManager.contains("isOnBreak"),
+        "Leftover unused ScheduleEndedView / resumeSchedule / skip helpers / break helpers stay deleted."
+    )
+    try require(
+        scheduleManager.contains("func mayEndOrDelete"),
+        "Live Schedule delete stays mayEndOrDelete."
     )
 
-    let startNowBody = body(of: "func startScheduleNow", in: scheduleManager)
+    let design = try contents(of: "DESIGN.md")
     try require(
-        startNowBody.contains("startManualSchedule(schedule, duration: manualDuration)"),
-        "Manually starting a schedule must use the shared manual schedule activation helper."
+        design.contains("Leftover unused `endScheduleEarly()` stays deleted"),
+        "DESIGN.md must lock leftover unused endScheduleEarly() stays deleted."
+    )
+    try require(
+        design.contains("Leftover unused `ScheduleEndedView` / `resumeSchedule` / skip helpers / break helpers stay deleted"),
+        "DESIGN.md must lock leftover unused ScheduleEndedView / resume / skip / break helpers stay deleted."
+    )
+
+    try require(
+        !scheduleManager.contains("func startScheduleNow("),
+        "Leftover unused startScheduleNow stays deleted."
+    )
+    let startNowBody = body(of: "func startScheduleProofTest", in: scheduleManager)
+    try require(
+        startNowBody.contains("startManualSchedule(schedule, duration: Self.scheduleProofTestDuration)"),
+        "Proof-test start must use the shared manual schedule activation helper. Leftover unused startScheduleNow stays deleted."
     )
 
     let manualStartBody = body(of: "private func startManualSchedule", in: scheduleManager)
     try require(
-        manualStartBody.contains("guard activateScheduleIfReady(schedule) else"),
+        manualStartBody.contains("activateSchedulesIfReady([schedule])"),
         "Manual schedule activation must apply that schedule's own policy."
     )
 
     let enforcement = try contents(of: "ReFocus/Core/Managers/BlockEnforcementManager.swift")
+    try reject(
+        enforcement.contains("func activateSchedule(_ schedule: FocusSchedule)"),
+        "Leftover unused activateSchedule stays deleted. Live schedule start stays activateSchedules."
+    )
     try require(
-        enforcement.contains("func activateSchedule(_ schedule: FocusSchedule)") &&
+        enforcement.contains("func activateSchedules(_ schedules: [FocusSchedule])") &&
         enforcement.contains("func deactivateSchedule()"),
         "BlockEnforcementManager must expose schedule-specific enforcement methods."
+    )
+    try require(
+        design.contains("Leftover unused `activateSchedule` stays deleted"),
+        "DESIGN.md must lock leftover unused activateSchedule stays deleted."
     )
     try require(
         enforcement.contains("activeScheduleWebsiteDomains") &&
@@ -170,10 +202,22 @@ func run() throws {
     )
 
     let monitor = try contents(of: "ReFocusDeviceMonitor/ScheduleMonitor.swift")
+    try reject(
+        monitor.contains("func weekdayLogSuffix"),
+        "Leftover unused weekdayLogSuffix stays deleted. Live Device Monitor schedule apply stays."
+    )
     try require(
-        monitor.contains("let weekdayRawValue: Int?") &&
-        monitor.contains("weekdayRawValue"),
-        "ScheduleMonitor shared payload should carry weekday metadata so background schedule logs and diagnostics can identify which recurrence fired."
+        monitor.contains("func applyScheduleUnion") &&
+        monitor.contains("func applyRegretUnion") &&
+        monitor.contains("ActiveBlockingWindowMatcher.contains") &&
+        monitor.contains("ScheduleWebsiteBackgroundPlanner") &&
+        monitor.contains("func writeCompiledSafariRules"),
+        "Live Device Monitor schedule apply stays. ScheduleMonitor must keep applyScheduleUnion / applyRegretUnion, window matching, and website planners."
+    )
+    try require(
+        design.contains("Leftover unused `weekdayLogSuffix` stays deleted") &&
+        design.contains("Live Device Monitor schedule apply stays"),
+        "DESIGN.md must lock leftover unused weekdayLogSuffix stays deleted. Live Device Monitor schedule apply stays."
     )
 
     print("Schedule enforcement contract verified: schedules are app-start wired, policy-specific, and stop safely.")

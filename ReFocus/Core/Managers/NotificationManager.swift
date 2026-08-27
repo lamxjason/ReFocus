@@ -12,24 +12,18 @@ final class NotificationManager: ObservableObject {
     // MARK: - Published State
 
     @Published private(set) var isAuthorized: Bool = false
-    @Published private(set) var pendingNotifications: Int = 0
+    @Published private(set) var isDenied: Bool = false
 
     // MARK: - Notification Categories
 
     enum Category: String {
         case familyLockRequest = "FAMILY_LOCK_REQUEST"
-        case familyLockApproved = "FAMILY_LOCK_APPROVED"
         case familyLockExpired = "FAMILY_LOCK_EXPIRED"
-        case familyMemberJoined = "FAMILY_MEMBER_JOINED"
-        case sessionReminder = "SESSION_REMINDER"
-        case streakWarning = "STREAK_WARNING"
     }
 
     enum Action: String {
         case approveLock = "APPROVE_LOCK"
         case rejectLock = "REJECT_LOCK"
-        case startSession = "START_SESSION"
-        case viewFamily = "VIEW_FAMILY"
     }
 
     // MARK: - Init
@@ -45,7 +39,7 @@ final class NotificationManager: ObservableObject {
     func requestAuthorization() async throws {
         let center = UNUserNotificationCenter.current()
         let granted = try await center.requestAuthorization(options: [.alert, .sound, .badge])
-        isAuthorized = granted
+        await checkAuthorization()
 
         if granted {
             await registerCategories()
@@ -61,7 +55,20 @@ final class NotificationManager: ObservableObject {
     func checkAuthorization() async {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
-        isAuthorized = settings.authorizationStatus == .authorized
+        switch settings.authorizationStatus {
+        case .authorized, .provisional, .ephemeral:
+            isAuthorized = true
+            isDenied = false
+        case .denied:
+            isAuthorized = false
+            isDenied = true
+        case .notDetermined:
+            isAuthorized = false
+            isDenied = false
+        @unknown default:
+            isAuthorized = false
+            isDenied = false
+        }
     }
 
     // MARK: - Category Registration
@@ -87,20 +94,7 @@ final class NotificationManager: ObservableObject {
             options: []
         )
 
-        // Session reminder actions
-        let startAction = UNNotificationAction(
-            identifier: Action.startSession.rawValue,
-            title: "Start Focus",
-            options: [.foreground]
-        )
-        let sessionCategory = UNNotificationCategory(
-            identifier: Category.sessionReminder.rawValue,
-            actions: [startAction],
-            intentIdentifiers: [],
-            options: []
-        )
-
-        center.setNotificationCategories([lockRequestCategory, sessionCategory])
+        center.setNotificationCategories([lockRequestCategory])
     }
 
     // MARK: - Family Notifications
@@ -125,25 +119,6 @@ final class NotificationManager: ObservableObject {
         try? await UNUserNotificationCenter.current().add(request)
     }
 
-    /// Notify user their lock request was approved
-    func notifyLockApproved(by targetName: String, durationMinutes: Int) async {
-        guard isAuthorized else { return }
-
-        let content = UNMutableNotificationContent()
-        content.title = "Focus Lock Approved"
-        content.body = "\(targetName) accepted your focus lock for \(durationMinutes) minutes"
-        content.sound = .default
-        content.categoryIdentifier = Category.familyLockApproved.rawValue
-
-        let request = UNNotificationRequest(
-            identifier: "lock-approved-\(UUID().uuidString)",
-            content: content,
-            trigger: nil
-        )
-
-        try? await UNUserNotificationCenter.current().add(request)
-    }
-
     /// Notify user their focus lock has expired
     func notifyLockExpired() async {
         guard isAuthorized else { return }
@@ -158,49 +133,6 @@ final class NotificationManager: ObservableObject {
             identifier: "lock-expired-\(UUID().uuidString)",
             content: content,
             trigger: nil
-        )
-
-        try? await UNUserNotificationCenter.current().add(request)
-    }
-
-    /// Notify when a new member joins the family
-    func notifyMemberJoined(memberName: String) async {
-        guard isAuthorized else { return }
-
-        let content = UNMutableNotificationContent()
-        content.title = "New Family Member"
-        content.body = "\(memberName) has joined your family group."
-        content.sound = .default
-        content.categoryIdentifier = Category.familyMemberJoined.rawValue
-
-        let request = UNNotificationRequest(
-            identifier: "member-joined-\(UUID().uuidString)",
-            content: content,
-            trigger: nil
-        )
-
-        try? await UNUserNotificationCenter.current().add(request)
-    }
-
-    // MARK: - Scheduled Notifications
-
-    /// Schedule a reminder for an upcoming focus session
-    func scheduleSessionReminder(at date: Date, title: String) async {
-        guard isAuthorized else { return }
-
-        let content = UNMutableNotificationContent()
-        content.title = "Upcoming Focus Session"
-        content.body = title
-        content.sound = .default
-        content.categoryIdentifier = Category.sessionReminder.rawValue
-
-        let components = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
-        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-
-        let request = UNNotificationRequest(
-            identifier: "session-reminder-\(date.timeIntervalSince1970)",
-            content: content,
-            trigger: trigger
         )
 
         try? await UNUserNotificationCenter.current().add(request)
@@ -231,16 +163,5 @@ final class NotificationManager: ObservableObject {
         Task {
             try? await UNUserNotificationCenter.current().add(request)
         }
-    }
-
-    // MARK: - Cleanup
-
-    func cancelAllNotifications() {
-        UNUserNotificationCenter.current().removeAllPendingNotificationRequests()
-        UNUserNotificationCenter.current().removeAllDeliveredNotifications()
-    }
-
-    func cancelNotification(identifier: String) {
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier])
     }
 }

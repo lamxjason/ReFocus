@@ -44,7 +44,7 @@ try require(
 )
 
 try require(
-    timerSyncManager.contains("func stopLocalTimer(completed: Bool = true) async"),
+    timerSyncManager.contains("func stopLocalTimer(reason: FocusSessionEndReason) async"),
     "TimerSyncManager must expose an explicit local-only stop API for unpaid/offline App Intent fallback."
 )
 
@@ -62,10 +62,10 @@ try require(
 try require(
     timerSyncManager.contains("enum FocusTimerStartPolicy") &&
         timerSyncManager.contains("static func startSyncedOrLocalResult(") &&
-        timerSyncManager.contains("static func startSyncedOrLocal(") &&
+        !timerSyncManager.contains("static func startSyncedOrLocal(") &&
         timerSyncManager.contains("try await TimerSyncManager.shared.startTimer(") &&
         timerSyncManager.contains("await TimerSyncManager.shared.startLocalTimer("),
-    "The shared protected-start helper must fall back to local timer sessions when synced timer actions are unavailable."
+    "The shared protected-start helper must fall back to local timer sessions when synced timer actions are unavailable. Leftover unused startSyncedOrLocal stays deleted."
 )
 
 for (name, text) in [
@@ -93,7 +93,7 @@ try require(
         focusIntents.contains("FocusTimerStartPolicy.startSyncedOrLocalResult(durationMinutes: preset.minutes)") &&
         focusIntents.contains("private func intentDialog(_ message: String) -> IntentDialog") &&
         focusIntents.contains("return .result(dialog: intentDialog(result.refusalDialog))") &&
-        focusIntents.contains("stopLocalTimer(completed: false)"),
+        focusIntents.contains("stopLocalTimer(reason: .shortcut)"),
     "App Shortcuts must use the shared protected-start helper for local fallback and empty-protection refusal, and keep local stop fallback."
 )
 
@@ -106,14 +106,14 @@ try require(
 
 try require(
     controlCenterControls.contains("FocusTimerStartPolicy.startSyncedOrLocalResult(durationMinutes: 25)") &&
-        controlCenterControls.contains("stopLocalTimer(completed: false)"),
+        controlCenterControls.contains("stopLocalTimer(reason: .controlCenter)"),
     "Control Center controls must use the shared protected-start helper for local start fallback and keep local stop fallback."
 )
 
 try require(
     refocusApp.contains("FocusTimerStartPolicy.startSyncedOrLocalResult(durationMinutes: duration)") &&
         refocusApp.contains("openAppSurface(for: result.refusalReason)") &&
-        refocusApp.contains("stopLocalTimer(completed: false)") &&
+        refocusApp.contains("stopLocalTimer(reason: .deepLink)") &&
         refocusApp.contains("extendLocalTimer(by:"),
     "Timer deep links must use the shared protected-start helper for local start fallback, route empty starts to setup, and keep local stop/extend fallback."
 )

@@ -63,23 +63,19 @@ do {
 
     for constant in [
         "dismiss",
-        "iosDevice",
-        "macDevice",
         "deviceSync",
-        "websitePolicy",
+        "websitePolicyEmpty",
         "nativeBlocking",
         "setupProof",
         "purchaseVerified",
         "purchaseAvailable",
         "accountConnected",
         "accountNeeded",
-        "catalogWarning",
-        "retry",
+        "syncRetry",
         "receiptCopy",
         "receiptShare",
         "billingSupport",
         "diagnostics",
-        "startSetup",
         "localApps",
         "syncUploading",
         "syncProblem",
@@ -90,9 +86,12 @@ do {
         try requireContains(iconography, "static let \(constant)", "Premium iconography must name \(constant).")
     }
 
-    try requireContains(iconography, "static let startSetup = \"timer\"", "Premium Start Focus must use the Focus timer cue, not a completed-check icon.")
     try requireContains(iconography, "static let setupHandoff = \"doc.on.clipboard\"", "Premium setup handoff must use a copyable-handoff icon, not a completed-check icon.")
-    try require(!iconography.contains("static let startSetup = \"checkmark.circle\""), "Premium Start Focus must not regress to a checkmark action icon.")
+    try require(!iconography.contains("static let startSetup"), "Leftover unused Premium.startSetup stays deleted.")
+    try require(!iconography.contains("static let iosDevice"), "Leftover unused Premium.iosDevice stays deleted.")
+    try require(!iconography.contains("static let macDevice"), "Leftover unused Premium.macDevice stays deleted.")
+    try require(!iconography.contains("static let catalogWarning"), "Leftover unused Premium.catalogWarning stays deleted.")
+    try require(!iconography.contains("static let retry ="), "Leftover unused Premium.retry stays deleted.")
     try require(!iconography.contains("static let setupHandoff = \"checkmark.circle\""), "Premium setup handoff must not regress to a checkmark action icon.")
 
     try requireContains(paywall, "ReFocusIconography.Premium.", "Premium paywall must use the Premium icon vocabulary.")

@@ -40,7 +40,6 @@ let socialModels = try source("ReFocus/Core/Models/SocialModels.swift")
 let friendsView = try source("ReFocus/Features/Social/FriendsView.swift")
 let familyPlanView = try source("ReFocus/Features/Social/FamilyPlanView.swift")
 let macSocialView = try source("ReFocus/Platform/macOS/MacSocialView.swift")
-let accessibilityHelpers = try source("ReFocus/Core/Utilities/AccessibilityHelpers.swift")
 let productPrinciples = try source("PRODUCT_PRINCIPLES.md")
 let developmentStatus = try source("DEVELOPMENT_STATUS.md")
 let designQA = try source("DESIGN_QA.md")
@@ -126,13 +125,18 @@ for (name, body) in visibleSocialSources {
     )
 }
 
+try requireMissing(
+    "ReFocus/Core/Utilities/AccessibilityHelpers.swift",
+    "Leftover unused AccessibilityHelpers stays deleted."
+)
+
 try require(
     !socialModels.contains("let level: Int") &&
         !socialManager.contains("current_level") &&
-        !accessibilityHelpers.contains("viewChallenges") &&
-        !accessibilityHelpers.contains("viewLeaderboard") &&
-        !accessibilityHelpers.contains("experience points") &&
-        !accessibilityHelpers.contains("Level \\("),
+        !friendsView.contains("viewChallenges") &&
+        !friendsView.contains("viewLeaderboard") &&
+        !familyPlanView.contains("experience points") &&
+        !macSocialView.contains("Level \\("),
     "Social/accountability support code must not keep level, XP, leaderboard, or challenge accessibility affordances."
 )
 

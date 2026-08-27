@@ -122,17 +122,12 @@ do {
         "Mac add-site field must keep the native field focusable without letting its faint placeholder dominate."
     )
 
-    let sharedActionColor = try section(sharedWebsites, from: "private var websiteBlockingTestColor: Color", to: "private var websiteBlockingTestTitle: String")
-    let macActionColor = try section(macWebsites, from: "private var websiteBlockingTestColor: Color", to: "private var websiteBlockingTestTitle: String")
-    try requireContains(
-        sharedActionColor,
-        "if !platformProtectionIsReady {\n            return DesignSystem.Colors.textSecondary\n        }",
-        "Shared Websites setup row must be neutral in normal setup states."
-    )
-    try requireContains(
-        macActionColor,
-        "if !networkManager.isEnabled {\n            return DesignSystem.Colors.textSecondary\n        }",
-        "Mac Websites setup row must be neutral in normal setup states."
+    try require(
+        !sharedWebsites.contains("websiteBlockingTestColor") &&
+            !macWebsites.contains("websiteBlockingTestColor") &&
+            !sharedWebsites.contains("websiteBlockingTestRow") &&
+            !macWebsites.contains("websiteBlockingTestRow"),
+        "Sites must not remount leftover blocking-test color chrome."
     )
 
     for ledger in [developmentStatus, designQA, mobbinReferences, physicalQA] {

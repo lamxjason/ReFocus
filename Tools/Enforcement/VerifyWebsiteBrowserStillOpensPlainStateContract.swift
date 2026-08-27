@@ -50,8 +50,8 @@ func section(_ text: String, from startToken: String, to endToken: String) throw
     return String(text[start.lowerBound..<end.lowerBound])
 }
 
-func verifyWebsiteSurface(_ text: String, name: String, browserToken: String) throws {
-    let header = try section(text, from: "private var websiteCommandHeader: some View", to: "private var websiteProtectionStateBadge: some View")
+func verifyWebsiteSurface(_ text: String, name: String, browserToken: String, headerEnd: String) throws {
+    let header = try section(text, from: "private var websiteCommandHeader: some View", to: headerEnd)
     try requireNotContains(
         header,
         "shouldShowWebsiteLinkedDevicesCompactLine",
@@ -63,16 +63,10 @@ func verifyWebsiteSurface(_ text: String, name: String, browserToken: String) th
         "\(name) first viewport header must not show a separate status chip before the add-site action."
     )
 
-    let lineGate = try section(text, from: "private var shouldShowWebsiteLinkedDevicesCompactLine: Bool", to: "private var websiteProtectionBadgeColor")
-    try requireContains(
-        lineGate,
-        "guard premiumManager.isPremium, supabaseManager.isAuthenticated else",
-        "\(name) first viewport must not show the paid device line before the account can actually use it."
-    )
-    try requireContains(
-        lineGate,
-        "return deviceRegistry.hasRecentlySeenOtherDevice || websitePolicyProofIsReady",
-        "\(name) first viewport must only show the device line after the other device is relevant."
+    try requireNotContains(
+        text,
+        "shouldShowWebsiteLinkedDevicesCompactLine",
+        "\(name) must not remount leftover linked-device chrome."
     )
 
     let subtitle = try section(text, from: "private var websiteCommandSubtitle: String", to: "private var savedWebsiteBrowserOpenDetail: String")
@@ -130,8 +124,18 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    try verifyWebsiteSurface(sharedWebsites, name: "Shared Websites", browserToken: "let browserName = \"Chrome\"")
-    try verifyWebsiteSurface(macWebsites, name: "Mac Websites", browserToken: "Chrome will still open it.")
+    try verifyWebsiteSurface(
+        sharedWebsites,
+        name: "Shared Websites",
+        browserToken: "let browserName = \"Chrome\"",
+        headerEnd: "private var shouldShowWebsitePolicyConflictResolutionCard: Bool"
+    )
+    try verifyWebsiteSurface(
+        macWebsites,
+        name: "Mac Websites",
+        browserToken: "Chrome will still open it.",
+        headerEnd: "private var macWebsiteTrySiteMayOpen: Bool"
+    )
 
     for ledger in [developmentStatus, designQA, mobbinReferences, physicalQA] {
         try requireContains(

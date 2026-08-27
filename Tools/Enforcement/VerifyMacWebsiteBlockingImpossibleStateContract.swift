@@ -42,30 +42,11 @@ func run() throws {
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 
-    try requireContains(
-        macWebsites,
-        "private var macBlockingSetupActionTitle: String",
-        "Mac Websites setup row must use one state-derived action label instead of always saying Turn on."
-    )
-    try requireContains(
-        macWebsites,
-        "if macBlockingNeedsSignedBuild { return \"Set up Mac\" }",
-        "Mac Websites must send impossible signed-build states to Set up Mac."
-    )
-    try requireContains(
-        macWebsites,
-        "if macBlockingNeedsSignedBuild { return \"Set up Mac\" }\n        return networkManager.isEnabled ? \"On\" : \"Set up\"",
-        "Mac Websites scope chips must not shorten the fix action to vague `Fix` copy."
-    )
-    try requireContains(
-        macWebsites,
-        "return isTurningOnMacBlocking ? \"Turning on\" : \"Turn on Mac\"",
-        "Mac Websites must use a short Turn on Mac action when macOS can actually enable the filter."
-    )
-    try requireContains(
-        macWebsites,
-        "return \"Set up Mac\"",
-        "Mac Websites must lead signed-build setup states with one clear setup title instead of using failure copy as the headline."
+    try require(
+        !macWebsites.contains("macBlockingSetupActionTitle") &&
+            !macWebsites.contains("macBlockingSetupTitle") &&
+            !macWebsites.contains("return \"Set up Mac\""),
+        "Leftover unused Mac setup titles stay gone. Start is the receipt."
     )
     try requireContains(
         macWebsites,
@@ -74,7 +55,12 @@ func run() throws {
     )
     try requireContains(
         macWebsites,
-        "if !networkManager.isEnabled { return nil }\n        if !blockEnforcementManager.isEnforcing { return nil }\n        return \"Try site\"",
+        "return \"Chrome still opens.\"",
+        "Mac Websites must explain the signed ReFocus requirement without Network Extension jargon."
+    )
+    try requireContains(
+        macWebsites,
+        "if !networkManager.isEnabled { return nil }\n        if !macWebsiteTrySiteMayOpen { return nil }\n        return \"Try site\"",
         "Saved website rows must stay informational until blocking is active; the global row owns Set up Mac, Turn on, and Start."
     )
 

@@ -55,59 +55,44 @@ do {
     }
 
     try require(
-        focus.contains("private var focusTopBarSubtitle: String") &&
-            focus.contains("if !premiumManager.isPremium { return \"Saved sites and apps.\" }") &&
-            focus.contains("return \"Choose what to block.\"") &&
-            !focus.contains("Text(\"Same saved sites.\")"),
-        "Focus first viewport must not regress to stale same-saved-sites copy."
+        focus.contains("FocusIdleView(") &&
+        !focus.contains("private var focusTopBarSubtitle: String") &&
+            !focus.contains("if !premiumManager.isPremium { return \"Saved sites and apps.\" }") &&
+            !focus.contains("Text(\"Same saved sites.\")") &&
+            !focus.contains("Saved sites on Mac and iPhone."),
+        "Focus first viewport must not regress to leftover same-saved-sites or Mac-and-iPhone preflight copy."
     )
 
     try require(
             !focus.contains("ReFocusSharedListObject(size: 132, tone: .idle)") &&
-            focus.contains("private var focusTitleIdentityMark: some View") &&
-            focus.contains("private var focusReadyIdentityMark: some View") &&
-            focus.contains("private func focusTargetIdentityPreview(iconSize: CGFloat, maxVisible: Int) -> some View") &&
-            focus.contains("focusTargetIdentityPreview(iconSize: 42, maxVisible: 3)") &&
-            focus.contains("WebsiteFavicon(domain: domain, size: iconSize, style: .bare)") &&
+            !focus.contains("private func focusTargetIdentityPreview(iconSize: CGFloat, maxVisible: Int) -> some View") &&
+            !focus.contains("focusPreviewOverflowBadge(") &&
+            focus.contains("private var focusProtectionIconStack: some View") &&
+            focus.contains("WebsiteFavicon(domain: domain") &&
             focus.contains("ReFocusScreenTimeTargetIcon(") &&
-            focus.contains("focusPreviewOverflowBadge(") &&
-            !focus.contains("ScreenTimeTargetIconStack(") &&
-            !focus.contains("MacAppIconStack(") &&
-            !focus.contains("WebsiteFaviconStack(") &&
-            focus.contains("if activeBlockedAppCount > 0 || activeBlockedSiteCount > 0") &&
-            focus.contains("private var focusReadyVisual: some View") &&
-            focus.contains("private var focusSetupHeaderRow: some View") &&
             focus.contains("Text(remainingTimeString)") &&
-            focus.contains("Text(focusHeroLine)") &&
-            focus.contains("Text(\"Nothing selected\")") &&
+            focus.contains("FocusIdleView(") &&
+            !focus.contains("Text(focusHeroLine)") &&
             !focus.contains("Text(\"Block together\")") &&
             !focus.contains("Text(\"Add a site once. Use it on Mac and iPhone.\")") &&
             !focus.contains("Text(\"Saved sites on Mac and iPhone\")") &&
-            focus.contains("return \"Blocks selected.\"") &&
-            focus.contains("return \"Choose what to block.\"") &&
-            focus.contains("if isTimerActive {\n                focusProgressBar") &&
-            focus.contains("ReFocusSharedListGlyph(size: 18") &&
-            focus.contains(".frame(width: 20, height: 20)") &&
-            brandIcon.contains("struct ReFocusSharedListObject") &&
-            brandIcon.contains("private var deviceRow: some View") &&
-            brandIcon.contains("private var listRows: some View") &&
-            brandIcon.contains("private var statusDot: some View") &&
-            brandIcon.contains("private var surfaceFill: LinearGradient") &&
-            brandIcon.contains("func deviceSymbol(_ symbol: String) -> some View"),
-        "Focus start must show clean real selected-blocker identity in the ready state, while the empty first viewport stays timer-led."
+            focus.contains("FocusStartRoutePlanner.startTitle(for: focusStartRoute)") &&
+            !focus.contains("private var focusReadyVisual: some View") &&
+            !focus.contains("private var focusSetupHeaderRow: some View") &&
+            brandIcon.contains("struct ReFocusSharedListObject"),
+        "Focus start must show real selected-blocker identity on the live idle instrument."
     )
 
     try require(
-        focus.contains("return \"Start Focus\"") &&
-            focus.contains("Websites saved.") &&
-            focus.contains("return \"Start Focus anytime.\"") &&
-            focus.contains("return \"Saved for Mac and iPhone.\"") &&
-            focus.contains("Timer running. Nothing is blocked.") &&
-            focus.contains("return isIOSSimulatorBuild ? \"Saved\" : \"Setup\"") &&
+        focus.contains("FocusStartRoutePlanner.startTitle(for: focusStartRoute)") &&
+            focus.contains("FocusIdleView(") &&
+            !focus.contains("return \"Saved for Mac and iPhone.\"") &&
+            !focus.contains("Websites saved") &&
+            !focus.contains("return \"Start Focus anytime.\"") &&
             focus.contains("performSimulatorSavedSitesStart(allowEmptyProtection: allowEmptyProtection)") &&
             !focus.contains("Use real iPhone") &&
-            focus.contains("Text(\"Nothing selected\")"),
-        "Focus start must preserve honest simulator and empty-protection copy while keeping the primary action plain."
+            !focus.contains("Text(\"Nothing selected\")"),
+        "Focus start must keep the primary action on the live route and must not remount leftover notice copy."
     )
 
     for ledger in [developmentStatus, designQA, mobbinReferences, physicalQA] {

@@ -63,34 +63,25 @@ func run() throws {
     )
 
     try require(
-            macWebsites.contains("Text(\"Starter lists\")") &&
-            macWebsites.contains("VStack(spacing: 0)") &&
-            macWebsites.contains("WebsitePresetPack.starterPacks") &&
-            macWebsites.contains("iPhone") &&
-            macWebsites.contains("missingDomains.isEmpty ? \"Added\" : \"Add\""),
-        "Mac Websites empty state must offer named website starter lists instead of a dead empty list; Mac blocking setup stays after a site exists."
+        !macWebsites.contains("Text(\"Starter lists\")") &&
+            !macWebsites.contains("WebsitePresetPack") &&
+            !macWebsites.contains("addPresetPack") &&
+            macWebsites.contains("websiteSyncManager.addWebsite"),
+        "Mac Websites empty state must add sites, not leftover starter packs."
     )
 
     try require(
-        macWebsites.contains("websiteTogetherNotice") &&
-            macWebsites.contains("if shouldShowWebsiteTogetherNotice") &&
-            macWebsites.contains("Text(websiteTogetherTitle)") &&
-            macWebsites.contains("websiteTogetherPrimaryActionTitle") &&
-            macWebsites.contains("displayedWebsiteCount > 0 && !networkManager.isEnabled") &&
-            macWebsites.contains("private var websiteLinkedDevicesStrip: some View") &&
-            macWebsites.contains("title: \"Sites\"") &&
-            macWebsites.contains("title: \"Mac\"") &&
-            macWebsites.contains("title: \"iPhone\"") &&
-            macWebsites.contains("openConnectedDevicesSetup()"),
-        "Mac Websites must keep sync setup as a conditional simple shared-list row near the primary add/list workflow, while showing Mac filter setup only after a site exists."
+        !macWebsites.contains("websiteTogetherNotice") &&
+            !macWebsites.contains("syncStatusNotice") &&
+            macWebsites.contains("websiteCommandHeader") &&
+            macWebsites.contains("addWebsiteSection") &&
+            macWebsites.contains("websiteSyncManager.addWebsite"),
+        "Mac Sites must add through sync. Leftover together chrome must stay deleted."
     )
 
     try require(
-        macWebsites.contains("private func addPresetPack(_ preset: WebsitePresetPack)") &&
-            macWebsites.contains("private func missingDomains(for preset: WebsitePresetPack) -> [String]") &&
-            macWebsites.contains("try? await websiteSyncManager.addWebsite(domain)") &&
-            macWebsites.contains("addingPresetPackID"),
-        "Website preset packs must use the real WebsiteSyncManager add path, skip duplicates, and expose loading state."
+        macWebsites.contains("try? await websiteSyncManager.addWebsite(domain)"),
+        "Mac Websites add must stay on WebsiteSyncManager."
     )
 
     try require(

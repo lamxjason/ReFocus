@@ -54,88 +54,20 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let preflightRow = try section(
+    let idleMark = try section(
         macFocus,
-        from: "private func macPreflightRow(_ row: MacProtectionPreflightRow) -> some View",
-        to: "@ViewBuilder\n    private func macPreflightRowIcon"
-    )
-    let preflightIcon = try section(
-        macFocus,
-        from: "@ViewBuilder\n    private func macPreflightRowIcon",
-        to: "private var macPreflightRows"
-    )
-    let targetRow = try section(
-        macFocus,
-        from: "private var macTargetPreflightRow: MacProtectionPreflightRow",
-        to: "private var macAppPermissionPreflightRow"
-    )
-    let appRow = try section(
-        macFocus,
-        from: "private var macAppPermissionPreflightRow: MacProtectionPreflightRow",
-        to: "private var macWebsiteFilterPreflightRow"
-    )
-    let websiteRow = try section(
-        macFocus,
-        from: "private var macWebsiteFilterPreflightRow: MacProtectionPreflightRow",
-        to: "private var macDeviceSyncPreflightRow"
-    )
-    let syncRow = try section(
-        macFocus,
-        from: "private var macDeviceSyncPreflightRow: MacProtectionPreflightRow",
-        to: "private var macCommitmentPreflightRow"
-    )
-    let iconModel = try section(
-        macFocus,
-        from: "private enum MacProtectionPreflightIcon",
-        to: "private enum MacProtectionPreflightStatus"
+        from: "private var macIdleProtectionMark: AnyView?",
+        to: "private func handleMacIdleAction"
     )
 
+    try requireContains(macFocus, "FocusIdleView(", "Mac Focus start must stay the live idle instrument.")
+    try requireContains(idleMark, "MacAppIconStack(", "Live Mac idle protection must show selected Mac app icons.")
+    try requireContains(idleMark, "WebsiteFaviconStack(", "Live Mac idle protection must show saved-site favicons.")
     try require(
-        preflightRow.contains("macPreflightRowIcon(row)") &&
-            preflightRow.range(of: "macPreflightRowIcon(row)")!.lowerBound < preflightRow.range(of: "Text(row.title)")!.lowerBound,
-        "Mac preflight rows must lead with the icon/target identity before title and detail copy."
-    )
-
-    try requireContains(preflightIcon, "case .blockList:", "Mac preflight must support a combined real block-list icon.")
-    try requireContains(preflightIcon, "case .apps:", "Mac preflight must support selected Mac app icons.")
-    try requireContains(preflightIcon, "case .websites:", "Mac preflight must support saved-site favicons.")
-    try requireContains(preflightIcon, "MacAppIconStack(", "Mac preflight selected-app rows must render real Mac app icons.")
-    try requireContains(preflightIcon, "WebsiteFaviconStack(", "Mac preflight selected-website rows must render saved-site favicons.")
-    try requireContains(preflightIcon, "macPreflightBlockListIconStack()", "The combined target row must use the mini block-list stack.")
-
-    try require(
-        targetRow.contains("icon: .blockList") &&
-            targetRow.contains("title: \"What blocks\""),
-        "The Mac target preflight row must be one clear block-list object with real selected target icons."
-    )
-
-    try require(
-        appRow.contains("icon: .apps") &&
-            !appRow.contains("icon: \"hand.raised.fill\""),
-        "Selected Mac app rows must keep app icons even when attention is needed for permissions."
-    )
-
-    try require(
-        websiteRow.contains("icon: .websites") &&
-            websiteRow.contains("guard websiteCount > 0 else") &&
-            websiteRow.components(separatedBy: "icon: .websites").count >= 5,
-        "Selected website setup rows must keep favicons instead of reverting to network symbols; only the empty no-site state may use a generic fallback."
-    )
-
-    try require(
-        syncRow.contains("macWebsiteIdentityIcon(fallback:") &&
-            syncRow.contains("icon: .websites") &&
-            syncRow.contains("activeSessionWebsiteDomains.isEmpty ? .system(fallback) : .websites"),
-        "Website sync rows must prefer favicons when sites exist and fall back only when the list is empty."
-    )
-
-    try require(
-        iconModel.contains("case system(String)") &&
-            iconModel.contains("case blockList") &&
-            iconModel.contains("case apps") &&
-            iconModel.contains("case websites") &&
-            iconModel.contains("usesTargetIdentity"),
-        "Mac preflight icon model must distinguish generic symbols from selected target identity."
+        !macFocus.contains("private func macPreflightRow") &&
+            !macFocus.contains("private enum MacProtectionPreflightIcon") &&
+            !macFocus.contains("private var macProtectionPreflightPanel: some View"),
+        "Mac Focus must not remount leftover preflight icon rows."
     )
 
     for ledger in [designQA, developmentStatus, mobbinReferences, physicalQA] {

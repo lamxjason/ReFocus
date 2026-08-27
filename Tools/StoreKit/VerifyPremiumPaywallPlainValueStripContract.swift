@@ -42,11 +42,12 @@ do {
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
     try require(
-            paywall.contains("struct PaywallSyncValueStrip: View") &&
-            paywall.contains("Text(valueText)") &&
+            !paywall.contains("struct PaywallSyncValueStrip") &&
+            !paywall.contains("Text(valueText)") &&
+            !paywall.contains("Add sites once. They appear on Mac and iPhone.") &&
+            paywall.contains("struct PaywallValueStepList: View") &&
             paywall.contains("Block sites on Mac and iPhone") &&
             paywall.contains("Add sites once. Use them on Mac and iPhone.") &&
-            paywall.contains("Add sites once. They appear on Mac and iPhone.") &&
             paywall.contains("Text(\"After purchase\")") &&
             paywall.contains("Saved sites work on Mac and iPhone. Apps stay on each device.") &&
             !paywall.contains("return \"Saved sites on Mac and iPhone.\"") &&
@@ -63,7 +64,7 @@ do {
             !paywall.contains("private var annualPlanValueStrip: some View") &&
             !paywall.contains("private func annualPlanValuePill(_ title: String) -> some View") &&
             !paywall.contains("annualPlanValuePill("),
-        "Premium paywall must use one quiet value line under the buyer action, with app-boundary copy tucked behind Help."
+        "Leftover unused PaywallSyncValueStrip stays deleted. Live Premium mounts PaywallValueStepList with one quiet buyer line and app-boundary copy tucked behind Help."
     )
 
     try require(

@@ -46,18 +46,13 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    try requireContains(macFocus, #"if hasTimerProtectionTargets { return "Blocks selected." }"#, "Mac Focus header must say what is selected, not that the app is ready.")
-    try requireContains(macFocus, "openMacHeroSummaryAction()", "Mac hero summary row must route through one focused action.")
-    try requireContains(macFocus, #"openMacBlockingEditor(tab: activeBlockedAppCount > 0 ? .apps : .websites)"#, "Mac hero summary row should edit blockers instead of opening diagnostics.")
-    try requireContains(macFocus, #"if activeBlockedSiteCount > 0 { return "Website list" }"#, "Mac hero summary title must name the object plainly.")
-    try requireContains(macFocus, #"if activeBlockedSiteCount > 0 { return ReFocusIconography.Website.policy }"#, "Mac hero summary should use website identity instead of the sync glyph.")
-    try requireContains(macFocus, #"macStartBlockingPhrase(activeText: "Blocking on Mac. Saved for iPhone.", inactiveText: "Start Focus to block here. Saved for iPhone.")"#, "Mac hero summary must explain local blocking as a start action before Focus is running.")
-    try requireContains(macFocus, #"macStartBlockingPhrase(activeText: "Sites blocking. Apps stay on Mac.", inactiveText: "Start Focus to block here. Apps stay on Mac.")"#, "Mixed blockers must say sites and apps behave differently without implying live blocking before Focus starts.")
-    try requireContains(macFocus, #"if hasTimerProtectionTargets { return "Edit" }"#, "Selected blocker row should expose edit as the row action.")
-    try requireContains(macFocus, #"return "Start Focus anytime.""#, "Prepared Mac Focus state should be action-led, not ready-led.")
-    try requireContains(macFocus, #"Text(firstAction?.detail ?? "All set.")"#, "Collapsed Mac help should use All set, not Ready.")
-    try requireContains(macFocus, #"return "All set.""#, "Mac preflight summary should avoid Ready.")
-    try requireContains(macFocus, #"return "Set""#, "Mac preflight status label should avoid Ready.")
+    try requireContains(macFocus, "FocusIdleView(", "Mac Focus start must stay the live idle instrument.")
+    try requireContains(macFocus, "FocusStartRoutePlanner.startTitle(for: macStartRoute)", "Mac Focus start must stay action-led through the live start route.")
+    try requireNotContains(macFocus, "private var macHeroPanel: some View", "Leftover unused Mac hero chrome must stay deleted.")
+    try requireNotContains(macFocus, #"macStartBlockingPhrase(activeText: "Blocking on Mac. Saved for iPhone.", inactiveText: "Start Focus to block here. Saved for iPhone.")"#, "Leftover unused Mac hero summary must stay unmounted.")
+    try requireNotContains(macFocus, #"return "Start Focus anytime.""#, "Leftover unused prepared-detail copy must stay unmounted.")
+    try requireNotContains(macFocus, #"Text(firstAction?.detail ?? "All set.")"#, "Leftover Mac preflight help must stay unmounted.")
+    try requireNotContains(macFocus, #"return "All set.""#, "Leftover Mac preflight summary must stay unmounted.")
 
     for stale in [
         "Ready together",
@@ -72,12 +67,13 @@ do {
         try requireNotContains(focus, stale, "iOS Focus start copy must not keep ready-led phrases.")
     }
 
-    try requireContains(focus, #"return "Website list set""#, "Saved websites should read as set before Focus starts.")
-    try requireContains(focus, #"return "\(activeBlockedAppCount + activeBlockedSiteCount) blockers set""#, "Mixed selected blockers should use set, not ready.")
-    try requireContains(focus, #"return "Start Focus anytime.""#, "Prepared iOS Focus detail should be action-led.")
-    try requireContains(focus, #"if isIOSSimulatorBuild { return "Websites saved" }"#, "Simulator saved-sites state should stay honest without ready wording.")
-    try requireContains(focus, #"shouldShowAddBlockersPrimary ? "Next" : "Set""#, "Timer setup badge should use Set instead of Ready.")
-    try requireContains(focus, #"return "set""#, "Inactive timer ring status should use set instead of ready.")
+    try requireContains(focus, "FocusIdleView(", "iOS Focus start must use the live idle surface.")
+    try requireNotContains(focus, #"return "Website list set""#, "Leftover ready-summary copy must not remain on iOS Focus.")
+    try requireNotContains(focus, #"return "\(activeBlockedAppCount + activeBlockedSiteCount) blockers set""#, "Leftover mixed-blocker ready-summary copy must not remain on iOS Focus.")
+    try requireNotContains(focus, #"return "Start Focus anytime.""#, "Leftover prepared-detail copy must not remount on iOS Focus.")
+    try requireNotContains(focus, #"if isIOSSimulatorBuild { return "Websites saved" }"#, "Leftover simulator notice copy must not remount on iOS Focus.")
+    try requireNotContains(focus, "shouldShowAddBlockersPrimary", "Leftover Next/Set setup badge must not remount on iOS Focus.")
+    try requireContains(focus, "FocusStartRoutePlanner.startTitle(for: focusStartRoute)", "Live Start must own the primary verb.")
 
     let ledgerNeedles = [
         "Focus Start Opal Calm No Ready Summary",

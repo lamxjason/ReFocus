@@ -54,32 +54,19 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let topSubtitle = try section(focus, from: "private var focusTopBarSubtitle: String", to: "private var syncStatusButton: some View")
+    let honesty = try source("ReFocus/Core/Models/FocusHeroHonestyPlanner.swift")
     try require(
-        topSubtitle.contains("if activeBlockedSiteCount > 0 && needsSafariWebsiteBlockingSetup") &&
-            topSubtitle.contains("return \"Websites saved.\"") &&
-            topSubtitle.contains("return \"Turn on Safari to block.\"") &&
-            topSubtitle.contains("return \"Blocks selected.\"") &&
-            !topSubtitle.contains("return \"Sites saved.\""),
-        "Focus top subtitle must separate saved websites from actual local blocking."
+        honesty.contains("if safariSetupNeeded") &&
+            !honesty.contains("Saved sites are ready") &&
+            !focus.contains("return \"Saved for Mac and iPhone.\""),
+        "Focus honesty must keep saved sites from reading as blocked, and leftover Mac-and-iPhone claims must stay off Start."
     )
 
-    let heroSubtitle = try section(focus, from: "private var heroSubtitle: String", to: "private var scheduleMetricValue: String")
+    let blockers = try source("ReFocus/Core/Models/FocusBlockersRowPlanner.swift")
     try require(
-        heroSubtitle.contains("if needsSafariWebsiteBlockingSetup") &&
-            heroSubtitle.contains("return \"Websites saved\"") &&
-            heroSubtitle.contains("return \"Turn on Safari to block\"") &&
-            !heroSubtitle.contains("return \"Saved sites are ready\"") &&
-            !heroSubtitle.contains("return \"Sites saved\""),
-        "Focus hero subtitle must keep simulator copy calm while real iPhone setup still names Safari."
-    )
-
-    let accessibilityLabel = try section(focus, from: "private var focusProtectionAccessibilityLabel: String", to: "private var focusSetupWebsiteListRow: some View")
-    try require(
-        accessibilityLabel.contains("if needsSafariWebsiteBlockingSetup") &&
-            accessibilityLabel.contains("return \"\\(focusProtectionSummaryText). \\(focusProtectionActionLabel).\"") &&
-            accessibilityLabel.contains("isTimerActive ? \"Blocking\" : \"Selected\""),
-        "VoiceOver must not announce saved-only website rows as blocking."
+        blockers.contains("var accessibilityLabel") &&
+            blockers.contains("isSessionActive"),
+        "VoiceOver for the blockers row must follow session state, not leftover saved-as-blocked copy."
     )
 
     try require(

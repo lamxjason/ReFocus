@@ -62,13 +62,12 @@ try require(
 )
 
 try require(
-    macWebsites.contains("return \"Retry for iPhone.\"") &&
-        macWebsites.contains("return \"Saved here. Retry for iPhone.\"") &&
+    !macWebsites.contains("savedWebsiteListSubtitle") &&
         macWebsites.contains("try await syncCoordinator.bootstrapDeviceSync()") &&
         macWebsites.contains("try await websiteSyncManager.retryPendingWebsiteMutations()") &&
         !macWebsites.contains("Click Sync Now") &&
         !macWebsites.contains("\"Sync Now\""),
-    "macOS Websites must give signed-in users a concrete Retry recovery action."
+    "macOS Websites leftover list subtitle stays gone. Retry lives on the live mismatch card."
 )
 
 print("Actionable realtime recovery copy verified: signed-in website recovery uses Opal/Calm-style Update or Retry instead of passive waiting.")

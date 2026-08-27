@@ -69,20 +69,15 @@ func run() throws {
     }
 
     try require(
-        focus.contains("private var focusSelectedProtectionLine: String") &&
-            focus.contains("private var focusActiveProtectionLine: String") &&
+        focus.contains("FocusIdleView(") &&
+            focus.contains("FocusBlockersRowPlanner.row(") &&
             focus.contains("Text(remainingTimeString)") &&
-            focus.contains("Text(focusHeroLine)") &&
-            focus.contains("Text(\"Nothing selected\")") &&
-            focus.contains("if hasFocusProtectionTargets { return \"Blocks selected.\" }") &&
-            focus.contains("if isIOSSimulatorBuild { return \"Websites saved.\" }") &&
-            focus.contains("if isIOSSimulatorBuild { return \"Websites saved\" }") &&
-            focus.contains("return \"Start Focus\"") &&
-            focus.contains("return \"\\(activeBlockedSiteCount) saved site\\(activeBlockedSiteCount == 1 ? \"\" : \"s\")\"") &&
-            focus.contains("return \"Saved for Mac and iPhone.\"") &&
-            focus.contains("return \"Update Mac and iPhone.\"") &&
-            focus.contains("return \"Turn on Safari to block sites.\"") &&
-            focus.contains("return focusSelectedProtectionLine") &&
+            !focus.contains("Text(focusHeroLine)") &&
+            focus.contains("FocusStartRoutePlanner.startTitle(for: focusStartRoute)") &&
+            !focus.contains("if isIOSSimulatorBuild { return \"Websites saved\" }") &&
+            !focus.contains("return \"Saved for Mac and iPhone.\"") &&
+            !focus.contains("return \"Update Mac and iPhone.\"") &&
+            !focus.contains("Saved sites on Mac and iPhone.") &&
             focus.contains("ReFocusScreenTimeTargetIcon(") &&
             focus.contains("WebsiteFavicon(domain: domain") &&
             focus.contains("openFocusProtectionSummary") &&
@@ -103,16 +98,11 @@ func run() throws {
     )
 
     try require(
-        macFocus.contains("private var macMetricStrip: some View") &&
-            macFocus.contains("private var macHeroProtectionTargetText: String") &&
-            macFocus.contains("return macBlockingNeedsSignedBuild ? \"Set up Mac\" : \"Turn on Mac\"") &&
-            macFocus.contains("return hasTimerProtectionTargets ? \"Start Focus\" : \"Choose what to block\"") &&
-            macFocus.contains("if macWebsiteBlockingNeedsSetupForActiveSites { return \"Sites selected\" }") &&
-            macFocus.contains("Chrome still opens until Mac is set up.") &&
-            macFocus.contains("title: \"Time\"") &&
-            macFocus.contains("title: \"Blocks\"") &&
-            macFocus.contains("title: syncMetricTitle") &&
+        macFocus.contains("FocusIdleView(") &&
+            macFocus.contains("FocusStartRoutePlanner.startTitle(for: macStartRoute)") &&
             macFocus.contains("EmptyProtectionStartSheet(") &&
+            !macFocus.contains("private var macMetricStrip: some View") &&
+            !macFocus.contains("private var macHeroProtectionTargetText: String") &&
             !macFocus.contains("localAppsLabel: \"Mac apps\"") &&
             !macFocus.contains(".confirmationDialog(\n            \"Start without blocking?\"") &&
             !macFocus.contains("return isTimerActive || macSetupAttention != nil || sessionIsStrict") &&
@@ -125,8 +115,8 @@ func run() throws {
 
     try require(
             focusStartContract.contains("repair details stay hidden") &&
-            focusStartContract.contains("focusNoticeTitle") &&
-            macStartContract.contains("Time, Blocks, and Sync") &&
+            focusStartContract.contains("FocusIdleView(") &&
+            macStartContract.contains("live idle instrument") &&
             preparedCopyContract.contains("Focus Start Opal Calm Session Language"),
         "Adjacent Focus start contracts must guard the simplified Focus start copy."
     )

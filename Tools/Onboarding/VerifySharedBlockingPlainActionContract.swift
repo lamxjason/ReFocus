@@ -71,7 +71,7 @@ do {
     )
 
     try require(
-        iOSVisibleSavedStack.contains("websiteBlockingTestRow") &&
+        iOSVisibleSavedStack.contains("websiteList") &&
             !iOSVisibleSavedStack.contains("websiteTogetherNotice"),
         "iOS Websites must show one plain next-action row for saved sites, not a separate sync notice plus test row."
     )
@@ -83,7 +83,7 @@ do {
     )
 
     try require(
-        macVisibleSavedStack.contains("websiteBlockingTestRow") &&
+        macVisibleSavedStack.contains("websiteList") &&
             !macVisibleSavedStack.contains("websiteTogetherNotice"),
         "macOS Websites must show one plain next-action row for saved sites, not a separate sync notice plus test row."
     )
@@ -94,45 +94,19 @@ do {
         "macOS Websites must let people add a site before showing the saved-site blocking state."
     )
 
-    let iOSPlainAction = try slice(
-        iOSWebsites,
-        from: "private var websiteBlockingTestRow: some View",
-        to: "@ViewBuilder\n    private var websiteTogetherNotice"
-    )
-    let macPlainAction = try slice(
-        macWebsites,
-        from: "private var websiteBlockingTestRow: some View",
-        to: "@ViewBuilder\n    private var websiteTogetherNotice"
-    )
-
-    try require(
-            iOSPlainAction.contains("Text(websiteBlockingTestTitle)") &&
-            !iOSPlainAction.contains("Text(\"Test blocking\")") &&
-            iOSPlainAction.contains("\"Turn on Safari\"") &&
-            iOSPlainAction.contains("\"Saved sites on Mac and iPhone.\"") &&
-            iOSPlainAction.contains("\"Open ReFocus on Mac.\"") &&
-            iOSPlainAction.contains("\"Start Focus when ready.\""),
-        "iOS Websites next-action row must use plain action language for local blocking, paid Mac+iPhone use, pairing, and starting focus."
-    )
-
-    try require(
-            macPlainAction.contains("Text(websiteBlockingTestTitle)") &&
-            !macPlainAction.contains("Text(\"Test blocking\")") &&
-            macPlainAction.contains("\"Turn on Mac\"") &&
-            macPlainAction.contains("\"$99/year. Saved sites on Mac and iPhone.\"") &&
-            macPlainAction.contains("\"Open ReFocus on iPhone.\"") &&
-            macPlainAction.contains("\"Start when you're ready.\""),
-        "macOS Websites next-action row must use plain action language for local blocking, paid Mac+iPhone use, pairing, and starting focus."
-    )
-
-    for (name, plainAction) in [("iOS", iOSPlainAction), ("macOS", macPlainAction)] {
+    for (name, sourceText, visible) in [
+        ("iOS", iOSWebsites, iOSVisibleSavedStack),
+        ("macOS", macWebsites, macVisibleSavedStack)
+    ] {
         try require(
-                !plainAction.contains("domains") &&
-                !plainAction.contains("Filter prepared") &&
-                !plainAction.contains("Filter setup") &&
-                !plainAction.contains("Start test") &&
-                !plainAction.contains("Start a 60-second test"),
-            "\(name) plain action row must not expose domain/filter/proof-test jargon in the main customer path."
+            !sourceText.contains("websiteBlockingTestRow") &&
+                !sourceText.contains("websiteBlockingTestTitle") &&
+                !sourceText.contains("runWebsiteBlockingTestPrimaryAction") &&
+                !visible.contains("websiteBlockingTestRow") &&
+                visible.contains("websiteCommandHeader") &&
+                visible.contains("addWebsiteSection") &&
+                visible.contains("websiteList"),
+            "\(name) Sites must not remount the leftover blocking-test row. Live Sites is header, add, and list."
         )
     }
 

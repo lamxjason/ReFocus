@@ -63,30 +63,29 @@ func run() throws {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let macTimerBelowRing = try section(macFocus, from: "private var timerBelowRingContent: some View", to: "// MARK: - Schedule Below Ring Content")
-    let macControlRailPresence = try section(macFocus, from: "private var hasMacControlRailContent: Bool", to: "@ViewBuilder")
     let macWebsiteBody = try section(macWebsites, from: "var body: some View", to: ".navigationTitle")
     let sharedWebsiteBody = try section(websiteList, from: "var body: some View", to: ".navigationTitle")
     let macSavedRowAction = try section(macWebsites, from: "private var savedWebsiteRowActionTitle:", to: "private var savedWebsiteRowActionIcon")
     let sharedSavedRowAction = try section(websiteList, from: "private var savedWebsiteRowActionTitle:", to: "private var savedWebsiteRowActionIcon")
     let macSavedRow = try section(macWebsites, from: "struct MacWebsiteRowView: View", to: "#Preview")
     let sharedSavedRow = try section(websiteList, from: "struct WebsiteRowView: View", to: "#Preview")
-    let premiumSection = try section(settings, from: "private var premiumSection: some View", to: "private var premiumAccountRouteSection: some View")
+    let planAction = try section(settings, from: "private var calmAccountEssentialsStack: some View", to: "private var calmAccountIdentityTitle: String")
+    let aboutSection = try section(settings, from: "private var aboutSection: some View", to: "private var aboutSupportNeedsAttention: Bool")
     let premiumRouteSection = try section(settings, from: "private var premiumAccountRouteSection: some View", to: "private var premiumUpgradePromptCard")
 
     try require(
-        macControlRailPresence.contains("return isTimerActive || sessionIsStrict") &&
-            !macControlRailPresence.contains("macSetupAttention != nil") &&
-            macTimerBelowRing.contains("if isTimerActive") &&
-            !macTimerBelowRing.contains("macSetupAttentionStrip(attention)") &&
-            !macTimerBelowRing.contains("else if let attention = macSetupAttention"),
-        "Mac Focus must not add a second inactive setup strip under the hero action."
+        macFocus.contains("FocusIdleView(") &&
+            macFocus.contains("FocusStartRoutePlanner.startTitle(for: macStartRoute)") &&
+            !macFocus.contains("private var timerBelowRingContent: some View") &&
+            !macFocus.contains("private var hasMacControlRailContent: Bool") &&
+            !macFocus.contains("private var macSetupAttention"),
+        "Mac Focus must stay on the live idle instrument and must not remount leftover unused setup strips."
     )
 
     try require(
         macSavedRowAction.contains("String?") &&
             macSavedRowAction.contains("if !networkManager.isEnabled { return nil }") &&
-            macSavedRowAction.contains("if !blockEnforcementManager.isEnforcing { return nil }") &&
+            macSavedRowAction.contains("if !macWebsiteTrySiteMayOpen { return nil }") &&
             macSavedRowAction.contains("return \"Try site\"") &&
             macSavedRow.contains("let proofActionTitle: String?") &&
             macSavedRow.contains("if let proofActionTitle"),
@@ -96,7 +95,7 @@ func run() throws {
     try require(
         sharedSavedRowAction.contains("String?") &&
             sharedSavedRowAction.contains("if !platformProtectionIsReady { return nil }") &&
-            sharedSavedRowAction.contains("if !blockEnforcementManager.isEnforcing { return nil }") &&
+            sharedSavedRowAction.contains("if !isCurrentWebsiteProtectionVerified { return nil }") &&
             sharedSavedRowAction.contains("return \"Try site\"") &&
             sharedSavedRow.contains("let proofActionTitle: String?") &&
             sharedSavedRow.contains("if let proofActionTitle"),
@@ -106,35 +105,46 @@ func run() throws {
     try requireOrder(
         sharedWebsiteBody,
         [
+            "websiteCommandHeader",
             "addWebsiteSection",
             ".padding(.top, DesignSystem.Spacing.md)",
             "if displayedWebsiteCount > 0",
-            "websiteBlockingTestRow",
             "websiteList",
             ".padding(.top, DesignSystem.Spacing.sm)"
         ],
-        "Shared Websites must put the add field first, then one next-action row before the saved-site list once sites exist."
+        "Shared Websites must put the add field first, then the saved-site list. The leftover blocking-test row stays gone."
     )
 
     try requireOrder(
         macWebsiteBody,
         [
+            "websiteCommandHeader",
             "addWebsiteSection",
             ".padding(.top, DesignSystem.Spacing.md)",
             "if displayedWebsiteCount > 0",
-            "websiteBlockingTestRow",
             "websiteList",
             ".padding(.top, DesignSystem.Spacing.sm)"
         ],
-        "Mac Websites must put the add field first, then one next-action row before the saved-site list once sites exist."
+        "Mac Websites must put the add field first, then the saved-site list. The leftover blocking-test row stays gone."
     )
 
     try require(
-        !premiumSection.contains("premiumProtectionSetupPanel") &&
-            premiumSection.contains("premiumSubscriptionControlPanel") &&
+        !websiteList.contains("websiteBlockingTestRow") &&
+            !macWebsites.contains("websiteBlockingTestRow") &&
+            !websiteList.contains("runWebsiteBlockingTestPrimaryAction") &&
+            !macWebsites.contains("runWebsiteBlockingTestPrimaryAction"),
+        "Sites must not remount the leftover blocking-test row."
+    )
+
+    try require(
+        !settings.contains("private var premiumSection") &&
+            planAction.contains("Text(\"See plan\")") &&
+            planAction.contains("Text(\"Manage subscription\")") &&
+            !planAction.contains("premiumSubscriptionControlPanel") &&
+            aboutSection.contains("premiumSubscriptionControlPanel") &&
             premiumRouteSection.contains("premiumProtectionSetupPanel") &&
             premiumRouteSection.contains("premiumSubscriptionControlPanel"),
-        "Normal Settings must avoid a second setup card, while the dedicated Premium route still keeps setup and billing together."
+        "Leftover unused premiumSection stays deleted. Live first viewport keeps one plan action. Billing help lives in About. The dedicated Premium route still keeps setup and billing together."
     )
 
     try require(

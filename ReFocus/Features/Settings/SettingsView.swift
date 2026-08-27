@@ -58,13 +58,15 @@ struct SettingsView: View {
     @StateObject private var regretManager = RegretPreventionManager.shared
     @StateObject private var localPreferences = LocalPreferencesManager.shared
     @StateObject private var notificationManager = NotificationManager.shared
+    @StateObject private var timerSyncManager = TimerSyncManager.shared
+    @StateObject private var enforcementReceiptManager = EnforcementReceiptManager.shared
     #if os(iOS)
     @StateObject private var contentBlocker = SafariContentBlockerManager.shared
-    @StateObject private var systemFocusManager = SystemFocusManager.shared
     #endif
     #if os(macOS)
     @StateObject private var macAppBlocker = MacAppBlocker.shared
     @StateObject private var networkManager = NetworkExtensionManager.shared
+    @StateObject private var loginRelaunchManager = MacLoginRelaunchManager.shared
     #endif
 
     @State private var showingPaywall = false
@@ -72,6 +74,7 @@ struct SettingsView: View {
     @State private var showingRegretPreventionSettings = false
     @State private var showingCustomRegretEditorOnOpen = false
     @State private var showingSyncSignIn = false
+    @State private var showingNotificationsSettings = false
     @State private var showingProtectionDiagnostics = false
     @State private var isReadinessSyncing = false
     @State private var devicePendingRemoval: DeviceInfo?
@@ -93,6 +96,8 @@ struct SettingsView: View {
     @State private var macSignedBuildFixCopiedAt: Date?
     @State private var isRefreshingSubscriptionAccess = false
     @State private var lastSubscriptionAccessRefreshAt: Date?
+    @State private var lastSubscriptionRestoreSummary: String?
+    @State private var lastScreenTimeAuthFailed = false
     @State private var billingAccessReportCopiedAt: Date?
     @State private var billingSupportDetailsExpanded = false
     @State private var premiumProtectionDetailsExpanded = false
@@ -128,6 +133,11 @@ struct SettingsView: View {
                         premiumAccountRouteSection
                             .padding(.top, DesignSystem.Spacing.md)
                     } else {
+                        #if os(macOS)
+                        macSettingsPageHeader
+                            .padding(.top, DesignSystem.Spacing.lg)
+                        #endif
+
                         settingsEssentialsSection
                             .padding(.top, DesignSystem.Spacing.md)
                     }
@@ -140,9 +150,6 @@ struct SettingsView: View {
                         accountSection
 
                         #if os(iOS)
-                        // System Focus Integration
-                        focusSyncSection
-
                         // Blocking Settings (iOS)
                         blockingSection
                         #endif
@@ -178,6 +185,9 @@ struct SettingsView: View {
         }
         .sheet(isPresented: $showingSyncSignIn) {
             SyncSignInSheet()
+        }
+        .sheet(isPresented: $showingNotificationsSettings) {
+            NotificationsSettingsSheet()
         }
         .sheet(isPresented: $showingHardModeSettings) {
             HardModeSettingsView()
@@ -308,18 +318,207 @@ struct SettingsView: View {
     }
 
     private var settingsEssentialsSection: some View {
-        settingsListGroup {
-            settingsCommandHeader
-            settingsListDivider
-            premiumSubscriptionControlPanel
-            settingsListDivider
-            syncHealthDetailsSection
-            settingsListDivider
-            minimalModeSettingsRow
-            settingsListDivider
-            notificationsSettingsRow
+        VStack(spacing: DesignSystem.Spacing.md) {
+            // Calm first scroll: identity → plan → Manage subscription (one tap).
+            calmAccountEssentialsStack
+
+            // Sync health becomes actionable only after the yearly account is connected.
+            if premiumManager.isPremium && supabaseManager.isAuthenticated {
+                settingsCommandHeader
+            }
+
+            settingsListGroup {
+                syncHealthDetailsSection
+                settingsListDivider
+                minimalModeSettingsRow
+                settingsListDivider
+                notificationsSettingsRow
+            }
         }
     }
+
+    /// Calm Account stack — identity, plan, one-tap Manage subscription.
+    private var calmAccountEssentialsStack: some View {
+        settingsListGroup {
+            HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
+                Image(systemName: supabaseManager.isAuthenticated
+                      ? ReFocusIconography.Premium.accountConnected
+                      : ReFocusIconography.Premium.accountNeeded)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .frame(width: 32, height: 32)
+
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
+                    Text(calmAccountIdentityTitle)
+                        .font(DesignSystem.Typography.buttonSmall)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
+
+                    Text(calmAccountIdentityDetail)
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: DesignSystem.Spacing.xs)
+
+                if premiumManager.isPremium && !supabaseManager.isAuthenticated {
+                    Button {
+                        openPaidSyncSignIn()
+                    } label: {
+                        Text("Sign in")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, DesignSystem.Spacing.lg)
+            .padding(.vertical, DesignSystem.Spacing.md)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(calmAccountIdentityTitle). \(calmAccountIdentityDetail).")
+
+            settingsListDivider
+
+            if premiumManager.isPremium {
+                Link(destination: appStoreSubscriptionManagementURL) {
+                    HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
+                        Image(systemName: "creditcard")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
+                            .frame(width: 32, height: 32)
+
+                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
+                            Text("Manage subscription")
+                                .font(DesignSystem.Typography.buttonSmall)
+                                .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                            Text("Active · billed by Apple")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        }
+
+                        Spacer(minLength: DesignSystem.Spacing.xs)
+
+                        Image(systemName: "arrow.up.forward.app")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.textMuted)
+                    }
+                    .padding(.horizontal, DesignSystem.Spacing.lg)
+                    .padding(.vertical, DesignSystem.Spacing.md)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Manage subscription in App Store settings")
+            } else {
+                Button {
+                    showingPaywall = true
+                } label: {
+                    HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
+                        Image(systemName: "creditcard")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
+                            .frame(width: 32, height: 32)
+
+                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
+                            Text("See plan")
+                                .font(DesignSystem.Typography.buttonSmall)
+                                .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                            Text("Yearly plan for Mac and iPhone")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        }
+
+                        Spacer(minLength: DesignSystem.Spacing.xs)
+
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.textMuted)
+                    }
+                    .padding(.horizontal, DesignSystem.Spacing.lg)
+                    .padding(.vertical, DesignSystem.Spacing.md)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("See plan for saved sites on Mac and iPhone")
+            }
+
+            // Calm Account exit — Sign out stays one tap; Delete stays below fold.
+            if supabaseManager.isAuthenticated {
+                settingsListDivider
+
+                Button {
+                    Task {
+                        await supabaseManager.disableSync()
+                    }
+                } label: {
+                    HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
+                        Image(systemName: "rectangle.portrait.and.arrow.right")
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
+                            .frame(width: 32, height: 32)
+
+                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
+                            Text("Sign out")
+                                .font(DesignSystem.Typography.buttonSmall)
+                                .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                            Text("Saved sites stay in your account.")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        }
+
+                        Spacer(minLength: DesignSystem.Spacing.xs)
+                    }
+                    .padding(.horizontal, DesignSystem.Spacing.lg)
+                    .padding(.vertical, DesignSystem.Spacing.md)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Sign out on \(connectedDevicesCurrentDeviceNoun)")
+            }
+        }
+    }
+
+    private var calmAccountIdentityTitle: String {
+        if supabaseManager.isAuthenticated {
+            return "Signed in"
+        }
+        return "Account"
+    }
+
+    private var calmAccountIdentityDetail: String {
+        if supabaseManager.isAuthenticated {
+            return premiumManager.isPremium ? "Premium · Mac and iPhone" : "Free plan"
+        }
+        return "Sign in for Mac and iPhone"
+    }
+
+    #if os(macOS)
+    private var macSettingsPageHeader: some View {
+        HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Settings")
+                    .font(.system(size: 30, weight: .semibold, design: .rounded))
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                Text("Saved sites, Premium, and quiet Mac tools.")
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: DesignSystem.Spacing.md)
+
+            ReFocusBrandIcon(size: 28)
+                .accessibilityHidden(true)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Settings. Saved sites, Premium, and quiet Mac tools.")
+    }
+    #endif
 
     private var settingsCommandHeader: some View {
         HStack(alignment: .center, spacing: DesignSystem.Spacing.sm) {
@@ -348,37 +547,52 @@ struct SettingsView: View {
                     .font(.system(size: 12, weight: .semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.70)
-                    .foregroundStyle(DesignSystem.Colors.background)
+                    .foregroundStyle(
+                        settingsCommandIsReady
+                            ? DesignSystem.Colors.textSecondary
+                            : DesignSystem.Colors.background
+                    )
                     .padding(.horizontal, 12)
                     .frame(height: 32)
                     .frame(minWidth: 82, maxWidth: 132)
-                    .background { Capsule(style: .continuous).fill(DesignSystem.Colors.accent) }
+                    .background {
+                        Capsule(style: .continuous)
+                            .fill(
+                                settingsCommandIsReady
+                                    ? DesignSystem.Colors.backgroundElevated
+                                    : DesignSystem.Colors.accent
+                            )
+                    }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(syncHealthPrimaryActionTitle)
         }
         .padding(.horizontal, DesignSystem.Spacing.md)
         .padding(.vertical, 12)
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.lg,
+            elevated: !settingsCommandIsReady,
+            shadowRadius: settingsCommandIsReady ? 0 : 14
+        )
+    }
+
+    /// Ready is quiet Focus craft; unfinished next-step gets the elevated glass card.
+    private var settingsCommandIsReady: Bool {
+        syncHealthPrimaryActionTitle == "Ready"
     }
 
     private func settingsListGroup<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
         VStack(spacing: 0) {
             content()
         }
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
     }
 
     private var settingsListDivider: some View {
+        // Calm-style hairline — quieter, inset past the icon column.
         Divider()
-            .overlay(DesignSystem.Colors.borderSubtle)
-            .padding(.leading, 58)
+            .overlay(DesignSystem.Colors.border.opacity(0.22))
+            .padding(.leading, 64)
     }
 
     private func settingsPlainRow<Content: View>(
@@ -427,7 +641,9 @@ struct SettingsView: View {
             icon: localPreferences.isMinimalModeEnabled ? "leaf.fill" : "leaf",
             iconColor: DesignSystem.Colors.textSecondary,
             title: "Minimal mode",
-            subtitle: localPreferences.isMinimalModeEnabled ? "Quiet by default" : "Progress details on"
+            subtitle: localPreferences.isMinimalModeEnabled
+                ? "Calm by default"
+                : "Show quiet progress details"
         ) {
             Toggle("", isOn: $localPreferences.isMinimalModeEnabled)
                 .tint(accent)
@@ -436,25 +652,59 @@ struct SettingsView: View {
     }
 
     private var notificationsSettingsRow: some View {
-        settingsPlainRow(
-            icon: "bell",
-            iconColor: DesignSystem.Colors.textSecondary,
-            title: "Notifications",
-            subtitle: notificationManager.isAuthorized ? "Enabled" : "Focus reminders"
-        ) {
-            if notificationManager.isAuthorized {
-                Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(AppTheme.success)
-            } else {
-                Button("Enable") {
-                    Task {
-                        try? await notificationManager.requestAuthorization()
-                    }
+        Button {
+            showingNotificationsSettings = true
+        } label: {
+            settingsPlainRow(
+                icon: notificationManager.isAuthorized ? "bell.fill" : "bell",
+                iconColor: notificationManager.isAuthorized
+                    ? DesignSystem.Colors.accent.opacity(0.92)
+                    : DesignSystem.Colors.textSecondary,
+                title: "Notifications",
+                subtitle: notificationsSettingsSubtitle
+            ) {
+                if notificationManager.isAuthorized {
+                    Text("On")
+                        .font(DesignSystem.Typography.captionMedium)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background {
+                            Capsule(style: .continuous)
+                                .fill(DesignSystem.Colors.backgroundSubtle)
+                        }
+                } else {
+                    Text(notificationManager.isDenied ? "Settings" : "Allow")
+                        .font(DesignSystem.Typography.captionMedium)
+                        .foregroundStyle(DesignSystem.Colors.background)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background {
+                            Capsule(style: .continuous)
+                                .fill(DesignSystem.Colors.brand)
+                        }
                 }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(DesignSystem.Colors.textMuted)
             }
         }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens notification preferences")
+        .onAppear {
+            Task { await notificationManager.checkAuthorization() }
+        }
+    }
+
+    private var notificationsSettingsSubtitle: String {
+        if notificationManager.isAuthorized {
+            return "Session and schedule alerts on"
+        }
+        if notificationManager.isDenied {
+            return "Turn on alerts in system Settings"
+        }
+        return "Gentle reminders when focus starts"
     }
 
     private var settingsCommandTitle: String {
@@ -462,15 +712,30 @@ struct SettingsView: View {
         if !supabaseManager.isAuthenticated { return "Saved sites" }
         if deviceRegistry.hasRecentWebsitePolicyMismatch { return connectedDevicesKeepCurrentListTitle }
         if hasPolicySyncFailure || syncCoordinator.syncStatus == .error { return connectedDevicesUpdateOtherDeviceTitle }
-        if hasPolicySyncPending || syncCoordinator.syncStatus != .synced { return "Saving sites" }
+        if hasPolicySyncPending || syncCoordinator.syncStatus == .connecting { return "Saving sites" }
+        if syncCoordinator.syncStatus == .error { return connectedDevicesUpdateOtherDeviceTitle }
         if !deviceRegistry.currentDeviceIsRegistered { return "Save on \(connectedDevicesCurrentDeviceNoun)" }
-        if !deviceRegistry.hasRecentlySeenOtherDevice { return "Open \(connectedDevicesOtherDeviceLabel)" }
-        if websiteSyncManager.blockedWebsites.isEmpty { return "Add sites" }
-        if !websitePolicyProofIsReady { return "Check saved sites" }
+        if websiteSyncManager.blockedWebsites.isEmpty {
+            // Empty list: nudge the paired Mac or iPhone only when it has not appeared yet.
+            if !deviceRegistry.hasRecentlySeenOtherDevice {
+                return "Open \(connectedDevicesOtherDeviceLabel)"
+            }
+            return "Add sites"
+        }
+        if deviceRegistry.hasRecentlySeenOtherDevice && !websitePolicyProofIsReady {
+            return "Check saved sites"
+        }
         return "Saved sites"
     }
 
     private var settingsCommandSubtitle: String {
+        BlockerIdentityHonestyPlanner.livePairDetail(
+            claimedDetail: claimedSettingsCommandSubtitle,
+            domains: pairDomains
+        )
+    }
+
+    private var claimedSettingsCommandSubtitle: String {
         if !premiumManager.isPremium {
             return "Saved sites on Mac and iPhone."
         }
@@ -487,7 +752,7 @@ struct SettingsView: View {
             return connectedDevicesUpdateOtherDeviceDetail
         }
 
-        if hasPolicySyncPending || syncCoordinator.syncStatus != .synced {
+        if hasPolicySyncPending || syncCoordinator.syncStatus == .connecting {
             return "Saving sites for Mac and iPhone."
         }
 
@@ -495,152 +760,19 @@ struct SettingsView: View {
             return "Save on \(connectedDevicesCurrentDeviceNoun)."
         }
 
-        if !deviceRegistry.hasRecentlySeenOtherDevice {
-            return "Open ReFocus on \(connectedDevicesOtherDeviceLabel)."
-        }
-
         if websiteSyncManager.blockedWebsites.isEmpty {
             return "Add sites once."
         }
 
-        if !websitePolicyProofIsReady {
+        if deviceRegistry.hasRecentlySeenOtherDevice && !websitePolicyProofIsReady {
             return "Open ReFocus on \(connectedDevicesOtherDeviceLabel)."
         }
 
         return "Saved sites on Mac and iPhone."
     }
 
-    private func settingsStatusChip(icon: String, title: String, color: Color) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .semibold))
-            Text(title)
-                .font(DesignSystem.Typography.captionMedium)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-        }
-        .foregroundStyle(color)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 7)
-        .background { Capsule().fill(color.opacity(0.12)) }
-        .overlay { Capsule().strokeBorder(color.opacity(0.20), lineWidth: 1) }
-    }
-
     private var setupAccentColor: Color {
         DesignSystem.Colors.accentMuted
-    }
-
-    private var syncProofStrip: some View {
-        HStack(spacing: DesignSystem.Spacing.sm) {
-            syncProofMetric(
-                icon: ReFocusIconography.Website.policy,
-                value: "\(websiteSyncManager.blockedWebsites.count)",
-                label: "sites",
-                color: websitePolicyColor
-            )
-
-            proofDivider
-
-            syncProofMetric(
-                icon: connectedDevicesIcon,
-                value: "\(pairedDeviceProofCount)",
-                label: "devices",
-                color: connectedDevicesReadinessColor
-            )
-
-            proofDivider
-
-            syncProofMetric(
-                icon: syncProofRecencyIcon,
-                value: latestSyncProofText,
-                label: "saved",
-                color: syncProofRecencyColor
-            )
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Saved sites: \(websiteSyncManager.blockedWebsites.count) sites, \(pairedDeviceProofCount) devices, saved \(latestSyncProofText)")
-    }
-
-    private var settingsSetupBoundaryRow: some View {
-        HStack(spacing: DesignSystem.Spacing.sm) {
-            setupBoundaryItem(
-                icon: ReFocusIconography.Website.policy,
-                title: "Saved sites",
-                detail: "Mac and iPhone"
-            )
-
-            setupBoundaryItem(
-                icon: ReFocusIconography.Setup.localApps,
-                title: "Apps",
-                detail: "On each device"
-            )
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Saved sites work on Mac and iPhone. Apps stay on each device.")
-    }
-
-    private func setupBoundaryItem(icon: String, title: String, detail: String) -> some View {
-        HStack(spacing: 7) {
-            Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(DesignSystem.Colors.accentMuted)
-                .frame(width: 18)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(DesignSystem.Colors.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-
-                Text(detail)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-            }
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundElevated)
-        }
-    }
-
-    private func syncProofMetric(icon: String, value: String, label: String, color: Color) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: icon)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(color)
-                .frame(width: 16)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(value)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(DesignSystem.Colors.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-
-                Text(label)
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    .lineLimit(1)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var proofDivider: some View {
-        Rectangle()
-            .fill(DesignSystem.Colors.border)
-            .frame(width: 1, height: 26)
-    }
-
-    private var pairedDeviceProofCount: Int {
-        deviceRegistry.recentOtherDevices.count
     }
 
     private var latestSuccessfulSyncAt: Date? {
@@ -655,50 +787,6 @@ struct SettingsView: View {
         ]
         .compactMap { $0 }
         .max()
-    }
-
-    private var latestSyncProofText: String {
-        if hasPolicySyncFailure || syncCoordinator.syncStatus == .error {
-            return "Retry"
-        }
-
-        if hasPolicySyncPending || syncCoordinator.syncStatus == .connecting || isReadinessSyncing {
-            return "Saving"
-        }
-
-        guard let latestSuccessfulSyncAt else { return "Start" }
-
-        if Date().timeIntervalSince(latestSuccessfulSyncAt) < 5 {
-            return "Now"
-        }
-
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .short
-        return formatter.localizedString(for: latestSuccessfulSyncAt, relativeTo: Date())
-    }
-
-    private var syncProofRecencyIcon: String {
-        if hasPolicySyncFailure || syncCoordinator.syncStatus == .error {
-            return ReFocusIconography.Website.syncMismatch
-        }
-
-        if hasPolicySyncPending || syncCoordinator.syncStatus == .connecting || isReadinessSyncing {
-            return ReFocusIconography.Website.syncPending
-        }
-
-        return latestSuccessfulSyncAt == nil ? "clock" : "clock.arrow.circlepath"
-    }
-
-    private var syncProofRecencyColor: Color {
-        if hasPolicySyncFailure || syncCoordinator.syncStatus == .error {
-            return DesignSystem.Colors.warning
-        }
-
-        if hasPolicySyncPending || syncCoordinator.syncStatus == .connecting || isReadinessSyncing {
-            return DesignSystem.Colors.accent
-        }
-
-        return latestSuccessfulSyncAt == nil ? setupAccentColor : DesignSystem.Colors.success
     }
 
     private func syncHealthReportActionLabel(_ title: String, icon: String) -> some View {
@@ -738,7 +826,10 @@ struct SettingsView: View {
                 VStack(spacing: DesignSystem.Spacing.xs) {
                     syncHealthStatusRow(
                         icon: connectedDevicesIcon,
-                        title: "Mac and iPhone",
+                        title: BlockerIdentityHonestyPlanner.livePairTitle(
+                            claimedTitle: "Mac and iPhone",
+                            domains: pairDomains
+                        ),
                         detail: syncHealthDeviceDetail,
                         status: connectedDevicesReadinessStatus,
                         color: connectedDevicesReadinessColor
@@ -807,7 +898,10 @@ struct SettingsView: View {
                         .accessibilityLabel("Share blocking summary")
                     }
 
-                    Text("Saved sites work on Mac and iPhone. Apps stay on each device.")
+                    Text(BlockerIdentityHonestyPlanner.livePairDetail(
+                        claimedDetail: "Saved sites work on Mac and iPhone. Apps stay on each device.",
+                        domains: pairDomains
+                    ))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(DesignSystem.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -827,7 +921,10 @@ struct SettingsView: View {
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
 
-                    Text("Saved sites on Mac and iPhone.")
+                    Text(BlockerIdentityHonestyPlanner.livePairDetail(
+                        claimedDetail: "Saved sites on Mac and iPhone.",
+                        domains: pairDomains
+                    ))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(DesignSystem.Colors.textSecondary)
                         .lineLimit(1)
@@ -845,6 +942,7 @@ struct SettingsView: View {
             .padding(.vertical, 12)
         }
         .tint(DesignSystem.Colors.accentMuted)
+        .settingsDisclosureInset()
     }
 
     private var syncHealthMetricGrid: some View {
@@ -1333,7 +1431,12 @@ struct SettingsView: View {
 
     private var syncHealthTitle: String {
         if syncHealthReadyCount == syncHealthTotalCount { return "Saved sites" }
-        if !premiumManager.isPremium { return "Saved sites on Mac and iPhone" }
+        if !premiumManager.isPremium {
+            return BlockerIdentityHonestyPlanner.livePairTitle(
+                claimedTitle: "Saved sites on Mac and iPhone",
+                domains: pairDomains
+            )
+        }
         if !supabaseManager.isAuthenticated { return "Sign in" }
         if hasPolicySyncFailure || hasPolicySyncPending || syncCoordinator.syncStatus != .synced { return "Finish sites" }
         if !deviceRegistry.currentDeviceIsRegistered { return "Save on \(connectedDevicesCurrentDeviceNoun)" }
@@ -1346,11 +1449,14 @@ struct SettingsView: View {
 
     private var syncHealthSummary: String {
         if !premiumManager.isPremium {
-            return "$99/year. Add sites once."
+            return "\(premiumYearlyPriceText). Add sites once."
         }
 
         if !supabaseManager.isAuthenticated {
-            return "Sign in once. Saved sites on Mac and iPhone."
+            return BlockerIdentityHonestyPlanner.livePairDetail(
+                claimedDetail: "Sign in once. Saved sites on Mac and iPhone.",
+                domains: pairDomains
+            )
         }
 
         if hasPolicySyncFailure {
@@ -1358,7 +1464,10 @@ struct SettingsView: View {
         }
 
         if hasPolicySyncPending {
-            return "Saving sites for Mac and iPhone."
+            return BlockerIdentityHonestyPlanner.livePairDetail(
+                claimedDetail: "Saving sites for Mac and iPhone.",
+                domains: pairDomains
+            )
         }
 
         if !deviceRegistry.currentDeviceIsRegistered {
@@ -1378,20 +1487,6 @@ struct SettingsView: View {
         }
 
         return "Your sites and recent activity are up to date."
-    }
-
-    private var syncHealthOverallColor: Color {
-        if syncHealthReadyCount == syncHealthTotalCount { return DesignSystem.Colors.success }
-        if setupNeedsAttention { return DesignSystem.Colors.warning }
-        return setupAccentColor
-    }
-
-    private var syncHealthOverallIcon: String {
-        if syncHealthReadyCount == syncHealthTotalCount { return ReFocusIconography.Website.syncMatched }
-        if hasPolicySyncFailure || syncCoordinator.syncStatus == .error { return ReFocusIconography.Website.syncMismatch }
-        if deviceRegistry.hasRecentWebsitePolicyMismatch { return ReFocusIconography.Website.syncMismatch }
-        if hasPolicySyncPending || syncCoordinator.syncStatus == .connecting || isReadinessSyncing { return ReFocusIconography.Website.syncPending }
-        return ReFocusIconography.Premium.deviceSync
     }
 
     private var setupNeedsAttention: Bool {
@@ -1499,27 +1594,12 @@ struct SettingsView: View {
         if !supabaseManager.isAuthenticated { return "Sign in" }
         if deviceRegistry.hasRecentWebsitePolicyMismatch { return connectedDevicesUpdateOtherDeviceTitle }
         if hasPolicySyncFailure || syncCoordinator.syncStatus == .error { return "Update" }
-        if hasPolicySyncPending || syncCoordinator.syncStatus != .synced { return "Saving" }
+        if hasPolicySyncPending || syncCoordinator.syncStatus == .connecting { return "Saving" }
         if !deviceRegistry.currentDeviceIsRegistered { return "Save on \(connectedDevicesCurrentDeviceNoun)" }
-        if !deviceRegistry.hasRecentlySeenOtherDevice { return "Check \(connectedDevicesOtherDeviceLabel)" }
         if websiteSyncManager.blockedWebsites.isEmpty { return "Add sites" }
-        if !websitePolicyProofIsReady { return "Check sites" }
+        if deviceRegistry.hasRecentlySeenOtherDevice && !websitePolicyProofIsReady { return "Check sites" }
         if !progressSyncIsHealthy { return "Check activity" }
-        return "Check"
-    }
-
-    private var syncHealthPrimaryActionIcon: String {
-        if !premiumManager.isPremium { return ReFocusIconography.Premium.purchaseAvailable }
-        if !supabaseManager.isAuthenticated { return ReFocusIconography.Premium.accountNeeded }
-        if deviceRegistry.hasRecentWebsitePolicyMismatch { return ReFocusIconography.Website.syncMismatch }
-        if hasPolicySyncFailure || syncCoordinator.syncStatus == .error { return ReFocusIconography.Website.syncMismatch }
-        if hasPolicySyncPending || syncCoordinator.syncStatus != .synced { return ReFocusIconography.Website.syncResolving }
-        if !deviceRegistry.currentDeviceIsRegistered { return ReFocusIconography.Premium.deviceAdd }
-        if !deviceRegistry.hasRecentlySeenOtherDevice { return ReFocusIconography.Premium.devicePair }
-        if websiteSyncManager.blockedWebsites.isEmpty { return ReFocusIconography.Website.addDomain }
-        if !websitePolicyProofIsReady { return ReFocusIconography.Website.proofRun }
-        if !progressSyncIsHealthy { return "chart.line.uptrend.xyaxis.circle" }
-        return "arrow.clockwise"
+        return "Ready"
     }
 
     private func runSyncHealthPrimaryAction() {
@@ -1614,7 +1694,10 @@ struct SettingsView: View {
                     title: "Plan",
                     detail: premiumManager.isPremium
                         ? "Subscription is active."
-                        : "Saved sites on Mac and iPhone.",
+                        : BlockerIdentityHonestyPlanner.livePairDetail(
+                            claimedDetail: "Saved sites on Mac and iPhone.",
+                            domains: pairDomains
+                        ),
                     status: premiumManager.isPremium ? "Active" : (premiumManager.isLoading ? "Loading" : "Required"),
                     color: premiumManager.isPremium ? DesignSystem.Colors.success : DesignSystem.Colors.warning
                 ) {
@@ -1688,29 +1771,42 @@ struct SettingsView: View {
                 readinessRow(
                     icon: blockEnforcementManager.isScreenTimeAuthorized ? "checkmark.shield.fill" : "lock.shield",
                     title: "App blocking",
-                    detail: blockEnforcementManager.isScreenTimeAuthorized
-                        ? "Screen Time is on for the apps you choose."
-                        : "Turn on Screen Time before app blocking can work.",
+                    detail: screenTimeAuthorizationDetail(surface: .appBlocking),
                     status: blockEnforcementManager.isScreenTimeAuthorized ? "On" : "Permission",
                     color: blockEnforcementManager.isScreenTimeAuthorized ? DesignSystem.Colors.success : DesignSystem.Colors.warning
                 ) {
                     if !blockEnforcementManager.isScreenTimeAuthorized {
-                        readinessButton("Authorize") {
+                        readinessButton(screenTimeAuthorizationActionTitle) {
                             Task {
-                                try? await blockEnforcementManager.requestScreenTimeAuthorization()
+                                await requestScreenTimeAuthorizationFromSettings()
                             }
                         }
                     }
                 }
 
                 readinessRow(
-                    icon: contentBlocker.isEnabled ? "safari.fill" : "safari",
-                    title: "Safari",
+                    icon: contentBlocker.isEnabled
+                        ? ReFocusIconography.Website.platformPrepared
+                        : ReFocusIconography.Website.networkSetup,
+                    title: contentBlocker.isEnabled ? "Safari is on" : "Turn on Safari",
                     detail: contentBlocker.isEnabled
-                        ? "Safari is turned on for saved sites."
+                        ? (
+                            contentBlockerRuleOutputStatus == "Idle"
+                                ? "Safari is turned on for saved websites."
+                                : FocusHeroHonestyPlanner.safariRulesSurfaceDetail(
+                                    contentBlockerRuleOutputStatus
+                                )
+                        )
                         : "Turn on Safari for saved sites.",
-                    status: contentBlocker.isEnabled ? "On" : "Settings",
-                    color: contentBlocker.isEnabled ? DesignSystem.Colors.success : DesignSystem.Colors.warning
+                    status: contentBlocker.isEnabled
+                        ? FocusHeroHonestyPlanner.safariRulesSurfaceStatus(
+                            contentBlockerRuleOutputStatus
+                        )
+                        : "Settings",
+                    color: safariLaunchReadinessMayCount
+                        ? DesignSystem.Colors.success
+                        : DesignSystem.Colors.warning,
+                    elevated: !contentBlocker.isEnabled
                 ) {
                     if !contentBlocker.isEnabled {
                         readinessButton("Open") {
@@ -1741,11 +1837,23 @@ struct SettingsView: View {
                 }
 
                 readinessRow(
+                    icon: loginRelaunchManager.isEnabled ? "power.circle.fill" : "power.circle",
+                    title: MacBackgroundWhenPlanner.loginRelaunchTitle,
+                    detail: MacBackgroundWhenPlanner.loginRelaunchDetail,
+                    status: loginRelaunchManager.isEnabled ? "On" : "Off",
+                    color: loginRelaunchManager.isEnabled ? DesignSystem.Colors.success : DesignSystem.Colors.textSecondary
+                ) {
+                    readinessButton(loginRelaunchManager.isEnabled ? "Turn off" : "Turn on") {
+                        loginRelaunchManager.setEnabled(!loginRelaunchManager.isEnabled)
+                    }
+                }
+
+                readinessRow(
                     icon: networkManager.isEnabled ? ReFocusIconography.Website.networkFilter : "network",
                     title: "Mac",
                     detail: macWebsiteBlockingSetupDetail,
                     status: macWebsiteBlockingSetupStatus,
-                    color: networkManager.isEnabled ? DesignSystem.Colors.success : DesignSystem.Colors.warning
+                    color: macLaunchReadinessFilterColor
                 ) {
                     readinessButton(macWebsiteBlockingSetupActionTitle) {
                         if macBlockingNeedsSignedBuild {
@@ -1770,16 +1878,21 @@ struct SettingsView: View {
         detail: String,
         status: String,
         color: Color,
+        elevated: Bool = false,
         @ViewBuilder trailing: () -> Trailing
     ) -> some View {
         HStack(spacing: DesignSystem.Spacing.md) {
             Image(systemName: icon)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(color)
-                .frame(width: 30, height: 30)
+                .frame(width: 32, height: 32)
                 .background {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(color.opacity(0.12))
+                    Circle()
+                        .fill(
+                            elevated
+                                ? DesignSystem.Colors.backgroundElevated
+                                : color.opacity(0.12)
+                        )
                 }
 
             VStack(alignment: .leading, spacing: 3) {
@@ -1799,13 +1912,17 @@ struct SettingsView: View {
 
             VStack(alignment: .trailing, spacing: 8) {
                 Text(status)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(DesignSystem.Typography.captionMedium)
                     .foregroundStyle(color)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
                     .background {
-                        Capsule()
+                        Capsule(style: .continuous)
                             .fill(color.opacity(0.12))
+                    }
+                    .overlay {
+                        Capsule(style: .continuous)
+                            .strokeBorder(color.opacity(0.18), lineWidth: 1)
                     }
                     .lineLimit(1)
 
@@ -1813,14 +1930,7 @@ struct SettingsView: View {
             }
         }
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md, elevated: elevated)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title), \(status), \(detail)")
     }
@@ -1832,8 +1942,8 @@ struct SettingsView: View {
             .padding(.horizontal, 11)
             .padding(.vertical, 7)
             .background {
-                Capsule()
-                    .fill(DesignSystem.Colors.accent)
+                Capsule(style: .continuous)
+                    .fill(DesignSystem.Colors.brand)
             }
             .buttonStyle(.plain)
     }
@@ -1877,14 +1987,7 @@ struct SettingsView: View {
                     }
             }
             .padding(DesignSystem.Spacing.md)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(DesignSystem.Colors.backgroundElevated)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-            }
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.md, elevated: true)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Open protection")
@@ -1899,12 +2002,14 @@ struct SettingsView: View {
 
         #if os(iOS)
         if blockEnforcementManager.isScreenTimeAuthorized { count += 1 }
-        if contentBlocker.isEnabled { count += 1 }
+        if safariLaunchReadinessMayCount { count += 1 }
         #endif
 
         #if os(macOS)
         if macAppBlocker.hasAccessibilityPermission { count += 1 }
-        if networkManager.isEnabled { count += 1 }
+        if FocusHeroHonestyPlanner.macFilterLaunchReadinessMayCount(
+            macNetworkFilterDiagnosticsStatus
+        ) { count += 1 }
         #endif
 
         return count
@@ -2115,6 +2220,13 @@ struct SettingsView: View {
     }
 
     private var connectedDevicesReadinessDetail: String {
+        BlockerIdentityHonestyPlanner.livePairDetail(
+            claimedDetail: claimedConnectedDevicesReadinessDetail,
+            domains: pairDomains
+        )
+    }
+
+    private var claimedConnectedDevicesReadinessDetail: String {
         if !supabaseManager.isAuthenticated {
             return "Sign in with Apple."
         }
@@ -2305,19 +2417,16 @@ struct SettingsView: View {
                         .frame(height: 36)
                         .background {
                             Capsule()
-                            .fill(DesignSystem.Colors.backgroundSubtle)
-                    }
+                                .fill(DesignSystem.Colors.backgroundSubtle)
+                        }
             }
         }
         .padding(DesignSystem.Spacing.lg)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.xl)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.xl)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.xl,
+            elevated: true,
+            shadowRadius: 16
+        )
     }
 
     @ViewBuilder
@@ -2344,7 +2453,7 @@ struct SettingsView: View {
             color: websiteSyncManager.blockedWebsites.isEmpty ? DesignSystem.Colors.warning : DesignSystem.Colors.success
         ) {
             readinessButton("Check") {
-                networkManager.updateBlockedDomains(websiteSyncManager.domains)
+                blockEnforcementManager.refreshSyncedWebsiteBlockingRules()
                 Task {
                     await networkManager.loadFilterConfiguration()
                 }
@@ -2360,16 +2469,14 @@ struct SettingsView: View {
             readinessRow(
                 icon: blockEnforcementManager.isScreenTimeAuthorized ? "checkmark.shield.fill" : "lock.shield",
                 title: "Screen Time",
-                detail: blockEnforcementManager.isScreenTimeAuthorized
-                    ? "Screen Time is on for the apps you choose."
-                    : "Turn this on to block selected apps.",
+                detail: screenTimeAuthorizationDetail(surface: .diagnostics),
                 status: blockEnforcementManager.isScreenTimeAuthorized ? "On" : "Permission",
                 color: blockEnforcementManager.isScreenTimeAuthorized ? DesignSystem.Colors.success : DesignSystem.Colors.textSecondary
             ) {
                 if !blockEnforcementManager.isScreenTimeAuthorized {
-                    readinessButton("Allow") {
+                    readinessButton(screenTimeAuthorizationActionTitle) {
                         Task {
-                            try? await blockEnforcementManager.requestScreenTimeAuthorization()
+                            await requestScreenTimeAuthorizationFromSettings()
                         }
                     }
                 }
@@ -2377,13 +2484,24 @@ struct SettingsView: View {
         }
 
             readinessRow(
-                icon: contentBlocker.isEnabled ? "safari.fill" : "safari",
-                title: "Safari extension",
+                icon: contentBlocker.isEnabled
+                    ? ReFocusIconography.Website.platformPrepared
+                    : ReFocusIconography.Website.networkSetup,
+                title: contentBlocker.isEnabled ? "Safari is on" : "Turn on Safari",
                 detail: contentBlocker.isEnabled
-                    ? "Safari is turned on for saved websites."
-                    : "Turn on ReFocus in Settings to block saved sites.",
-                status: contentBlocker.isEnabled ? "On" : "Settings",
-                color: contentBlocker.isEnabled ? DesignSystem.Colors.success : DesignSystem.Colors.textSecondary
+                    ? FocusHeroHonestyPlanner.safariRulesSurfaceDetail(
+                        contentBlockerRuleOutputStatus
+                    )
+                    : "Turn on Safari for saved sites.",
+                status: contentBlocker.isEnabled
+                    ? FocusHeroHonestyPlanner.safariRulesSurfaceStatus(
+                        contentBlockerRuleOutputStatus
+                    )
+                    : "Settings",
+                color: safariLaunchReadinessMayCount
+                    ? DesignSystem.Colors.success
+                    : DesignSystem.Colors.warning,
+                elevated: !contentBlocker.isEnabled
             ) {
             if !contentBlocker.isEnabled {
                 readinessButton("Open") {
@@ -2416,7 +2534,7 @@ struct SettingsView: View {
             title: "Mac",
             detail: macNetworkFilterDiagnosticsSetupDetail,
             status: macNetworkFilterDiagnosticsStatus,
-            color: networkManager.isEnabled ? DesignSystem.Colors.success : DesignSystem.Colors.warning
+            color: macNetworkFilterDiagnosticsColor
         ) {
             readinessButton(macNetworkFilterDiagnosticsActionTitle) {
                 turnOnMacWebsiteFilterFromSettings()
@@ -2452,14 +2570,7 @@ struct SettingsView: View {
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
                     .frame(width: 44, height: 44)
-                    .background {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                            .fill(DesignSystem.Colors.backgroundCard)
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                            .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-                    }
+                    .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Check protection")
@@ -2551,6 +2662,8 @@ struct SettingsView: View {
                     runtimeProofAttemptReceipt
                 }
             }
+            .padding(DesignSystem.Spacing.sm)
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.md, elevated: true)
 
             HStack(spacing: DesignSystem.Spacing.sm) {
                 Button {
@@ -2569,14 +2682,11 @@ struct SettingsView: View {
             }
         }
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.lg,
+            elevated: true,
+            shadowRadius: 12
+        )
     }
 
     private func runtimeProofChecklistRow(icon: String, title: String, detail: String, status: String, color: Color) -> some View {
@@ -2618,10 +2728,7 @@ struct SettingsView: View {
                 .minimumScaleFactor(0.72)
         }
         .padding(DesignSystem.Spacing.sm)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundSubtle)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title), \(status), \(detail)")
     }
@@ -2691,10 +2798,10 @@ struct SettingsView: View {
             Spacer(minLength: 0)
         }
         .padding(DesignSystem.Spacing.sm)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(runtimeProofAttemptColor.opacity(0.08))
-        }
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.md,
+            selected: runtimeProofAttemptRoutedToFocus
+        )
         .accessibilityElement(children: .contain)
     }
 
@@ -2754,14 +2861,11 @@ struct SettingsView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.lg,
+            elevated: true,
+            shadowRadius: 12
+        )
     }
 
     private var supportReportPrivacyPanel: some View {
@@ -2836,10 +2940,7 @@ struct SettingsView: View {
                 .foregroundStyle(supportIdentifierCopiedAt == nil ? DesignSystem.Colors.textMuted : DesignSystem.Colors.success)
         }
         .padding(DesignSystem.Spacing.sm)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.success.opacity(0.08))
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 
     private var supportIssueCategoryPanel: some View {
@@ -2870,10 +2971,7 @@ struct SettingsView: View {
             Spacer(minLength: DesignSystem.Spacing.sm)
         }
         .padding(DesignSystem.Spacing.sm)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.accent.opacity(0.08))
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 
     private var supportEnvironmentSnapshotPanel: some View {
@@ -2910,10 +3008,7 @@ struct SettingsView: View {
             }
         }
         .padding(DesignSystem.Spacing.sm)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundElevated.opacity(0.72))
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 
     private func supportEnvironmentMetric(title: String, value: String, icon: String) -> some View {
@@ -3029,14 +3124,11 @@ struct SettingsView: View {
             Spacer()
         }
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.success.opacity(0.22), lineWidth: 1)
-        }
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.md,
+            elevated: true,
+            selected: true
+        )
     }
 
     private func diagnosticsRecoveryRow(_ step: DiagnosticsRecoveryStep) -> some View {
@@ -3081,14 +3173,7 @@ struct SettingsView: View {
             .buttonStyle(.plain)
         }
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md, elevated: true)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(step.title), \(step.detail)")
     }
@@ -3100,8 +3185,14 @@ struct SettingsView: View {
             steps.append(DiagnosticsRecoveryStep(
                 id: "premium",
                 icon: "checkmark.seal.fill",
-                title: "Mac and iPhone",
-                detail: "Saved sites on Mac and iPhone.",
+                title: BlockerIdentityHonestyPlanner.livePairTitle(
+                    claimedTitle: "Mac and iPhone",
+                    domains: pairDomains
+                ),
+                detail: BlockerIdentityHonestyPlanner.livePairDetail(
+                    claimedDetail: "Saved sites on Mac and iPhone.",
+                    domains: pairDomains
+                ),
                 buttonTitle: "See yearly plan",
                 color: DesignSystem.Colors.brand,
                 action: .upgrade
@@ -3166,9 +3257,9 @@ struct SettingsView: View {
                 id: "refresh-safari-rules",
                 icon: "doc.badge.gearshape",
                 title: "Check Safari",
-                detail: blockEnforcementManager.isEnforcing
-                    ? "Update Safari with your current focus-session sites."
-                    : "Clear Safari until the next focus session starts.",
+                detail: FocusHeroHonestyPlanner.safariRulesRecoveryDetail(
+                    shouldBlock: blockEnforcementManager.websitePolicyShouldBlock
+                ),
                 buttonTitle: "Check",
                 color: DesignSystem.Colors.accent,
                 action: .refreshPolicy
@@ -3190,9 +3281,9 @@ struct SettingsView: View {
         if !contentBlocker.isEnabled {
             steps.append(DiagnosticsRecoveryStep(
                 id: "safari-settings",
-                icon: "safari",
+                icon: ReFocusIconography.Website.networkSetup,
                 title: "Turn on Safari",
-                detail: "Enable ReFocus in Settings to block saved sites.",
+                detail: "Turn on Safari for saved sites.",
                 buttonTitle: "Open",
                 color: DesignSystem.Colors.accent,
                 action: .openSystemSettings
@@ -3327,7 +3418,7 @@ struct SettingsView: View {
         case .authorizeScreenTime:
             #if os(iOS)
             Task {
-                try? await blockEnforcementManager.requestScreenTimeAuthorization()
+                await requestScreenTimeAuthorizationFromSettings()
                 refreshProtectionDiagnostics()
             }
             #endif
@@ -3367,11 +3458,13 @@ struct SettingsView: View {
         #if os(iOS)
         if contentBlockerRuleOutputIsAligned { count += 1 }
         if diagnosticsRequiresScreenTime && blockEnforcementManager.isScreenTimeAuthorized { count += 1 }
-        if contentBlocker.isEnabled { count += 1 }
+        if safariLaunchReadinessMayCount { count += 1 }
         #elseif os(macOS)
         if !websiteSyncManager.blockedWebsites.isEmpty { count += 1 }
         if macAppBlocker.hasAccessibilityPermission { count += 1 }
-        if networkManager.isEnabled { count += 1 }
+        if FocusHeroHonestyPlanner.macFilterLaunchReadinessMayCount(
+            macNetworkFilterDiagnosticsStatus
+        ) { count += 1 }
         #endif
 
         return count
@@ -3388,6 +3481,10 @@ struct SettingsView: View {
     }
 
     private var diagnosticsSummary: String {
+        if timerSyncManager.timerState?.isActive == true {
+            return settingsProtectionTruth.detail ?? settingsProtectionTruth.title
+        }
+
         if hasPolicySyncFailure {
             return "Your saved sites need one more update."
         }
@@ -3433,7 +3530,48 @@ struct SettingsView: View {
     }
 
     private var diagnosticsOverallTitle: String {
-        diagnosticsReadyCount == diagnosticsTotalCount ? "All set" : "Needs check"
+        if timerSyncManager.timerState?.isActive == true {
+            switch settingsProtectionTruth.state {
+            case .localActive(_), .allActive:
+                return "Confirmed"
+            case .waiting:
+                return "Waiting"
+            case .needsSetup:
+                return "Setup"
+            case .degraded:
+                return "Needs check"
+            case .localOnly:
+                return "Saved"
+            }
+        }
+        return diagnosticsReadyCount == diagnosticsTotalCount ? "All set" : "Needs check"
+    }
+
+    private var settingsProtectionTruth: ProtectionTruth {
+        ProtectionTruth.current(
+            timerState: timerSyncManager.timerState,
+            localSnapshot: enforcementReceiptManager.localSnapshot,
+            receipts: enforcementReceiptManager.receipts,
+            devices: premiumManager.isPremium && supabaseManager.isAuthenticated
+                ? deviceRegistry.devices.filter {
+                    $0.deviceId == DeviceInfo.currentDeviceId || deviceRegistry.isRecentlySeen($0)
+                }
+                : deviceRegistry.devices.filter { $0.deviceId == DeviceInfo.currentDeviceId },
+            websiteDomains: websiteSyncManager.domains,
+            hasSavedTargets: settingsHasProtectionTargets
+        )
+    }
+
+    private var settingsHasProtectionTargets: Bool {
+        #if os(iOS)
+        return blockEnforcementManager.localAppSelection.hasSelections ||
+            !websiteSyncManager.blockedWebsites.isEmpty
+        #elseif os(macOS)
+        return !macAppBlocker.blockedApps.isEmpty ||
+            !websiteSyncManager.blockedWebsites.isEmpty
+        #else
+        return !websiteSyncManager.blockedWebsites.isEmpty
+        #endif
     }
 
     private var diagnosticsSavedSitesCountText: String {
@@ -3442,27 +3580,37 @@ struct SettingsView: View {
     }
 
     private var diagnosticsOverallIcon: String {
-        diagnosticsReadyCount == diagnosticsTotalCount ? "checkmark.shield.fill" : "shield"
+        if timerSyncManager.timerState?.isActive == true {
+            switch settingsProtectionTruth.state {
+            case .localActive(_), .allActive:
+                return "checkmark.shield.fill"
+            case .waiting:
+                return "clock.badge.questionmark"
+            case .needsSetup, .degraded:
+                return "exclamationmark.shield"
+            case .localOnly:
+                return "shield"
+            }
+        }
+        return diagnosticsReadyCount == diagnosticsTotalCount ? "checkmark.shield.fill" : "shield"
     }
 
     private var diagnosticsOverallColor: Color {
-        diagnosticsReadyCount == diagnosticsTotalCount
+        if timerSyncManager.timerState?.isActive == true {
+            switch settingsProtectionTruth.state {
+            case .localActive(_), .allActive:
+                return DesignSystem.Colors.success
+            case .waiting:
+                return DesignSystem.Colors.textSecondary
+            case .needsSetup, .degraded:
+                return DesignSystem.Colors.warning
+            case .localOnly:
+                return DesignSystem.Colors.textSecondary
+            }
+        }
+        return diagnosticsReadyCount == diagnosticsTotalCount
             ? DesignSystem.Colors.success
             : DesignSystem.Colors.textSecondary
-    }
-
-    private var diagnosticsLastCheckedText: String {
-        guard let diagnosticsLastCheckedAt else {
-            return "Not checked"
-        }
-
-        if Date().timeIntervalSince(diagnosticsLastCheckedAt) < 5 {
-            return "Just now"
-        }
-
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .short
-        return formatter.localizedString(for: diagnosticsLastCheckedAt, relativeTo: Date())
     }
 
     private var diagnosticsReportCopiedText: String {
@@ -3521,24 +3669,6 @@ struct SettingsView: View {
         return "Test focus launched \(formatter.localizedString(for: runtimeProofTestStartedAt, relativeTo: Date()))"
     }
 
-    private var runtimeProofUnprovenCopy: String {
-        "Not proven until tested on signed Mac and iPhone"
-    }
-
-    private var dataPrivacyExportCopiedText: String {
-        guard let dataPrivacyExportCopiedAt else {
-            return "Export data"
-        }
-
-        if Date().timeIntervalSince(dataPrivacyExportCopiedAt) < 5 {
-            return "Export copied just now"
-        }
-
-        let formatter = RelativeDateTimeFormatter()
-        formatter.unitsStyle = .short
-        return "Export copied \(formatter.localizedString(for: dataPrivacyExportCopiedAt, relativeTo: Date()))"
-    }
-
     private var localProtectionResetStatusText: String {
         guard let localProtectionDataResetAt else {
             return localProtectionSelectionCount == 0 ? "No local picks" : "\(localProtectionSelectionCount) local"
@@ -3555,10 +3685,6 @@ struct SettingsView: View {
 
     private var localProtectionResetDetailText: String {
         localProtectionResetSummary ?? "Use before selling, lending, or reconfiguring \(connectedDevicesCurrentDeviceNoun). Synced website policy stays intact."
-    }
-
-    private var localProtectionResetNonSyncedDataCopy: String {
-        "This does not delete synced website domains, routines, schedules, activity history, or your ReFocus account."
     }
 
     private var supportIdentifierCopiedText: String {
@@ -3854,6 +3980,7 @@ struct SettingsView: View {
             "Recent paired device: \(deviceRegistry.hasRecentlySeenOtherDevice ? "yes" : "no")",
             "Saved sites count: \(websiteSyncManager.blockedWebsites.count)",
             "Last purchase check: \(supportReportDate(lastSubscriptionAccessRefreshAt))",
+            "Last purchase check result: \(lastSubscriptionRestoreSummary ?? "none")",
             "Last successful sync: \(supportReportDate(latestSuccessfulSyncAt))",
             "App Store subscription management: Apple manages renewal, cancellation, refunds, and receipts.",
             "",
@@ -3876,6 +4003,16 @@ struct SettingsView: View {
         }
 
         return "\(productIds.count) loaded: \(productIds.joined(separator: ", "))"
+    }
+
+    private var premiumYearlyPriceText: String {
+        guard let product = premiumManager.products.first(where: {
+            $0.id == PremiumManager.yearlyProductId
+        }) else {
+            return "Yearly plan"
+        }
+
+        return PremiumPriceVoice.formattedYearlyPrice(for: product)
     }
 
     private var appStoreSubscriptionManagementURL: URL {
@@ -4130,7 +4267,11 @@ struct SettingsView: View {
 
     #if os(macOS)
     private var macWebsiteBlockingReadinessDetail: String {
-        "The signed website filter is on for saved websites."
+        let status = macNetworkFilterDiagnosticsStatus
+        if status == "Idle" {
+            return "The signed website filter is on for saved websites."
+        }
+        return FocusHeroHonestyPlanner.macFilterRulesSurfaceDetail(status)
     }
 
     private var macWebsiteBlockingSetupDetail: String {
@@ -4150,7 +4291,11 @@ struct SettingsView: View {
     }
 
     private var macWebsiteBlockingSetupStatus: String {
-        if networkManager.isEnabled { return "On" }
+        if networkManager.isEnabled {
+            return FocusHeroHonestyPlanner.macFilterRulesSurfaceStatus(
+                macNetworkFilterDiagnosticsStatus
+            )
+        }
         if macBlockingNeedsSignedBuild { return "Set up" }
         return networkManager.status
     }
@@ -4159,30 +4304,47 @@ struct SettingsView: View {
         macBlockingNeedsSignedBuild ? "Set up Mac" : "Turn on"
     }
 
+    private var macLaunchReadinessFilterColor: Color {
+        FocusHeroHonestyPlanner.macFilterLaunchReadinessMayCount(
+            macNetworkFilterDiagnosticsStatus
+        ) ? DesignSystem.Colors.success : DesignSystem.Colors.warning
+    }
+
     private var macNetworkFilterDiagnosticsDetail: String {
-        "The signed website filter is on for saved sites. \(networkManager.runtimeReceiptSummary)"
+        FocusHeroHonestyPlanner.macFilterRulesDetail(
+            savedHostCount: websiteSyncManager.blockedWebsites.count,
+            filterEnabled: networkManager.isEnabled,
+            blockingIsActive: networkManager.policyBlockingIsActive,
+            shouldBlock: blockEnforcementManager.websitePolicyShouldBlock,
+            savedHosts: networkManager.savedPolicyHosts,
+            compiledHosts: blockEnforcementManager.compiledWebsiteDomains,
+            needsSignedBuild: macBlockingNeedsSignedBuild,
+            signedBuildCopied: macSignedBuildFixCopiedAt != nil,
+            receiptSummary: networkManager.runtimeReceiptSummary
+        )
     }
 
     private var macNetworkFilterDiagnosticsSetupDetail: String {
-        if networkManager.isEnabled {
-            return macNetworkFilterDiagnosticsDetail
-        }
-
-        if macBlockingNeedsSignedBuild {
-            if macSignedBuildFixCopiedAt != nil {
-                return "Steps copied. Chrome will keep opening sites until Mac setup is fixed."
-            }
-
-            return "Chrome still opens."
-        }
-
-        return "Turn on Mac to block sites."
+        macNetworkFilterDiagnosticsDetail
     }
 
     private var macNetworkFilterDiagnosticsStatus: String {
-        if networkManager.isEnabled { return "Active" }
-        if macBlockingNeedsSignedBuild { return "Set up" }
-        return networkManager.status
+        FocusHeroHonestyPlanner.macFilterRulesStatus(
+            savedHostCount: websiteSyncManager.blockedWebsites.count,
+            filterEnabled: networkManager.isEnabled,
+            blockingIsActive: networkManager.policyBlockingIsActive,
+            shouldBlock: blockEnforcementManager.websitePolicyShouldBlock,
+            savedHosts: networkManager.savedPolicyHosts,
+            compiledHosts: blockEnforcementManager.compiledWebsiteDomains,
+            needsSignedBuild: macBlockingNeedsSignedBuild,
+            fallbackStatus: networkManager.status
+        )
+    }
+
+    private var macNetworkFilterDiagnosticsColor: Color {
+        macNetworkFilterDiagnosticsStatus == "Active"
+            ? DesignSystem.Colors.success
+            : DesignSystem.Colors.warning
     }
 
     private var macNetworkFilterDiagnosticsActionTitle: String {
@@ -4194,7 +4356,9 @@ struct SettingsView: View {
     }
 
     private var macPremiumNetworkFilterDetail: String {
-        "The signed website filter is on for saved sites."
+        FocusHeroHonestyPlanner.macFilterRulesSurfaceDetail(
+            macNetworkFilterDiagnosticsStatus
+        )
     }
     #endif
 
@@ -4202,7 +4366,7 @@ struct SettingsView: View {
         #if os(iOS)
         return "Screen Time \(blockEnforcementManager.isScreenTimeAuthorized ? "authorized" : "needs permission"); Safari \(contentBlocker.isEnabled ? "enabled" : "needs setup"); Safari rules \(contentBlockerRuleOutputStatus)"
         #elseif os(macOS)
-        return "Accessibility \(macAppBlocker.hasAccessibilityPermission ? "allowed" : "needs permission"); Network Filter \(networkManager.isEnabled ? "active" : networkManager.status); runtime receipt \(networkManager.runtimeReceiptExportSummary)"
+        return "Accessibility \(macAppBlocker.hasAccessibilityPermission ? "allowed" : "needs permission"); Network Filter \(macNetworkFilterDiagnosticsStatus); runtime receipt \(networkManager.runtimeReceiptExportSummary)"
         #else
         return "not available"
         #endif
@@ -4487,14 +4651,67 @@ struct SettingsView: View {
         )
     }
 
+    private var screenTimeAuthorizationActionTitle: String {
+        blockEnforcementManager.screenTimeAuthorizationState == .denied ? "Settings" : "Authorize"
+    }
+
+    private func screenTimeAuthorizationDetail(surface: ScreenTimeSettingsSurface) -> String {
+        if lastScreenTimeAuthFailed,
+           let failed = ScreenTimeSettingsCopyPolicy.failedAuthorizationCaption(
+            blockEnforcementManager.screenTimeAuthorizationState
+           ) {
+            return failed
+        }
+        return ScreenTimeSettingsCopyPolicy.subtitle(
+            blockEnforcementManager.screenTimeAuthorizationState,
+            surface: surface
+        )
+    }
+
+    @MainActor
+    private func requestScreenTimeAuthorizationFromSettings() async {
+        #if os(iOS)
+        blockEnforcementManager.checkScreenTimeAuthorization()
+        if blockEnforcementManager.screenTimeAuthorizationState == .denied {
+            lastScreenTimeAuthFailed = true
+            if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+                _ = await UIApplication.shared.open(settingsURL)
+            }
+            return
+        }
+        do {
+            try await blockEnforcementManager.requestScreenTimeAuthorization()
+            lastScreenTimeAuthFailed = blockEnforcementManager.screenTimeAuthorizationState != .approved
+        } catch {
+            lastScreenTimeAuthFailed = true
+        }
+        #endif
+    }
+
     private func refreshSubscriptionAccess() async {
         isRefreshingSubscriptionAccess = true
         defer { isRefreshingSubscriptionAccess = false }
 
-        _ = await premiumManager.restorePurchases()
+        let outcome = await premiumManager.restorePurchases()
+        lastSubscriptionRestoreSummary = subscriptionRestoreSummary(outcome)
         lastSubscriptionAccessRefreshAt = Date()
         if premiumManager.isPremium {
             await retryReadinessSync()
+        }
+    }
+
+    private func subscriptionRestoreSummary(
+        _ outcome: PremiumManager.RestoreOutcome
+    ) -> String {
+        switch outcome {
+        case .restored:
+            return "Purchase confirmed for this Apple ID."
+        case .noEntitlement:
+            return "No active subscription found for this Apple ID."
+        case .checkFailed:
+            return "Could not check your purchase. Try again."
+        case .belongsToAnotherAccount:
+            return PremiumAccountMismatchCopy.restoreError
         }
     }
 
@@ -4553,9 +4770,13 @@ struct SettingsView: View {
 
     #if os(iOS)
     private var contentBlockerRuleOutputIsAligned: Bool {
-        guard !websiteSyncManager.blockedWebsites.isEmpty else { return false }
-        let expectedRuleCount = blockEnforcementManager.isEnforcing ? websiteSyncManager.domains.count : 0
-        return contentBlocker.blockedDomainCount == expectedRuleCount
+        FocusHeroHonestyPlanner.safariRulesAreAligned(
+            savedHostCount: websiteSyncManager.blockedWebsites.count,
+            writtenRuleCount: contentBlocker.blockedDomainCount,
+            compiledHostCount: blockEnforcementManager.compiledWebsiteDomains.count,
+            safariEnabled: contentBlocker.isEnabled,
+            shouldBlock: blockEnforcementManager.websitePolicyShouldBlock
+        )
     }
 
     private var contentBlockerRuleOutputIcon: String {
@@ -4563,11 +4784,20 @@ struct SettingsView: View {
     }
 
     private var contentBlockerRuleOutputStatus: String {
-        if websiteSyncManager.blockedWebsites.isEmpty { return "Empty" }
-        if blockEnforcementManager.isEnforcing {
-            return contentBlockerRuleOutputIsAligned ? "Active" : "Check"
-        }
-        return contentBlockerRuleOutputIsAligned ? "Idle" : "Clear"
+        FocusHeroHonestyPlanner.safariRulesStatus(
+            savedHostCount: websiteSyncManager.blockedWebsites.count,
+            writtenRuleCount: contentBlocker.blockedDomainCount,
+            compiledHostCount: blockEnforcementManager.compiledWebsiteDomains.count,
+            safariEnabled: contentBlocker.isEnabled,
+            shouldBlock: blockEnforcementManager.websitePolicyShouldBlock
+        )
+    }
+
+    private var safariLaunchReadinessMayCount: Bool {
+        FocusHeroHonestyPlanner.safariLaunchReadinessMayCount(
+            safariEnabled: contentBlocker.isEnabled,
+            diagnosticsStatus: contentBlockerRuleOutputStatus
+        )
     }
 
     private var contentBlockerRuleOutputColor: Color {
@@ -4575,17 +4805,13 @@ struct SettingsView: View {
     }
 
     private var contentBlockerRuleOutputDetail: String {
-        if websiteSyncManager.blockedWebsites.isEmpty {
-            return "No domains are available for the Safari rule list."
-        }
-
-        if blockEnforcementManager.isEnforcing {
-            return "\(contentBlocker.blockedDomainCount) of \(websiteSyncManager.domains.count) domains are active in the Safari rule list."
-        }
-
-        return contentBlocker.blockedDomainCount == 0
-            ? "Safari rules are cleared while protection is idle; domains load when a focus session starts."
-            : "\(contentBlocker.blockedDomainCount) domains are still active while protection is idle."
+        FocusHeroHonestyPlanner.safariRulesDetail(
+            savedHostCount: websiteSyncManager.blockedWebsites.count,
+            writtenRuleCount: contentBlocker.blockedDomainCount,
+            compiledHostCount: blockEnforcementManager.compiledWebsiteDomains.count,
+            safariEnabled: contentBlocker.isEnabled,
+            shouldBlock: blockEnforcementManager.websitePolicyShouldBlock
+        )
     }
     #endif
 
@@ -4661,7 +4887,7 @@ struct SettingsView: View {
         contentBlocker.checkBlockerStatus()
         #elseif os(macOS)
         macAppBlocker.checkAccessibilityPermission()
-        networkManager.updateBlockedDomains(websiteSyncManager.domains)
+        blockEnforcementManager.refreshSyncedWebsiteBlockingRules()
         Task {
             await networkManager.loadFilterConfiguration()
         }
@@ -4669,12 +4895,6 @@ struct SettingsView: View {
     }
 
     // MARK: - Premium Section
-
-    private var premiumSection: some View {
-        VStack(spacing: DesignSystem.Spacing.sm) {
-            premiumSubscriptionControlPanel
-        }
-    }
 
     private var premiumAccountRouteSection: some View {
         VStack(spacing: DesignSystem.Spacing.sm) {
@@ -4692,10 +4912,10 @@ struct SettingsView: View {
         Button {
             showingPaywall = true
         } label: {
-            HStack(alignment: .center, spacing: DesignSystem.Spacing.sm) {
+            HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
                 ReFocusLinkMark(size: 38, tone: .idle, kind: .websiteList)
 
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
                     Text("Mac and iPhone")
                         .font(.system(size: 17, weight: .semibold, design: .rounded))
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
@@ -4708,25 +4928,19 @@ struct SettingsView: View {
 
                 Spacer(minLength: DesignSystem.Spacing.sm)
 
+                // Calm Learn-more paper pill — ink on F2F3F7, not a dark gradient chip.
                 Text("See plan")
                     .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(DesignSystem.Colors.background)
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 9)
                     .background {
-                        Capsule()
-                            .fill(DesignSystem.Colors.accent)
+                        Capsule(style: .continuous)
+                            .fill(DesignSystem.Colors.brand)
                     }
             }
-            .padding(DesignSystem.Spacing.md)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                    .fill(DesignSystem.Colors.backgroundCard)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                    .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-            }
+            .padding(DesignSystem.Spacing.lg)
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.xl, elevated: true, shadowRadius: 14)
         }
         .buttonStyle(.plain)
         .accessibilityLabel("See yearly plan for saved sites on Mac and iPhone")
@@ -4757,9 +4971,18 @@ struct SettingsView: View {
                     .buttonStyle(.plain)
                     .disabled(isRefreshingSubscriptionAccess || premiumManager.isLoading)
                     .accessibilityLabel("Check purchase")
+
+                    if let lastSubscriptionRestoreSummary {
+                        Text(lastSubscriptionRestoreSummary)
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityLabel(lastSubscriptionRestoreSummary)
+                    }
                 }
 
                 VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
+                    // Calm demotes Copy/Share/Support under Billing help (contract-locked).
                     Text("Billing summary")
                         .font(.system(size: 9, weight: .bold))
                         .foregroundStyle(DesignSystem.Colors.textMuted)
@@ -4809,34 +5032,35 @@ struct SettingsView: View {
             }
             .padding(.top, DesignSystem.Spacing.xs)
         } label: {
-            HStack(alignment: .center, spacing: DesignSystem.Spacing.sm) {
+            HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
                 Image(systemName: "creditcard")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    .frame(width: 30, height: 30)
+                    .frame(width: 32, height: 32)
 
-                VStack(alignment: .leading, spacing: 2) {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
                     Text("Subscription")
                         .font(DesignSystem.Typography.buttonSmall)
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
 
                     Text(premiumManager.isPremium ? "Active" : "Free plan")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(DesignSystem.Colors.textSecondary)
                 }
 
                 Spacer(minLength: DesignSystem.Spacing.xs)
 
-                Text(billingSupportDetailsExpanded ? "Hide" : (premiumManager.isPremium ? "Manage" : "View"))
-                    .font(.system(size: 10, weight: .semibold))
+                Text(premiumManager.isPremium ? "Manage" : "View")
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.72)
             }
-            .padding(.horizontal, DesignSystem.Spacing.md)
-            .padding(.vertical, 12)
+            .padding(.horizontal, DesignSystem.Spacing.lg)
+            .padding(.vertical, DesignSystem.Spacing.md)
         }
         .tint(DesignSystem.Colors.textSecondary)
+        .settingsDisclosureInset()
     }
 
     private func premiumSubscriptionActionLabel(_ title: String, icon: String) -> some View {
@@ -4959,13 +5183,23 @@ struct SettingsView: View {
                     )
 
                     premiumProtectionStep(
-                        icon: contentBlocker.isEnabled ? "safari.fill" : "safari",
-                        title: "Safari blocker",
+                        icon: contentBlocker.isEnabled
+                            ? ReFocusIconography.Website.platformPrepared
+                            : ReFocusIconography.Website.networkSetup,
+                        title: contentBlocker.isEnabled ? "Safari is on" : "Turn on Safari",
                         detail: contentBlocker.isEnabled
-                            ? "Safari can use ReFocus website rules."
+                            ? FocusHeroHonestyPlanner.safariRulesSurfaceDetail(
+                                contentBlockerRuleOutputStatus
+                            )
                             : "Turn on Safari before saved sites can block here.",
-                        status: contentBlocker.isEnabled ? "On" : "Settings",
-                        color: contentBlocker.isEnabled ? DesignSystem.Colors.success : DesignSystem.Colors.warning
+                        status: contentBlocker.isEnabled
+                            ? FocusHeroHonestyPlanner.safariRulesSurfaceStatus(
+                                contentBlockerRuleOutputStatus
+                            )
+                            : "Settings",
+                        color: safariLaunchReadinessMayCount
+                            ? DesignSystem.Colors.success
+                            : DesignSystem.Colors.warning
                     )
                     #endif
 
@@ -4981,13 +5215,21 @@ struct SettingsView: View {
                     )
 
                     premiumProtectionStep(
-                        icon: networkManager.isEnabled ? ReFocusIconography.Website.networkFilter : "network",
+                        icon: networkManager.isEnabled
+                            ? ReFocusIconography.Website.networkFilter
+                            : ReFocusIconography.Website.networkSetup,
                         title: "Mac",
                         detail: networkManager.isEnabled
                             ? macPremiumNetworkFilterDetail
                             : "Turn on Mac to block sites.",
-                        status: networkManager.isEnabled ? "On" : networkManager.status,
-                        color: networkManager.isEnabled ? DesignSystem.Colors.success : DesignSystem.Colors.warning
+                        status: networkManager.isEnabled
+                            ? FocusHeroHonestyPlanner.macFilterRulesSurfaceStatus(
+                                macNetworkFilterDiagnosticsStatus
+                            )
+                            : (macBlockingNeedsSignedBuild ? "Set up" : "Needed"),
+                        color: FocusHeroHonestyPlanner.macFilterRulesSurfaceMayShowSuccess(
+                            macNetworkFilterDiagnosticsStatus
+                        ) ? DesignSystem.Colors.success : DesignSystem.Colors.warning
                     )
                     #endif
 
@@ -5029,7 +5271,7 @@ struct SettingsView: View {
         .padding(DesignSystem.Spacing.md)
         .background {
             RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .fill(AppTheme.cardBackground)
+                .fill(DesignSystem.Colors.backgroundCard)
         }
         .overlay {
             RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
@@ -5067,39 +5309,43 @@ struct SettingsView: View {
     }
 
     private func premiumProtectionStep(icon: String, title: String, detail: String, status: String, color: Color) -> some View {
-        HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
+        HStack(alignment: .center, spacing: DesignSystem.Spacing.sm) {
             Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(color)
-                .frame(width: 24, height: 24)
+                .frame(width: 28, height: 28)
                 .background {
-                    RoundedRectangle(cornerRadius: 7)
+                    Circle()
                         .fill(color.opacity(0.12))
                 }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AppTheme.textPrimary)
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.82)
 
                 Text(detail)
-                    .font(.system(size: 11))
-                    .foregroundStyle(AppTheme.textSecondary)
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Spacer(minLength: DesignSystem.Spacing.xs)
 
             Text(status)
-                .font(.system(size: 9, weight: .bold))
+                .font(DesignSystem.Typography.captionMedium)
                 .foregroundStyle(color)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
                 .background {
-                    Capsule()
+                    Capsule(style: .continuous)
                         .fill(color.opacity(0.12))
+                }
+                .overlay {
+                    Capsule(style: .continuous)
+                        .strokeBorder(color.opacity(0.18), lineWidth: 1)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -5132,6 +5378,13 @@ struct SettingsView: View {
     }
 
     private var premiumProtectionSetupTitle: String {
+        BlockerIdentityHonestyPlanner.livePairTitle(
+            claimedTitle: claimedPremiumProtectionSetupTitle,
+            domains: pairDomains
+        )
+    }
+
+    private var claimedPremiumProtectionSetupTitle: String {
         if premiumProtectionSetupIsComplete {
             return "Mac and iPhone"
         }
@@ -5158,10 +5411,12 @@ struct SettingsView: View {
 
         #if os(iOS)
         if blockEnforcementManager.isScreenTimeAuthorized { count += 1 }
-        if contentBlocker.isEnabled { count += 1 }
+        if safariLaunchReadinessMayCount { count += 1 }
         #elseif os(macOS)
         if macAppBlocker.hasAccessibilityPermission { count += 1 }
-        if networkManager.isEnabled { count += 1 }
+        if FocusHeroHonestyPlanner.macFilterLaunchReadinessMayCount(
+            macNetworkFilterDiagnosticsStatus
+        ) { count += 1 }
         #endif
 
         return count
@@ -5179,7 +5434,10 @@ struct SettingsView: View {
         }
 
         if !supabaseManager.isAuthenticated {
-            return "Sign in once. Saved sites on Mac and iPhone."
+            return BlockerIdentityHonestyPlanner.livePairDetail(
+                claimedDetail: "Sign in once. Saved sites on Mac and iPhone.",
+                domains: pairDomains
+            )
         }
 
         if !deviceRegistry.currentDeviceIsRegistered {
@@ -5358,7 +5616,7 @@ struct SettingsView: View {
         #if os(iOS)
         if !blockEnforcementManager.isScreenTimeAuthorized {
             Task {
-                try? await blockEnforcementManager.requestScreenTimeAuthorization()
+                await requestScreenTimeAuthorizationFromSettings()
             }
             return
         }
@@ -5403,10 +5661,13 @@ struct SettingsView: View {
             return
         }
 
-        networkManager.updateBlockedDomains(websiteSyncManager.domains)
+        blockEnforcementManager.refreshSyncedWebsiteBlockingRules()
 
         Task {
-            let didEnable = await networkManager.enableFilterAndWait(domains: websiteSyncManager.domains)
+            let didEnable = await networkManager.enableFilterAndWait(
+                domains: blockEnforcementManager.compiledWebsiteDomains,
+                blockingIsActive: blockEnforcementManager.websitePolicyShouldBlock
+            )
             await networkManager.loadFilterConfiguration()
 
             if !didEnable || !networkManager.isEnabled {
@@ -5438,33 +5699,21 @@ struct SettingsView: View {
     // MARK: - More Focus Tools
 
     private var featuresSection: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             Text("More focus tools")
                 .sectionHeader()
 
-            VStack(spacing: DesignSystem.Spacing.xs) {
-                // Session Lock
+            VStack(spacing: DesignSystem.Spacing.sm) {
                 SettingRow(
-                    icon: premiumManager.isStrictModeEnabled ? "lock.fill" : "lock.open",
+                    icon: "lock.open",
                     iconColor: accent,
-                    title: "Session Lock",
-                    subtitle: premiumManager.isStrictModeEnabled
-                        ? "\(hardModeManager.config.minimumCommitmentMinutes)min commitment"
-                        : "Lock focus sessions",
+                    title: "Emergency exit",
+                    subtitle: "Used only if a Focus is locked.",
                     showPremiumBadge: !premiumManager.isPremium
                 ) {
-                    if premiumManager.isPremium {
-                        Toggle("", isOn: Binding(
-                            get: { premiumManager.isStrictModeEnabled },
-                            set: { _ in premiumManager.toggleStrictMode() }
-                        ))
-                        .tint(accent)
-                        .labelsHidden()
-                    } else {
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 14))
-                            .foregroundStyle(AppTheme.textMuted)
-                    }
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 14))
+                        .foregroundStyle(DesignSystem.Colors.textMuted)
                 }
                 .onTapGesture {
                     if premiumManager.isPremium {
@@ -5497,7 +5746,7 @@ struct SettingsView: View {
                     } else {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 14))
-                            .foregroundStyle(AppTheme.textMuted)
+                            .foregroundStyle(DesignSystem.Colors.textMuted)
                     }
                 }
                 .onTapGesture {
@@ -5532,7 +5781,10 @@ struct SettingsView: View {
     private var deviceSyncSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             HStack {
-                Text("Mac and iPhone")
+                Text(BlockerIdentityHonestyPlanner.livePairTitle(
+                    claimedTitle: "Mac and iPhone",
+                    domains: pairDomains
+                ))
                     .sectionHeader()
 
                 Text("Active")
@@ -5553,14 +5805,14 @@ struct SettingsView: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(syncStatusTitle)
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(AppTheme.textPrimary)
+                        .font(DesignSystem.Typography.bodyMedium)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
                     Text(syncStatusSubtitle)
-                        .font(.system(size: 12))
-                        .foregroundStyle(AppTheme.textSecondary)
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
                 }
 
-                Spacer()
+                Spacer(minLength: DesignSystem.Spacing.sm)
 
                 if hasPolicySyncFailure || syncCoordinator.syncStatus == .error {
                     Button("Retry") {
@@ -5569,25 +5821,22 @@ struct SettingsView: View {
                         }
                     }
                     .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(AppTheme.textPrimary)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background {
                         Capsule()
-                            .fill(AppTheme.elevatedBackground)
+                            .fill(DesignSystem.Colors.backgroundSubtle)
                     }
                 }
             }
             .padding(DesignSystem.Spacing.md)
-            .background {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(AppTheme.cardBackground)
-            }
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
 
             if let error = supabaseManager.authError {
                 Text(error)
-                    .font(.system(size: 11))
-                    .foregroundStyle(AppTheme.warning)
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.warning)
             }
 
             if !shouldPrioritizeConnectedDevicesRoutePanel {
@@ -5769,17 +6018,11 @@ struct SettingsView: View {
                 }
             }
             .tint(DesignSystem.Colors.textSecondary)
+            .settingsDisclosureInset()
             .padding(.horizontal, DesignSystem.Spacing.md)
             .padding(.vertical, 12)
         }
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
     }
 
     private func privacyExportMetric(icon: String, title: String, value: String) -> some View {
@@ -5822,18 +6065,18 @@ struct SettingsView: View {
                         .foregroundStyle(DesignSystem.Colors.destructive)
                         .frame(width: 30, height: 30)
                         .background {
-                            RoundedRectangle(cornerRadius: 8)
+                            RoundedRectangle(cornerRadius: DesignSystem.Radius.sm, style: .continuous)
                                 .fill(DesignSystem.Colors.destructive.opacity(0.12))
                         }
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Delete account")
-                            .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(AppTheme.textPrimary)
+                            .font(DesignSystem.Typography.bodyMedium)
+                            .foregroundStyle(DesignSystem.Colors.textPrimary)
 
-                        Text("Permanently remove your synced ReFocus data from this account. App Store subscription cancellation stays in Apple's subscription settings.")
-                            .font(.system(size: 11))
-                            .foregroundStyle(AppTheme.textSecondary)
+                        Text("Removes synced ReFocus data from this account. Manage App Store billing in Apple’s subscription settings.")
+                            .font(DesignSystem.Typography.caption)
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
@@ -5856,7 +6099,7 @@ struct SettingsView: View {
                     }
                     .buttonStyle(.plain)
                     .background {
-                        RoundedRectangle(cornerRadius: 8)
+                        Capsule()
                             .fill(DesignSystem.Colors.destructive.opacity(0.10))
                     }
                     .disabled(isDeletingAccount)
@@ -5864,19 +6107,16 @@ struct SettingsView: View {
 
                 if let accountDeletionError {
                     Text(accountDeletionError)
-                        .font(.system(size: 11))
-                        .foregroundStyle(AppTheme.warning)
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.warning)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .padding(DesignSystem.Spacing.md)
-            .background {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(AppTheme.cardBackground)
-            }
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
             .overlay {
-                RoundedRectangle(cornerRadius: 12)
-                    .strokeBorder(DesignSystem.Colors.destructive.opacity(0.18), lineWidth: 1)
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.lg, style: .continuous)
+                    .strokeBorder(DesignSystem.Colors.destructive.opacity(0.22), lineWidth: 1)
             }
         }
     }
@@ -5906,14 +6146,7 @@ struct SettingsView: View {
             connectedDevicesDetailsDisclosure
         }
         .padding(connectedDevicesPanelPadding)
-        .background {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(AppTheme.cardBackground)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 12)
-                .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg, elevated: true, shadowRadius: 12)
     }
 
     private var connectedDevicesFriendlySummary: some View {
@@ -5938,13 +6171,13 @@ struct SettingsView: View {
 
                 Text(connectedDevicesFriendlyTitle)
                     .font(.system(size: 25, weight: .semibold, design: .rounded))
-                    .foregroundStyle(AppTheme.textPrimary)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
                     .lineLimit(2)
                     .minimumScaleFactor(0.82)
 
                 Text(connectedDevicesFriendlySubtitle)
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(AppTheme.textSecondary)
+                    .font(DesignSystem.Typography.callout)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
 
                 connectedDevicesFirstViewportDeviceRows
@@ -5968,13 +6201,13 @@ struct SettingsView: View {
 
                     Text(connectedDevicesFriendlyTitle)
                         .font(.system(size: 22, weight: .semibold, design: .rounded))
-                        .foregroundStyle(AppTheme.textPrimary)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
                         .lineLimit(2)
                         .minimumScaleFactor(0.82)
 
                     Text(connectedDevicesFriendlySubtitle)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(AppTheme.textSecondary)
+                        .font(DesignSystem.Typography.callout)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -5989,12 +6222,12 @@ struct SettingsView: View {
 
     private var connectedDevicesEyebrow: some View {
         Text(connectedDevicesEyebrowText)
-            .font(.system(size: 11, weight: .semibold))
+            .font(DesignSystem.Typography.captionMedium)
             .foregroundStyle(DesignSystem.Colors.accentMuted)
     }
 
     private var connectedDevicesEyebrowText: String {
-        return "Saved sites"
+        return "Mac and iPhone"
     }
 
     @ViewBuilder
@@ -6021,14 +6254,14 @@ struct SettingsView: View {
                 runConnectedDevicePairingHandoffNextStep()
             } label: {
                 Text(connectedDevicesFriendlyPrimaryActionTitle)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(DesignSystem.Typography.buttonSmall)
                     .foregroundStyle(DesignSystem.Colors.background)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, DesignSystem.Spacing.md)
+                    .padding(.vertical, 11)
                     .background {
-                        Capsule()
+                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
                             .fill(DesignSystem.Colors.accent)
                     }
             }
@@ -6044,10 +6277,6 @@ struct SettingsView: View {
         connectedDevicesSavedSitesAccountRow
     }
 
-    private var connectedDevicesShouldShowListChoicePreview: Bool {
-        false
-    }
-
     private var connectedDevicesFirstViewportAccessibilityLabel: String {
         "Saved sites. \(connectedDevicesSavedSitesAccountDetail) \(connectedDevicesSavedSitesAccountStatus)."
     }
@@ -6055,17 +6284,17 @@ struct SettingsView: View {
     private var connectedDevicesSavedSitesAccountRow: some View {
         HStack(spacing: DesignSystem.Spacing.sm) {
             connectedDevicesSavedSitesAccountMark(savedWebsiteDomains: connectedDevicesSavedSiteDomains)
-                .frame(width: 44, height: 36, alignment: .leading)
+                .frame(width: 66, height: 36, alignment: .leading)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Saved sites")
-                    .font(.system(size: 13, weight: .semibold))
+                Text(connectedDevicesSavedSitesAccountTitle)
+                    .font(DesignSystem.Typography.captionMedium)
                     .foregroundStyle(AppTheme.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
 
                 Text(connectedDevicesSavedSitesAccountDetail)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(DesignSystem.Typography.caption)
                     .foregroundStyle(AppTheme.textSecondary)
                     .lineLimit(2)
                     .minimumScaleFactor(0.80)
@@ -6075,16 +6304,16 @@ struct SettingsView: View {
             Spacer(minLength: DesignSystem.Spacing.xs)
 
             Text(connectedDevicesSavedSitesAccountStatus)
-                .font(.system(size: 11, weight: .semibold))
+                .font(DesignSystem.Typography.captionMedium)
                 .foregroundStyle(AppTheme.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.70)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
+        .padding(.horizontal, DesignSystem.Spacing.sm)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
         .background {
-            RoundedRectangle(cornerRadius: 10)
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
                 .fill(AppTheme.elevatedBackground)
         }
         .accessibilityElement(children: .combine)
@@ -6103,182 +6332,66 @@ struct SettingsView: View {
                 spacing: -5,
                 style: .bare
             )
-            .frame(width: 44, height: 28, alignment: .leading)
+            .frame(width: 66, height: 28, alignment: .leading)
         }
     }
 
+    private var connectedDevicesSavedSitesAccountTitle: String {
+        let count = websiteSyncManager.blockedWebsites.count
+        if count == 0 {
+            return "No sites"
+        }
+        return "\(count) \(count == 1 ? "site" : "sites")"
+    }
+
     private var connectedDevicesSavedSitesAccountDetail: String {
+        BlockerIdentityHonestyPlanner.livePairDetail(
+            claimedDetail: claimedConnectedDevicesSavedSitesAccountDetail,
+            domains: pairDomains
+        )
+    }
+
+    private var claimedConnectedDevicesSavedSitesAccountDetail: String {
         if !premiumManager.isPremium {
-            return "$99/year. Add sites once."
+            return "\(premiumYearlyPriceText). Add sites once."
         }
 
         if !supabaseManager.isAuthenticated {
-            return "Sign in once."
+            return "Sign in to save on both."
         }
 
         if websiteSyncManager.blockedWebsites.isEmpty {
-            return "Add sites once."
+            return "Choose sites to save."
         }
 
         if connectedDevicesHasExpectedOtherPolicyMismatch || hasPolicySyncFailure || syncCoordinator.syncStatus == .error {
-            return "Save again."
+            return "Not saved on both yet."
         }
 
         if hasPolicySyncPending || syncCoordinator.syncStatus != .synced {
-            return "Saving."
+            return "Saving on both."
         }
 
         if !deviceRegistry.currentDeviceIsRegistered {
-            return "Save on \(connectedDevicesCurrentDeviceNoun)."
+            return "Not saved on \(connectedDevicesCurrentDeviceNoun) yet."
         }
 
         if !connectedDevicesHasRecentExpectedOtherDevice {
-            return "Check \(connectedDevicesOtherDeviceLabel)."
+            return "Open ReFocus on \(connectedDevicesOtherDeviceLabel)."
         }
 
-        return "Ready on Mac and iPhone."
+        return "Saved on both."
     }
 
     private var connectedDevicesSavedSitesAccountStatus: String {
         if !premiumManager.isPremium { return "Plan" }
         if !supabaseManager.isAuthenticated { return "Sign in" }
         if websiteSyncManager.blockedWebsites.isEmpty { return "Add" }
-        if connectedDevicesHasExpectedOtherPolicyMismatch || hasPolicySyncFailure || syncCoordinator.syncStatus == .error { return "Save" }
+        if connectedDevicesHasExpectedOtherPolicyMismatch || hasPolicySyncFailure || syncCoordinator.syncStatus == .error { return "Needs save" }
         if hasPolicySyncPending || syncCoordinator.syncStatus != .synced { return "Saving" }
         if !deviceRegistry.currentDeviceIsRegistered { return "Save" }
-        if !connectedDevicesHasRecentExpectedOtherDevice { return "Check" }
+        if !connectedDevicesHasRecentExpectedOtherDevice { return "Open" }
         return "Saved"
-    }
-
-    private var connectedDevicesListChoicePreview: some View {
-        VStack(spacing: DesignSystem.Spacing.xs) {
-            connectedDevicesListChoiceRow(
-                title: connectedDevicesCurrentDeviceLabel,
-                detail: connectedDevicesCurrentPolicySiteCountText,
-                status: "Current"
-            ) {
-                if websiteSyncManager.domains.isEmpty {
-                    ReFocusTargetMark(kind: .websites, size: 28, tint: AppTheme.textSecondary)
-                } else {
-                    WebsiteFaviconStack(
-                        domains: websiteSyncManager.domains.sorted(),
-                        maxVisible: 3,
-                        size: 24,
-                        spacing: -5,
-                        style: .bare
-                    )
-                    .frame(width: 72, height: 28, alignment: .leading)
-                }
-            }
-
-            connectedDevicesListChoiceRow(
-                title: connectedDevicesMismatchedDeviceTitle,
-                detail: connectedDevicesMismatchedPolicySiteCountText,
-                status: "Check"
-            ) {
-                connectedDeviceRowMark(
-                    icon: connectedDevicesMismatchedDeviceIcon,
-                    color: AppTheme.textSecondary
-                )
-            }
-        }
-        .padding(8)
-        .frame(maxWidth: 420, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: 10)
-                .fill(AppTheme.elevatedBackground.opacity(0.72))
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(connectedDevicesKeepCurrentListTitle). \(connectedDevicesCurrentDeviceLabel): \(connectedDevicesCurrentPolicySiteCountText). \(connectedDevicesMismatchedDeviceTitle): \(connectedDevicesMismatchedPolicySiteCountText).")
-    }
-
-    private func connectedDevicesListChoiceRow<Icon: View>(
-        title: String,
-        detail: String,
-        status: String,
-        @ViewBuilder icon: () -> Icon
-    ) -> some View {
-        HStack(spacing: 9) {
-            icon()
-                .frame(width: 42, height: 28, alignment: .leading)
-
-            VStack(alignment: .leading, spacing: 1) {
-                Text(title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(AppTheme.textPrimary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.76)
-
-                Text(detail)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(AppTheme.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-            }
-            .layoutPriority(1)
-
-            Spacer(minLength: DesignSystem.Spacing.xs)
-
-            Text(status)
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(AppTheme.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 4)
-                .background {
-                    Capsule()
-                        .fill(AppTheme.cardBackground)
-                }
-        }
-        .frame(minHeight: 34)
-    }
-
-    private func connectedDevicesFirstViewportDeviceRow(
-        title: String,
-        status: String,
-        icon: String,
-        savedWebsiteDomains: [String] = []
-    ) -> some View {
-        HStack(spacing: 8) {
-            if savedWebsiteDomains.isEmpty {
-                Image(systemName: icon)
-                    .font(.system(size: 14, weight: .medium))
-                    .symbolRenderingMode(.monochrome)
-                    .foregroundStyle(AppTheme.textSecondary)
-                    .frame(width: 20, height: 20)
-            } else {
-                WebsiteFaviconStack(
-                    domains: savedWebsiteDomains,
-                    maxVisible: 3,
-                    size: 22,
-                    spacing: -5,
-                    style: .bare
-                )
-                .frame(width: 68, height: 24, alignment: .leading)
-            }
-
-            Text(title)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(AppTheme.textPrimary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.78)
-
-            Spacer(minLength: DesignSystem.Spacing.xs)
-
-            Text(status)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AppTheme.textSecondary)
-                .lineLimit(1)
-                .minimumScaleFactor(0.74)
-        }
-        .padding(.horizontal, 10)
-        .frame(minHeight: 36)
-        .frame(maxWidth: .infinity)
-        .background {
-            RoundedRectangle(cornerRadius: 10)
-                .fill(AppTheme.elevatedBackground)
-        }
     }
 
     private var connectedDevicesLinkedRows: some View {
@@ -6346,16 +6459,10 @@ struct SettingsView: View {
 
     private var connectedDevicesDetailsDisclosure: some View {
         DisclosureGroup(isExpanded: $connectedDeviceDetailsExpanded) {
-            VStack(spacing: DesignSystem.Spacing.xs) {
+            VStack(spacing: DesignSystem.Spacing.sm) {
                 connectedDevicesLinkedRows
 
-                if deviceRegistry.devices.isEmpty {
-                    devicePlaceholderRow
-                } else {
-                    ForEach(Array(deviceRegistry.devices.prefix(4))) { device in
-                        deviceRegistryRow(device)
-                    }
-                }
+                connectedDevicesRegistryList
 
                 connectedDeviceSupportSection
             }
@@ -6363,25 +6470,45 @@ struct SettingsView: View {
         } label: {
             HStack(spacing: DesignSystem.Spacing.sm) {
                 Text("Details")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(DesignSystem.Typography.captionMedium)
                     .foregroundStyle(AppTheme.textPrimary)
 
                 Spacer(minLength: DesignSystem.Spacing.xs)
 
                 Text(connectedDeviceDetailsExpanded ? "Hide" : "Mac and iPhone")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(DesignSystem.Typography.caption)
                     .foregroundStyle(AppTheme.textSecondary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
             }
         }
         .tint(DesignSystem.Colors.accentMuted)
+        .settingsDisclosureInset()
         .padding(DesignSystem.Spacing.sm)
-        .background {
-            RoundedRectangle(cornerRadius: 10)
-                .fill(AppTheme.elevatedBackground)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var connectedDevicesRegistryList: some View {
+        VStack(spacing: 0) {
+            if deviceRegistry.devices.isEmpty {
+                devicePlaceholderRow
+            } else {
+                ForEach(Array(deviceRegistry.devices.prefix(4).enumerated()), id: \.element.id) { index, device in
+                    if index > 0 {
+                        connectedDevicesRegistryDivider
+                    }
+                    deviceRegistryRow(device)
+                }
+            }
+        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
+    }
+
+    private var connectedDevicesRegistryDivider: some View {
+        Divider()
+            .overlay(DesignSystem.Colors.border.opacity(0.45))
+            .padding(.leading, 48)
     }
 
     private func connectedDeviceFriendlyStatusRow<Icon: View>(
@@ -6396,12 +6523,12 @@ struct SettingsView: View {
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(AppTheme.textPrimary)
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
 
                 Text(detail)
-                    .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(AppTheme.textSecondary)
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .lineLimit(2)
                     .minimumScaleFactor(0.84)
             }
@@ -6409,16 +6536,14 @@ struct SettingsView: View {
             Spacer(minLength: DesignSystem.Spacing.xs)
 
             Text(status)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(AppTheme.textSecondary)
+                .font(DesignSystem.Typography.captionMedium)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.74)
         }
-        .padding(DesignSystem.Spacing.sm)
-        .background {
-            RoundedRectangle(cornerRadius: 10)
-                .fill(AppTheme.elevatedBackground)
-        }
+        .padding(.horizontal, DesignSystem.Spacing.sm)
+        .padding(.vertical, 11)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 
     private var connectedDeviceSupportSection: some View {
@@ -6465,18 +6590,15 @@ struct SettingsView: View {
                 .font(.system(size: 11, weight: .semibold))
 
             Text(title)
-                .font(.system(size: 11, weight: .semibold))
+                .font(DesignSystem.Typography.captionMedium)
                 .lineLimit(1)
                 .minimumScaleFactor(0.78)
         }
-        .foregroundStyle(AppTheme.textPrimary)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .foregroundStyle(DesignSystem.Colors.textPrimary)
+        .padding(.horizontal, DesignSystem.Spacing.sm)
+        .padding(.vertical, 10)
         .frame(maxWidth: .infinity)
-        .background {
-            RoundedRectangle(cornerRadius: 8)
-                .fill(AppTheme.cardBackground)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.sm)
     }
 
     private func connectedDevicePairingProofActionLabel(_ title: String, icon: String) -> some View {
@@ -6506,26 +6628,6 @@ struct SettingsView: View {
         connectedDevicesMismatchedDevice != nil
     }
 
-    private var connectedDevicesMismatchedDeviceTitle: String {
-        connectedDevicesOtherDeviceLabel
-    }
-
-    private var connectedDevicesMismatchedDeviceIcon: String {
-        guard let platform = connectedDevicesMismatchedDevice?.platform else {
-            return connectedDevicesOtherDeviceIcon
-        }
-
-        return platform == .macos ? "laptopcomputer" : "iphone"
-    }
-
-    private var connectedDevicesCurrentPolicySiteCountText: String {
-        if websiteSyncManager.blockedWebsites.isEmpty {
-            return "No sites yet"
-        }
-
-        return "Saved here"
-    }
-
     private var connectedDevicesSavedSiteCountText: String {
         let count = websiteSyncManager.blockedWebsites.count
         if count == 0 {
@@ -6535,21 +6637,15 @@ struct SettingsView: View {
         return "Saved"
     }
 
-    private var connectedDevicesMismatchedPolicySiteCountText: String {
-        let count = connectedDevicesMismatchedDevice?.websitePolicyDomainCount ?? 0
-        if count == 0 {
-            return "No sites yet"
-        }
-
-        return "Will update"
-    }
-
     private var connectedDevicesKeepCurrentListTitle: String {
         "Save sites"
     }
 
     private var connectedDevicesKeepCurrentListDetail: String {
-        "Save again."
+        BlockerIdentityHonestyPlanner.livePairDetail(
+            claimedDetail: "Not saved on both yet.",
+            domains: pairDomains
+        )
     }
 
     private var connectedDevicesUpdateOtherDeviceTitle: String {
@@ -6557,15 +6653,22 @@ struct SettingsView: View {
     }
 
     private var connectedDevicesUpdateOtherDeviceDetail: String {
-        "Save again."
+        BlockerIdentityHonestyPlanner.livePairDetail(
+            claimedDetail: "Not saved on both yet.",
+            domains: pairDomains
+        )
     }
 
     private func connectedDeviceRowMark(icon: String, color: Color) -> some View {
         Image(systemName: icon)
-            .font(.system(size: 17, weight: .medium))
+            .font(.system(size: 15, weight: .semibold))
             .symbolRenderingMode(.monochrome)
             .foregroundStyle(color)
             .frame(width: 34, height: 34)
+            .background {
+                Circle()
+                    .fill(DesignSystem.Colors.backgroundSubtle)
+            }
     }
 
     private var shouldShowConnectedDevicesRoutePanel: Bool {
@@ -6596,80 +6699,75 @@ struct SettingsView: View {
         #endif
     }
 
-    private var connectedDevicesPanelSubtitle: String {
-        if !premiumManager.isPremium {
-            return "$99/year. Add sites once."
-        }
-        if deviceRegistry.registryError != nil {
-            return "Could not refresh \(connectedDevicesCurrentDeviceNoun)."
-        }
-        if connectedDevicesHasRecentExpectedOtherDevice {
-            return "Ready on Mac and iPhone."
-        }
-        if connectedDevicesHasAnyExpectedOtherDevice {
-            return "Check \(connectedDevicesOtherDeviceLabel)."
-        }
-        if deviceRegistry.currentDeviceIsRegistered {
-            return "Check \(connectedDevicesOtherDeviceLabel)."
-        }
-        return "Save on \(connectedDevicesCurrentDeviceNoun)."
+    private var connectedDevicesFriendlyTitle: String {
+        BlockerIdentityHonestyPlanner.livePairTitle(
+            claimedTitle: claimedConnectedDevicesFriendlyTitle,
+            domains: pairDomains
+        )
     }
 
-    private var connectedDevicesFriendlyTitle: String {
+    private var claimedConnectedDevicesFriendlyTitle: String {
         if connectedDevicesHasExpectedOtherPolicyMismatch {
-            return "Save sites"
+            return "Needs saving"
         }
 
         if hasPolicySyncFailure || syncCoordinator.syncStatus == .error {
-            return "Save sites"
+            return "Needs saving"
         }
 
         if !premiumManager.isPremium {
-            return "Block sites on Mac and iPhone"
+            return "Mac and iPhone"
         }
 
         if deviceRegistry.registryError != nil {
-            return "Retry"
+            return "Couldn’t refresh"
         }
 
         if websiteSyncManager.blockedWebsites.isEmpty {
-            return "Add sites"
+            return "Choose sites"
         }
 
         if hasPolicySyncPending || syncCoordinator.syncStatus != .synced {
             return "Saving sites"
         }
 
-        return "Saved sites"
+        return "Saved on both"
     }
 
     private var connectedDevicesFriendlySubtitle: String {
+        BlockerIdentityHonestyPlanner.livePairDetail(
+            claimedDetail: claimedConnectedDevicesFriendlySubtitle,
+            domains: pairDomains
+        )
+    }
+
+    private var claimedConnectedDevicesFriendlySubtitle: String {
         if !premiumManager.isPremium {
-            return "$99/year. Add sites once."
+            return "\(premiumYearlyPriceText). Add sites once."
         }
 
         if deviceRegistry.registryError != nil {
-            return "ReFocus could not refresh \(connectedDevicesCurrentDeviceNoun). Retry."
+            return "Check your connection and try again."
         }
 
         if websiteSyncManager.blockedWebsites.isEmpty {
-            return "Add sites once."
+            return "Add the sites you want to block."
         }
 
         if connectedDevicesHasExpectedOtherPolicyMismatch {
-            return connectedDevicesKeepCurrentListDetail
+            return "Save these sites for Mac and iPhone."
         }
 
         if hasPolicySyncFailure || syncCoordinator.syncStatus == .error {
-            return connectedDevicesUpdateOtherDeviceDetail
+            return "Save these sites for Mac and iPhone."
         }
 
         if hasPolicySyncPending || syncCoordinator.syncStatus != .synced {
-            return "Saving."
+            return "Saving these sites for Mac and iPhone."
         }
 
         if websitePolicyProofIsReady {
-            return "Ready on Mac and iPhone."
+            return "Use the same sites during Focus."
         }
 
         if connectedDevicesHasAnyExpectedOtherDevice {
@@ -6704,44 +6802,6 @@ struct SettingsView: View {
         websiteSyncManager.domains.sorted()
     }
 
-    private var connectedDevicesCurrentDeviceFirstViewportStatus: String {
-        if !websiteSyncManager.blockedWebsites.isEmpty &&
-            (hasPolicySyncFailure || syncCoordinator.syncStatus == .error) {
-            return "Saved"
-        }
-
-        if deviceRegistry.currentDeviceIsRegistered {
-            return "On"
-        }
-
-        if deviceRegistry.isRegistering || deviceRegistry.isLoading {
-            return "Checking"
-        }
-
-        if deviceRegistry.registryError != nil {
-            return "Retry"
-        }
-
-        return "Save"
-    }
-
-    private var connectedDevicesOtherDeviceFirstViewportStatus: String {
-        if !websiteSyncManager.blockedWebsites.isEmpty &&
-            (hasPolicySyncFailure || syncCoordinator.syncStatus == .error) {
-            return "Check"
-        }
-
-        if connectedDevicesHasRecentExpectedOtherDevice {
-            return "On"
-        }
-
-        if connectedDevicesHasAnyExpectedOtherDevice {
-            return "Open"
-        }
-
-        return "Open"
-    }
-
     private var connectedDevicesOtherDeviceFriendlyStatus: String {
         if !websiteSyncManager.blockedWebsites.isEmpty &&
             (hasPolicySyncFailure || syncCoordinator.syncStatus == .error) {
@@ -6763,20 +6823,12 @@ struct SettingsView: View {
         #if os(macOS)
         return "Mac"
         #else
-        return "iPhone"
+        return UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
         #endif
     }
 
     private var connectedDevicesCurrentDeviceLabel: String {
         connectedDevicesCurrentDeviceNoun
-    }
-
-    private var connectedDevicesCurrentDeviceSentenceLabel: String {
-        #if os(macOS)
-        return "Mac"
-        #else
-        return "iPhone"
-        #endif
     }
 
     private var connectedDevicesOtherDeviceLabel: String {
@@ -6901,36 +6953,6 @@ struct SettingsView: View {
         return "Copied \(relativeDeviceDate(connectedDevicePairingProofCopiedAt))"
     }
 
-    private var connectedDeviceRealtimeProofDetail: String {
-        if syncCoordinator.syncStatus == .synced {
-            return "Latest changes are saved for this account."
-        }
-
-        if syncCoordinator.syncStatus == .error {
-            return "Saving needs another try."
-        }
-
-        if syncCoordinator.syncStatus == .connecting {
-            return "Still saving sites."
-        }
-
-        return "Yearly plan keeps sites on Mac and iPhone."
-    }
-
-    private var connectedDeviceSavingStatus: String {
-        if syncCoordinator.syncStatus == .synced { return "Saved" }
-        if syncCoordinator.syncStatus == .error { return "Update" }
-        if syncCoordinator.syncStatus == .connecting { return "Saving" }
-        return "Plan"
-    }
-
-    private var connectedDeviceWebsitePolicyProofStatus: String {
-        if connectedDevicesHasExpectedOtherPolicyMismatch { return "Choose" }
-        if deviceRegistry.hasRecentWebsitePolicyUnknown { return "Check" }
-        if websiteSyncManager.blockedWebsites.isEmpty { return "Add" }
-        return "Save"
-    }
-
     private var connectedDevicePairingProofReport: String {
         [
             "ReFocus Device Summary",
@@ -7015,98 +7037,71 @@ struct SettingsView: View {
         return "Open ReFocus on \(connectedDevicesOtherDeviceLabel)."
     }
 
-    private var websiteSyncPairingDetail: String {
-        if websitePolicyProofIsReady {
-            return "Saved sites on Mac and iPhone."
-        }
-
-        if deviceRegistry.hasRecentWebsitePolicyMismatch {
-            return "Open ReFocus on \(connectedDevicesOtherDeviceLabel)."
-        }
-
-        if deviceRegistry.hasRecentWebsitePolicyUnknown {
-            return "Open ReFocus on \(connectedDevicesOtherDeviceLabel)."
-        }
-
-        if !deviceRegistry.hasRecentlySeenOtherDevice {
-            return "Open ReFocus on \(connectedDevicesOtherDeviceLabel)."
-        }
-
-        if websiteSyncManager.blockedWebsites.isEmpty {
-            return "Add sites once."
-        }
-
-        return "Save sites for Mac and iPhone."
-    }
-
     private var devicePlaceholderRow: some View {
         HStack(spacing: DesignSystem.Spacing.sm) {
             ProgressView()
                 .controlSize(.small)
+                .tint(DesignSystem.Colors.textSecondary)
+
             Text("Checking \(connectedDevicesCurrentDeviceNoun)")
-                .font(.system(size: 12))
-                .foregroundStyle(AppTheme.textMuted)
-            Spacer()
+                .font(DesignSystem.Typography.caption)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
+
+            Spacer(minLength: 0)
         }
-        .padding(.vertical, 4)
+        .padding(.horizontal, DesignSystem.Spacing.sm)
+        .padding(.vertical, 14)
     }
 
     private func deviceRegistryRow(_ device: DeviceInfo) -> some View {
         let isCurrentDevice = device.deviceId == DeviceInfo.currentDeviceId
         let isRemoving = deviceRegistry.deviceIdBeingRemoved == device.deviceId
+        let isFresh = isCurrentDevice || deviceRegistry.isRecentlySeen(device)
 
         return HStack(spacing: DesignSystem.Spacing.sm) {
             Image(systemName: device.platform == .ios ? "iphone" : "laptopcomputer")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(isCurrentDevice ? DesignSystem.Colors.info : AppTheme.textSecondary)
-                .frame(width: 26, height: 26)
-
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 5) {
-                    Text(device.deviceName)
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(AppTheme.textPrimary)
-                        .lineLimit(1)
-
-                    if isCurrentDevice {
-                        Text(connectedDevicesCurrentDeviceNoun)
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(DesignSystem.Colors.info)
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 2)
-                            .background {
-                                Capsule()
-                                    .fill(DesignSystem.Colors.info.opacity(0.12))
-                            }
-                    }
+                .font(.system(size: 15, weight: .semibold))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .frame(width: 28, height: 28)
+                .background {
+                    Circle()
+                        .fill(DesignSystem.Colors.backgroundSubtle)
                 }
 
-                Text("\(devicePlatformLabel(device.platform))\(device.osVersion.map { " \($0)" } ?? "") - last seen \(relativeDeviceDate(device.lastSeenAt))")
-                    .font(.system(size: 10))
-                    .foregroundStyle(AppTheme.textMuted)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(deviceRegistryRowTitle(device, isCurrent: isCurrentDevice))
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.82)
 
-                Text(deviceWebsitePolicyDetail(device))
-                    .font(.system(size: 10))
-                    .foregroundStyle(deviceWebsitePolicyColor(device))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                Text(deviceRegistryRowDetail(device, isCurrent: isCurrentDevice, isFresh: isFresh))
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.84)
             }
 
-            Spacer()
+            Spacer(minLength: DesignSystem.Spacing.xs)
+
+            Text(deviceRegistryRowStatus(isCurrent: isCurrentDevice, isFresh: isFresh))
+                .font(DesignSystem.Typography.captionMedium)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.74)
 
             if !isCurrentDevice {
                 Button {
                     devicePendingRemoval = device
                 } label: {
                     Image(systemName: isRemoving ? "hourglass" : "xmark")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(DesignSystem.Colors.destructive)
-                        .frame(width: 24, height: 24)
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(DesignSystem.Colors.textMuted)
+                        .frame(width: 26, height: 26)
                         .background {
                             Circle()
-                                .fill(DesignSystem.Colors.destructive.opacity(0.12))
+                                .fill(DesignSystem.Colors.backgroundSubtle)
                         }
                 }
                 .buttonStyle(.plain)
@@ -7114,7 +7109,51 @@ struct SettingsView: View {
                 .accessibilityLabel("Remove \(device.deviceName)")
             }
         }
-        .padding(.vertical, 3)
+        .padding(.horizontal, DesignSystem.Spacing.sm)
+        .padding(.vertical, 12)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(deviceRegistryRowAccessibilityLabel(device, isCurrent: isCurrentDevice, isFresh: isFresh))
+    }
+
+    private func deviceRegistryRowTitle(_ device: DeviceInfo, isCurrent: Bool) -> String {
+        if isCurrent {
+            return connectedDevicesCurrentDeviceNoun
+        }
+        return device.deviceName
+    }
+
+    private func deviceRegistryRowDetail(
+        _ device: DeviceInfo,
+        isCurrent: Bool,
+        isFresh: Bool
+    ) -> String {
+        if isCurrent {
+            return deviceWebsitePolicyDetail(device)
+        }
+
+        if !isFresh {
+            return "Open ReFocus to refresh."
+        }
+
+        return deviceWebsitePolicyDetail(device)
+    }
+
+    private func deviceRegistryRowStatus(isCurrent: Bool, isFresh: Bool) -> String {
+        if isCurrent {
+            return "Here"
+        }
+        return isFresh ? "Opened" : "Open"
+    }
+
+    private func deviceRegistryRowAccessibilityLabel(
+        _ device: DeviceInfo,
+        isCurrent: Bool,
+        isFresh: Bool
+    ) -> String {
+        let title = deviceRegistryRowTitle(device, isCurrent: isCurrent)
+        let detail = deviceRegistryRowDetail(device, isCurrent: isCurrent, isFresh: isFresh)
+        let status = deviceRegistryRowStatus(isCurrent: isCurrent, isFresh: isFresh)
+        return "\(title), \(status), \(detail)"
     }
 
     private var deviceRemovalTitle: String {
@@ -7175,35 +7214,30 @@ struct SettingsView: View {
     }
 
     private func deviceWebsitePolicyDetail(_ device: DeviceInfo) -> String {
-        guard device.hasWebsitePolicySnapshot else {
+        let isCurrentDevice = device.deviceId == DeviceInfo.currentDeviceId
+
+        if !isCurrentDevice && !deviceRegistry.isRecentlySeen(device) {
             return "Open ReFocus to refresh."
         }
 
-        if device.deviceId != DeviceInfo.currentDeviceId && deviceRegistry.websitePolicyMatches(device) {
-            return "Saved on Mac and iPhone."
+        guard device.hasWebsitePolicySnapshot else {
+            return isCurrentDevice
+                ? "Save on \(connectedDevicesCurrentDeviceNoun)."
+                : "Open ReFocus to refresh."
         }
 
-        if device.deviceId != DeviceInfo.currentDeviceId && deviceRegistry.hasRecentlySeenOtherDevice {
+        if !isCurrentDevice && deviceRegistry.websitePolicyMatches(device) {
+            return BlockerIdentityHonestyPlanner.livePairDetail(
+                claimedDetail: "Saved on Mac and iPhone.",
+                domains: Array(websiteSyncManager.domains)
+            )
+        }
+
+        if !isCurrentDevice {
             return "Open ReFocus to refresh."
         }
 
         return "Saved on \(connectedDevicesCurrentDeviceNoun)."
-    }
-
-    private func deviceWebsitePolicyColor(_ device: DeviceInfo) -> Color {
-        guard device.hasWebsitePolicySnapshot else {
-            return AppTheme.warning
-        }
-
-        if device.deviceId != DeviceInfo.currentDeviceId && deviceRegistry.websitePolicyMatches(device) {
-            return DesignSystem.Colors.info
-        }
-
-        if device.deviceId != DeviceInfo.currentDeviceId && deviceRegistry.hasRecentWebsitePolicyMismatch {
-            return DesignSystem.Colors.warning
-        }
-
-        return AppTheme.textMuted
     }
 
     private func relativeDeviceDate(_ date: Date) -> String {
@@ -7226,7 +7260,18 @@ struct SettingsView: View {
         return ReFocusIconography.Premium.deviceSync
     }
 
+    private var pairDomains: [String] {
+        Array(websiteSyncManager.domains)
+    }
+
     private var syncStatusTitle: String {
+        BlockerIdentityHonestyPlanner.livePairTitle(
+            claimedTitle: claimedSyncStatusTitle,
+            domains: pairDomains
+        )
+    }
+
+    private var claimedSyncStatusTitle: String {
         if !premiumManager.isPremium { return "Saved sites" }
         if deviceRegistry.hasRecentWebsitePolicyMismatch { return "Update Mac and iPhone" }
         if hasPolicySyncFailure { return "Retry" }
@@ -7241,6 +7286,13 @@ struct SettingsView: View {
     }
 
     private var syncStatusSubtitle: String {
+        BlockerIdentityHonestyPlanner.livePairDetail(
+            claimedDetail: claimedSyncStatusSubtitle,
+            domains: pairDomains
+        )
+    }
+
+    private var claimedSyncStatusSubtitle: String {
         if !premiumManager.isPremium { return "Yearly plan for saved sites on Mac and iPhone." }
 
         if let lastPolicyReconciledAt = websiteSyncManager.lastPolicyReconciledAt {
@@ -7298,31 +7350,6 @@ struct SettingsView: View {
         return AppTheme.textMuted
     }
 
-    // MARK: - Experience Section
-
-    private var experienceSection: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            Text("Experience")
-                .sectionHeader()
-
-            VStack(spacing: DesignSystem.Spacing.xs) {
-                // Minimal Mode
-                SettingRow(
-                    icon: localPreferences.isMinimalModeEnabled ? "leaf.fill" : "leaf",
-                    iconColor: accent,
-                    title: "Minimal Mode",
-                    subtitle: localPreferences.isMinimalModeEnabled
-                        ? "Calm by default"
-                        : "Progress details enabled"
-                ) {
-                    Toggle("", isOn: $localPreferences.isMinimalModeEnabled)
-                        .tint(accent)
-                        .labelsHidden()
-                }
-            }
-        }
-    }
-
     // MARK: - Accountability Section
 
     private var socialSection: some View {
@@ -7336,13 +7363,13 @@ struct SettingsView: View {
                 } label: {
                     settingsPlainRow(
                         icon: "person.2",
-                        iconColor: DesignSystem.Colors.textSecondary,
+                        iconColor: DesignSystem.Colors.accent.opacity(0.92),
                         title: "Trusted people",
                         subtitle: "Private shared progress"
                     ) {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 14))
-                            .foregroundStyle(AppTheme.textMuted)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.textMuted)
                     }
                 }
                 .buttonStyle(.plain)
@@ -7354,13 +7381,13 @@ struct SettingsView: View {
                 } label: {
                     settingsPlainRow(
                         icon: "lock.shield",
-                        iconColor: DesignSystem.Colors.textSecondary,
+                        iconColor: DesignSystem.Colors.accent.opacity(0.92),
                         title: "Family locks",
                         subtitle: "Consent-based help"
                     ) {
                         Image(systemName: "chevron.right")
-                            .font(.system(size: 14))
-                            .foregroundStyle(AppTheme.textMuted)
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.textMuted)
                     }
                 }
                 .buttonStyle(.plain)
@@ -7368,86 +7395,7 @@ struct SettingsView: View {
         }
     }
 
-    // MARK: - Notifications Section
-
-    private var notificationsSection: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            Text("Notifications")
-                .sectionHeader()
-
-            VStack(spacing: DesignSystem.Spacing.xs) {
-                // Notification permission status
-                SettingRow(
-                    icon: "bell.badge",
-                    iconColor: accent,
-                    title: "Push Notifications",
-                    subtitle: notificationManager.isAuthorized ? "Enabled" : "Schedule and session alerts"
-                ) {
-                    if notificationManager.isAuthorized {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(AppTheme.success)
-                    } else {
-                        Button("Enable") {
-                            Task {
-                                try? await notificationManager.requestAuthorization()
-                            }
-                        }
-                        .buttonStyle(.bordered)
-                        .controlSize(.small)
-                    }
-                }
-
-            }
-        }
-        .padding(.bottom, 180)
-    }
-
     #if os(iOS)
-    // MARK: - Focus Sync Section (iOS)
-
-    private var focusSyncSection: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            Text("System Focus")
-                .sectionHeader()
-
-            VStack(spacing: DesignSystem.Spacing.xs) {
-                // System Focus Status
-                SettingRow(
-                    icon: "moon.fill",
-                    iconColor: DesignSystem.Colors.accentMuted,
-                    title: "System Focus",
-                    subtitle: systemFocusManager.focusStatusSubtitle
-                ) {
-                    Circle()
-                        .fill(systemFocusManager.isSystemFocusActive ? DesignSystem.Colors.brand : Color.gray.opacity(0.3))
-                        .frame(width: 10, height: 10)
-                }
-
-                // Sync with System Focus toggle
-                SettingRow(
-                    icon: "arrow.triangle.2.circlepath",
-                    iconColor: accent,
-                    title: "Auto-block with Focus",
-                    subtitle: "Start blocking when system Focus activates"
-                ) {
-                    Toggle("", isOn: Binding(
-                        get: { systemFocusManager.isSyncWithSystemFocusEnabled },
-                        set: { systemFocusManager.setSyncWithSystemFocus($0) }
-                    ))
-                    .labelsHidden()
-                    .tint(accent)
-                }
-
-                // Focus Filter info
-                Text("Use Apple Focus to start ReFocus automatically.")
-                    .font(.caption)
-                    .foregroundStyle(AppTheme.textMuted)
-                    .padding(.horizontal, DesignSystem.Spacing.md)
-                    .padding(.top, DesignSystem.Spacing.xs)
-            }
-        }
-    }
-
     // MARK: - Blocking Section (iOS)
 
     private var blockingSection: some View {
@@ -7461,15 +7409,15 @@ struct SettingsView: View {
                     icon: "hourglass",
                     iconColor: accent,
                     title: "Screen Time",
-                    subtitle: blockEnforcementManager.isScreenTimeAuthorized ? "Authorized" : "Required for app blocking"
+                    subtitle: screenTimeAuthorizationDetail(surface: .diagnostics)
                 ) {
                     if blockEnforcementManager.isScreenTimeAuthorized {
                         Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(AppTheme.success)
+                            .foregroundStyle(DesignSystem.Colors.success)
                     } else {
-                        Button("Authorize") {
+                        Button(screenTimeAuthorizationActionTitle) {
                             Task {
-                                try? await blockEnforcementManager.requestScreenTimeAuthorization()
+                                await requestScreenTimeAuthorizationFromSettings()
                             }
                         }
                         .font(.system(size: 13, weight: .medium))
@@ -7483,34 +7431,60 @@ struct SettingsView: View {
                     }
                 }
 
-                // Safari Blocker
                 SettingRow(
-                    icon: "safari",
-                    iconColor: accent,
-                    title: "Safari Blocker",
-                    subtitle: contentBlocker.isEnabled ? "Enabled" : "Enable in Safari Settings"
+                    icon: contentBlocker.isEnabled
+                        ? ReFocusIconography.Website.platformPrepared
+                        : ReFocusIconography.Website.networkSetup,
+                    iconColor: contentBlocker.isEnabled
+                        ? DesignSystem.Colors.textSecondary
+                        : DesignSystem.Colors.accent,
+                    title: contentBlocker.isEnabled ? "Safari is on" : "Turn on Safari",
+                    subtitle: contentBlocker.isEnabled
+                        ? (
+                            contentBlockerRuleOutputStatus == "Idle"
+                                ? "Safari is turned on for saved websites."
+                                : FocusHeroHonestyPlanner.safariRulesSurfaceDetail(
+                                    contentBlockerRuleOutputStatus
+                                )
+                        )
+                        : "Turn on Safari for saved sites."
                 ) {
                     if contentBlocker.isEnabled {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(AppTheme.success)
+                        Text(
+                            FocusHeroHonestyPlanner.safariRulesSurfaceStatus(
+                                contentBlockerRuleOutputStatus
+                            )
+                        )
+                            .font(DesignSystem.Typography.captionMedium)
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background {
+                                Capsule(style: .continuous)
+                                    .fill(DesignSystem.Colors.backgroundSubtle)
+                            }
+                            .overlay {
+                                Capsule(style: .continuous)
+                                    .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
+                            }
                     } else {
-                        Button("Settings") {
+                        Button("Open settings") {
                             if let url = URL(string: UIApplication.openSettingsURLString) {
                                 UIApplication.shared.open(url)
                             }
                         }
-                        .font(.system(size: 13, weight: .medium))
+                        .font(DesignSystem.Typography.captionMedium)
                         .foregroundStyle(DesignSystem.Colors.background)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background {
-                            Capsule()
-                                .fill(accent)
+                            Capsule(style: .continuous)
+                                .fill(DesignSystem.Colors.brand)
+                        }
                     }
                 }
             }
         }
-    }
         .onAppear {
             blockEnforcementManager.checkScreenTimeAuthorization()
             contentBlocker.checkBlockerStatus()
@@ -7526,59 +7500,108 @@ struct SettingsView: View {
             Text("Blocking")
                 .sectionHeader()
 
-            VStack(spacing: DesignSystem.Spacing.xs) {
-                // Accessibility Permission (for app blocking)
-                SettingRow(
-                    icon: "hand.raised.fill",
-                    iconColor: accent,
+            settingsListGroup {
+                settingsPlainRow(
+                    icon: macAppBlocker.hasAccessibilityPermission ? "hand.raised.fill" : "hand.raised",
+                    iconColor: macAppBlocker.hasAccessibilityPermission
+                        ? DesignSystem.Colors.success.opacity(0.92)
+                        : DesignSystem.Colors.accent.opacity(0.92),
                     title: "Accessibility",
                     subtitle: macAppBlocker.hasAccessibilityPermission
-                        ? "App blocking enabled"
-                        : "Required to block apps"
+                        ? "Apps close quietly during Focus."
+                        : "Allow once so selected apps can close."
                 ) {
                     if macAppBlocker.hasAccessibilityPermission {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(AppTheme.success)
+                        Text("On")
+                            .font(DesignSystem.Typography.captionMedium)
+                            .foregroundStyle(DesignSystem.Colors.success)
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background {
+                                Capsule(style: .continuous)
+                                    .fill(DesignSystem.Colors.success.opacity(0.12))
+                            }
                     } else {
-                        Button("Grant access") {
+                        Button("Grant") {
                             macAppBlocker.requestAccessibilityPermission()
+                            macAppBlocker.openAccessibilityPreferences()
                         }
-                        .font(.system(size: 13, weight: .medium))
+                        .font(DesignSystem.Typography.captionMedium)
                         .foregroundStyle(DesignSystem.Colors.background)
                         .padding(.horizontal, 12)
                         .padding(.vertical, 6)
                         .background {
-                            Capsule()
-                                .fill(accent)
+                            Capsule(style: .continuous)
+                                .fill(DesignSystem.Colors.brand)
                         }
+                        .buttonStyle(.plain)
                     }
                 }
 
-                // Network Extension (for website blocking)
-                SettingRow(
-                    icon: "network",
-                    iconColor: accent,
+                settingsListDivider
+
+                settingsPlainRow(
+                    icon: networkManager.isEnabled
+                        ? ReFocusIconography.Website.networkFilter
+                        : ReFocusIconography.Website.networkSetup,
+                    iconColor: FocusHeroHonestyPlanner.macFilterRulesSurfaceMayShowSuccess(
+                        macNetworkFilterDiagnosticsStatus
+                    )
+                        ? DesignSystem.Colors.success.opacity(0.92)
+                        : DesignSystem.Colors.accent.opacity(0.92),
                     title: "Website blocking",
-                    subtitle: NetworkExtensionManager.shared.status
+                    subtitle: networkManager.isEnabled
+                        ? FocusHeroHonestyPlanner.macFilterRulesSurfaceDetail(
+                            macNetworkFilterDiagnosticsStatus
+                        )
+                        : (macBlockingNeedsSignedBuild ? "Chrome still opens." : "Turn on Mac to block sites.")
                 ) {
-                    if NetworkExtensionManager.shared.isEnabled {
-                        Image(systemName: "checkmark.circle.fill")
-                            .foregroundStyle(AppTheme.success)
+                    if networkManager.isEnabled {
+                        Text(
+                            FocusHeroHonestyPlanner.macFilterRulesSurfaceStatus(
+                                macNetworkFilterDiagnosticsStatus
+                            )
+                        )
+                            .font(DesignSystem.Typography.captionMedium)
+                            .foregroundStyle(
+                                FocusHeroHonestyPlanner.macFilterRulesSurfaceMayShowSuccess(
+                                    macNetworkFilterDiagnosticsStatus
+                                ) ? DesignSystem.Colors.success : DesignSystem.Colors.textSecondary
+                            )
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background {
+                                Capsule(style: .continuous)
+                                    .fill(
+                                        FocusHeroHonestyPlanner.macFilterRulesSurfaceMayShowSuccess(
+                                            macNetworkFilterDiagnosticsStatus
+                                        )
+                                            ? DesignSystem.Colors.success.opacity(0.12)
+                                            : DesignSystem.Colors.backgroundSubtle
+                                    )
+                            }
+                    } else {
+                        Button(macBlockingNeedsSignedBuild ? "Set up Mac" : "Turn on Mac") {
+                            turnOnMacWebsiteFilterFromSettings()
+                        }
+                        .font(DesignSystem.Typography.captionMedium)
+                        .foregroundStyle(DesignSystem.Colors.background)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background {
+                            Capsule(style: .continuous)
+                                .fill(DesignSystem.Colors.brand)
+                        }
+                        .buttonStyle(.plain)
                     }
-                }
-
-                // Info text
-                if !macAppBlocker.hasAccessibilityPermission {
-                    Text("Grant Accessibility permission to allow ReFocus to close blocked apps during focus sessions.")
-                        .font(.caption)
-                        .foregroundStyle(AppTheme.textMuted)
-                        .padding(.horizontal, DesignSystem.Spacing.md)
-                        .padding(.top, DesignSystem.Spacing.xs)
                 }
             }
         }
         .onAppear {
             macAppBlocker.checkAccessibilityPermission()
+            Task {
+                await networkManager.loadFilterConfiguration()
+            }
         }
     }
     #endif
@@ -7587,51 +7610,339 @@ struct SettingsView: View {
 
     private var aboutSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            Text("About")
+            Text("About & support")
                 .sectionHeader()
 
-            VStack(spacing: 0) {
-                HStack {
-                    Text("Version")
-                        .foregroundStyle(AppTheme.textPrimary)
-                    Spacer()
-                    Text("1.0.0")
-                        .foregroundStyle(AppTheme.textSecondary)
+            VStack(spacing: DesignSystem.Spacing.xs) {
+                settingsPlainRow(
+                    icon: "info.circle",
+                    iconColor: DesignSystem.Colors.textSecondary,
+                    title: "Version",
+                    subtitle: "ReFocus for Mac and iPhone"
+                ) {
+                    Text(appVersionLabel)
+                        .font(DesignSystem.Typography.captionMedium)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .monospacedDigit()
                 }
-                .padding(DesignSystem.Spacing.md)
+                .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
 
-                Divider()
-                    .background(AppTheme.border)
-
-                Link(destination: URL(string: "https://github.com/yourcompany/refocus")!) {
-                    HStack {
-                        Text("Source Code")
-                            .foregroundStyle(AppTheme.textPrimary)
-                        Spacer()
+                Link(destination: URL(string: "mailto:\(supportEmailAddress)")!) {
+                    settingsPlainRow(
+                        icon: "envelope",
+                        iconColor: aboutSupportNeedsAttention
+                            ? DesignSystem.Colors.warning.opacity(0.92)
+                            : DesignSystem.Colors.accent.opacity(0.92),
+                        title: "Contact support",
+                        subtitle: aboutContactSupportSubtitle
+                    ) {
                         Image(systemName: "arrow.up.right")
-                            .font(.caption)
-                            .foregroundStyle(AppTheme.textMuted)
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.textMuted)
                     }
                 }
-                .padding(DesignSystem.Spacing.md)
+                .buttonStyle(.plain)
+                .focusGlassCard(
+                    cornerRadius: DesignSystem.Radius.lg,
+                    elevated: aboutSupportNeedsAttention,
+                    shadowRadius: aboutSupportNeedsAttention ? 12 : 0
+                )
+
+                Button {
+                    showingProtectionDiagnostics = true
+                } label: {
+                    settingsPlainRow(
+                        icon: aboutSupportNeedsAttention
+                            ? diagnosticsOverallIcon
+                            : ReFocusIconography.Premium.diagnostics,
+                        iconColor: aboutSupportNeedsAttention
+                            ? diagnosticsOverallColor.opacity(0.92)
+                            : DesignSystem.Colors.accent.opacity(0.92),
+                        title: "Blocking summary",
+                        subtitle: aboutBlockingSummarySubtitle
+                    ) {
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(DesignSystem.Colors.textMuted)
+                    }
+                }
+                .buttonStyle(.plain)
+                .focusGlassCard(
+                    cornerRadius: DesignSystem.Radius.lg,
+                    elevated: aboutSupportNeedsAttention,
+                    shadowRadius: aboutSupportNeedsAttention ? 12 : 0
+                )
+
+                premiumSubscriptionControlPanel
             }
-            .background {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(AppTheme.cardBackground)
+
+            Text("ReFocus is a calm focus tool. Premium keeps saved sites across your devices.")
+                .font(DesignSystem.Typography.caption)
+                .foregroundStyle(DesignSystem.Colors.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, DesignSystem.Spacing.xxs)
+        }
+    }
+
+    /// Support action rows elevate only while setup or blocking still needs a handoff.
+    private var aboutSupportNeedsAttention: Bool {
+        diagnosticsReadyCount < diagnosticsTotalCount
+    }
+
+    private var aboutContactSupportSubtitle: String {
+        aboutSupportNeedsAttention
+            ? supportIssueCategoryDetail
+            : "Calm help with your Support ID"
+    }
+
+    private var aboutBlockingSummarySubtitle: String {
+        aboutSupportNeedsAttention
+            ? diagnosticsSummary
+            : "Share a private support report"
+    }
+
+    private var appVersionLabel: String {
+        let info = Bundle.main.infoDictionary
+        let version = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String
+        if let build, !build.isEmpty, build != version {
+            return "\(version) (\(build))"
+        }
+        return version
+    }
+}
+
+// MARK: - Notifications Settings Sheet
+
+/// Calm Opal-style notification preferences: permission and focus alerts.
+struct NotificationsSettingsSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    @StateObject private var notificationManager = NotificationManager.shared
+    @State private var isRequestingPermission = false
+
+    var body: some View {
+        #if os(iOS)
+        sheetContent
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
+            .presentationBackground(DesignSystem.Colors.background)
+            .preferredColorScheme(.dark)
+        #else
+        sheetContent
+            .frame(minWidth: 420, minHeight: 480)
+            .preferredColorScheme(.dark)
+        #endif
+    }
+
+    private var sheetContent: some View {
+        ZStack {
+            DesignSystem.Colors.background
+                .ignoresSafeArea()
+
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg) {
+                    sheetHeader
+
+                    VStack(spacing: DesignSystem.Spacing.sm) {
+                        alertsPermissionCard
+                        focusAlertsPreferenceCard
+                    }
+                }
+                .padding(DesignSystem.Spacing.lg)
+                .frame(maxWidth: DesignSystem.Sizes.iOSFocusedMaxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity)
             }
         }
+        .onAppear {
+            Task { await notificationManager.checkAuthorization() }
+        }
+    }
+
+    private var sheetHeader: some View {
+        HStack(alignment: .top, spacing: DesignSystem.Spacing.md) {
+            Image(systemName: notificationManager.isAuthorized ? "bell.badge.fill" : "bell.badge")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(DesignSystem.Colors.accent.opacity(0.92))
+                .frame(width: 40, height: 40)
+                .background {
+                    Circle()
+                        .fill(.ultraThinMaterial)
+                        .overlay {
+                            Circle()
+                                .fill(DesignSystem.Colors.backgroundCard.opacity(0.78))
+                        }
+                }
+                .overlay {
+                    Circle()
+                        .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
+                }
+
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
+                Text("Notifications")
+                    .font(.system(size: 24, weight: .semibold, design: .rounded))
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                Text("Quiet session and schedule alerts — nothing noisy, nothing pushy.")
+                    .font(DesignSystem.Typography.callout)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: DesignSystem.Spacing.sm)
+
+            Button("Done", action: dismiss.callAsFunction)
+                .font(DesignSystem.Typography.captionMedium)
+                .foregroundStyle(DesignSystem.Colors.textTertiary)
+                .buttonStyle(.plain)
+        }
+    }
+
+    private var alertsPermissionCard: some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+            HStack(alignment: .top, spacing: DesignSystem.Spacing.md) {
+                Image(systemName: "bell.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(DesignSystem.Colors.accent.opacity(0.92))
+                    .frame(width: 28, height: 28)
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Alert permission")
+                        .font(DesignSystem.Typography.bodyMedium)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                    Text(alertsPermissionDetail)
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: DesignSystem.Spacing.sm)
+
+                if notificationManager.isAuthorized {
+                    Text("On")
+                        .font(DesignSystem.Typography.captionMedium)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background {
+                            Capsule(style: .continuous)
+                                .fill(DesignSystem.Colors.backgroundSubtle)
+                        }
+                }
+            }
+
+            if !notificationManager.isAuthorized {
+                Button {
+                    Task { await handlePermissionAction() }
+                } label: {
+                    HStack(spacing: DesignSystem.Spacing.xs) {
+                        if isRequestingPermission {
+                            ProgressView()
+                                .controlSize(.small)
+                                .tint(DesignSystem.Colors.background)
+                        }
+                        Text(notificationManager.isDenied ? "Open Settings" : "Allow alerts")
+                    }
+                    .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.primary)
+                .disabled(isRequestingPermission)
+            }
+        }
+        .padding(DesignSystem.Spacing.md)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg, elevated: true, shadowRadius: 12)
+    }
+
+    private var focusAlertsPreferenceCard: some View {
+        HStack(alignment: .top, spacing: DesignSystem.Spacing.md) {
+            Image(systemName: "moon.zzz.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(DesignSystem.Colors.accent.opacity(0.92))
+                .frame(width: 28, height: 28)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Focus alerts")
+                    .font(DesignSystem.Typography.bodyMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                Text(
+                    notificationManager.isAuthorized
+                        ? "Session start and end stay quiet and local on \(notificationPlatformName)."
+                        : "Allow alerts to hear when a focus session starts or ends."
+                )
+                .font(DesignSystem.Typography.caption)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: DesignSystem.Spacing.sm)
+
+            Image(systemName: notificationManager.isAuthorized ? "checkmark.circle.fill" : "circle")
+                .font(.system(size: 18, weight: .medium))
+                .foregroundStyle(
+                    notificationManager.isAuthorized
+                        ? DesignSystem.Colors.accent.opacity(0.92)
+                        : DesignSystem.Colors.textMuted
+                )
+        }
+        .padding(DesignSystem.Spacing.md)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
+    }
+
+    private var alertsPermissionDetail: String {
+        if notificationManager.isAuthorized {
+            return "Alerts are on for \(notificationPlatformName)."
+        }
+        if notificationManager.isDenied {
+            return "Alerts were turned off. Open system Settings to allow them again."
+        }
+        return "Allow gentle alerts for schedules and focus sessions."
+    }
+
+    private var notificationPlatformName: String {
+        #if os(macOS)
+        return "Mac"
+        #else
+        return UIDevice.current.userInterfaceIdiom == .pad ? "iPad" : "iPhone"
+        #endif
+    }
+
+    private func handlePermissionAction() async {
+        if notificationManager.isDenied {
+            openSystemNotificationSettings()
+            return
+        }
+
+        isRequestingPermission = true
+        defer { isRequestingPermission = false }
+        try? await notificationManager.requestAuthorization()
+    }
+
+    private func openSystemNotificationSettings() {
+        #if os(iOS)
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+            UIApplication.shared.open(url)
+        }
+        #elseif os(macOS)
+        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.notifications") {
+            NSWorkspace.shared.open(url)
+        }
+        #endif
     }
 }
 
 // MARK: - Settings Card Modifier
 
 extension View {
-    func settingsCard() -> some View {
+    /// macOS draws the native disclosure indicator just outside its label.
+    /// Keep that control visibly inside grouped Settings surfaces.
+    @ViewBuilder
+    func settingsDisclosureInset() -> some View {
+        #if os(macOS)
+        self.padding(.leading, DesignSystem.Spacing.sm)
+        #else
         self
-            .background {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(AppTheme.cardBackground)
-            }
+        #endif
     }
 }
 

@@ -3,6 +3,7 @@ import SwiftUI
 struct DurationPickerView: View {
     @Binding var duration: TimeInterval
     @Environment(\.dismiss) var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @StateObject private var modeManager = FocusModeManager.shared
 
     @State private var hours: Int = 0
@@ -15,13 +16,26 @@ struct DurationPickerView: View {
         return mode.primaryColor
     }
 
+    private var previewLabel: String {
+        String(format: "%d:%02d", hours, minutes)
+    }
+
     var body: some View {
         NavigationStack {
             ZStack {
                 DesignSystem.Colors.background
                     .ignoresSafeArea()
 
-                VStack(spacing: DesignSystem.Spacing.lg) {
+                VStack(spacing: DesignSystem.Spacing.xl) {
+                    VStack(spacing: DesignSystem.Spacing.sm) {
+                        Image(systemName: ReFocusIconography.Tab.focus)
+                            .font(.system(size: DesignSystem.Sizes.iconSize, weight: .medium))
+                            .foregroundStyle(DesignSystem.Colors.textTertiary)
+                            .symbolRenderingMode(.hierarchical)
+
+                        durationPreview
+                    }
+
                     // Platform-specific picker
                     #if os(iOS)
                     // iOS: Wheel pickers
@@ -35,6 +49,7 @@ struct DurationPickerView: View {
                             Picker("Hours", selection: $hours) {
                                 ForEach(0..<24, id: \.self) { hour in
                                     Text("\(hour)")
+                                        .font(DesignSystem.Typography.subheadline)
                                         .tag(hour)
                                 }
                             }
@@ -44,7 +59,7 @@ struct DurationPickerView: View {
                         }
 
                         Text(":")
-                            .font(DesignSystem.Typography.timerMedium)
+                            .font(DesignSystem.Typography.headline)
                             .foregroundStyle(DesignSystem.Colors.textSecondary)
                             .padding(.top, DesignSystem.Spacing.lg)
 
@@ -57,6 +72,7 @@ struct DurationPickerView: View {
                             Picker("Minutes", selection: $minutes) {
                                 ForEach(0..<60, id: \.self) { minute in
                                     Text(String(format: "%02d", minute))
+                                        .font(DesignSystem.Typography.subheadline)
                                         .tag(minute)
                                 }
                             }
@@ -65,15 +81,8 @@ struct DurationPickerView: View {
                             .clipped()
                         }
                     }
-                    .padding(DesignSystem.Spacing.md)
-                    .background {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                            .fill(DesignSystem.Colors.backgroundCard)
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                            .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-                    }
+                    .padding(DesignSystem.Spacing.lg)
+                    .focusGlassCard(cornerRadius: DesignSystem.Radius.xl, elevated: true)
                     #else
                     // macOS: Custom inline picker with chevrons
                     MacInlineDurationPicker(
@@ -84,7 +93,7 @@ struct DurationPickerView: View {
                     )
                     #endif
 
-                    // Quick presets
+                    // Quick presets — Tiimo-style chips with timer icons
                     VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
                         Text("Presets")
                             .sectionHeader()
@@ -103,6 +112,8 @@ struct DurationPickerView: View {
                             PresetButton(label: "2h", totalMinutes: 120, hours: $hours, minutes: $minutes, accentColor: modeColor)
                         }
                     }
+                    .padding(DesignSystem.Spacing.md)
+                    .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
 
                     // Confirm button
                     Button {
@@ -112,16 +123,16 @@ struct DurationPickerView: View {
                         Text("Set Duration")
                     }
                     .buttonStyle(ColoredPrimaryButtonStyle(color: modeColor))
-                    .padding(.top, DesignSystem.Spacing.sm)
+                    .padding(.top, DesignSystem.Spacing.xs)
                 }
                 .padding(.horizontal, DesignSystem.Spacing.lg)
                 .padding(.bottom, DesignSystem.Spacing.xxl)
             }
             .safeAreaInset(edge: .top) {
-                // Custom title with proper spacing and background
                 HStack {
                     Text("Duration")
-                        .font(.system(size: 17, weight: .semibold))
+                        .font(DesignSystem.Typography.subheadline)
+                        .fontWeight(.semibold)
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
                     Spacer()
                     Button {
@@ -137,7 +148,7 @@ struct DurationPickerView: View {
                 .padding(.horizontal, DesignSystem.Spacing.lg)
                 .padding(.top, DesignSystem.Spacing.lg)
                 .padding(.bottom, DesignSystem.Spacing.md)
-                .background(DesignSystem.Colors.backgroundElevated)
+                .background(DesignSystem.Colors.background.opacity(0.92))
             }
             #if os(iOS)
             .navigationBarHidden(true)
@@ -148,11 +159,35 @@ struct DurationPickerView: View {
                 minutes = totalMinutes % 60
             }
         }
+        .preferredColorScheme(.dark)
+        .transaction { transaction in
+            if reduceMotion {
+                transaction.animation = nil
+                transaction.disablesAnimations = true
+            }
+        }
         #if os(iOS)
         .presentationDetents([.medium])
         .presentationDragIndicator(.visible)
-        .presentationBackground(DesignSystem.Colors.backgroundElevated)
+        .presentationBackground(DesignSystem.Colors.background)
         #endif
+    }
+
+    @ViewBuilder
+    private var durationPreview: some View {
+        let label = Text(previewLabel)
+            .font(DesignSystem.Typography.timerSmall)
+            .foregroundStyle(DesignSystem.Colors.textPrimary)
+            .monospacedDigit()
+
+        if reduceMotion {
+            label
+        } else {
+            label
+                .contentTransition(.numericText())
+                .animation(ReFocusMotion.press, value: hours)
+                .animation(ReFocusMotion.press, value: minutes)
+        }
     }
 }
 
@@ -174,26 +209,42 @@ struct PresetButton: View {
                 minutes = totalMinutes % 60
             }
         } label: {
-            Text(label)
-                .font(DesignSystem.Typography.bodyMedium)
-                .foregroundStyle(isSelected ? .white : DesignSystem.Colors.textSecondary)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, DesignSystem.Spacing.md)
+            HStack(spacing: DesignSystem.Spacing.xxs) {
+                Image(systemName: ReFocusIconography.Tab.focus)
+                    .font(.system(size: DesignSystem.Sizes.iconSizeSmall, weight: .semibold))
+                    .symbolRenderingMode(.hierarchical)
+
+                Text(label)
+                    .font(DesignSystem.Typography.captionMedium)
+            }
+            .foregroundStyle(isSelected ? DesignSystem.Colors.background : DesignSystem.Colors.textSecondary)
+            .frame(maxWidth: .infinity)
+            .frame(minHeight: 44)
+            .padding(.vertical, DesignSystem.Spacing.sm + 2)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.sm)
-                .fill(isSelected ? accentColor : DesignSystem.Colors.backgroundCard)
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
+                .fill(isSelected ? accentColor : DesignSystem.Colors.backgroundElevated)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.sm)
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
                 .strokeBorder(
-                    isSelected ? Color.clear : DesignSystem.Colors.border,
+                    isSelected ? accentColor.opacity(0.55) : DesignSystem.Colors.borderSubtle,
                     lineWidth: 1
                 )
         }
+        .shadow(
+            color: isSelected ? accentColor.opacity(0.18) : Color.clear,
+            radius: 8,
+            y: 2
+        )
+        .accessibilityLabel("\(label) duration")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
+
 
 #Preview {
     DurationPickerView(duration: .constant(25 * 60))

@@ -100,29 +100,15 @@ do {
     )
     try requireContains(
         macWebsites,
-        "Turn on Mac to block sites.",
-        "The disabled-filter state must plainly explain why saved sites are not blocking on Mac yet without old test-centric copy."
-    )
-    try requireContains(
-        macWebsites,
         "Chrome still opens.",
         "The unsigned or entitlement-missing Mac filter state must explain that the site is saved here but Chrome blocking needs the signed app."
     )
-    try requireContains(
-        macWebsites,
-        "return \"Set up Mac\"",
-        "Website handoff cards must not show a fake Start Focus action when signing prevents Mac blocking."
-    )
-    try requireOrder(
-        macWebsites,
-        "if !networkManager.isEnabled {\n            if macBlockingNeedsSignedBuild",
-        "return \"Saved here. Retry for iPhone.\"",
-        "Mac-off and signed-build copy must win over sync-failure copy when Mac blocking is not set up."
-    )
-    try requireContains(
-        macWebsites,
-        "if !networkManager.isEnabled { return isTurningOnMacBlocking ? \"Turning on\" : \"Turn on Mac\" }",
-        "The global website next-action row must name Mac while Mac blocking is off without adding technical wording."
+    try require(
+        !macWebsites.contains("macBlockingSetupTitle") &&
+            !macWebsites.contains("savedWebsiteListSubtitle") &&
+            !macWebsites.contains("return \"Set up Mac\"") &&
+            !macWebsites.contains("Turn on Mac to block sites."),
+        "Leftover unused Mac setup titles and leftover list subtitle stay gone. Header honesty and Try site stay."
     )
     try require(
         !macWebsites.contains("private var handoffActionRow: some View"),

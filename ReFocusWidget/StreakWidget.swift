@@ -9,7 +9,7 @@ struct StreakWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: StreakProvider()) { entry in
             StreakWidgetView(entry: entry)
-                .containerBackground(.fill.tertiary, for: .widget)
+                .containerBackground(Color.widgetBackground, for: .widget)
         }
         .configurationDisplayName("Focus Streak")
         .description("Track your daily focus streak")
@@ -31,7 +31,6 @@ struct StreakProvider: TimelineProvider {
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<StreakEntry>) -> Void) {
         let entry = StreakEntry(date: Date(), data: WidgetData.load())
-        // Refresh every 30 minutes
         let nextUpdate = Calendar.current.date(byAdding: .minute, value: 30, to: Date())!
         let timeline = Timeline(entries: [entry], policy: .after(nextUpdate))
         completion(timeline)
@@ -68,21 +67,23 @@ struct StreakWidgetView: View {
 
     private var smallView: some View {
         VStack(spacing: 8) {
-            HStack {
-                Image(systemName: "flame.fill")
-                    .foregroundStyle(.orange)
+            HStack(spacing: 6) {
+                Image(systemName: "flame")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.widgetTextSecondary)
                 Text("Streak")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.widgetTextSecondary)
             }
 
             Text("\(entry.data.currentStreak)")
-                .font(.system(size: 48, weight: .bold, design: .rounded))
-                .foregroundStyle(.orange)
+                .font(.system(size: 48, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(Color.widgetTextPrimary)
 
             Text(entry.data.currentStreak == 1 ? "day" : "days")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.widgetTextTertiary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -90,51 +91,65 @@ struct StreakWidgetView: View {
     // MARK: - Medium Widget
 
     private var mediumView: some View {
-        HStack(spacing: 20) {
-            // Streak
-            VStack(spacing: 4) {
-                Image(systemName: "flame.fill")
-                    .font(.title2)
-                    .foregroundStyle(.orange)
-                Text("\(entry.data.currentStreak)")
-                    .font(.system(size: 36, weight: .bold, design: .rounded))
-                Text("day streak")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
+        HStack(spacing: 0) {
+            metricColumn(
+                icon: "flame",
+                value: "\(entry.data.currentStreak)",
+                label: "day streak"
+            )
 
-            Divider()
+            quietDivider
 
-            // Level
-            VStack(spacing: 4) {
-                Image(systemName: "star.fill")
-                    .font(.title2)
-                    .foregroundStyle(.yellow)
-                Text("Lv.\(entry.data.level)")
-                    .font(.system(size: 36, weight: .bold, design: .rounded))
-                Text("level")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
+            metricColumn(
+                icon: "clock",
+                value: "\(entry.data.todayFocusMinutes)",
+                label: "min today"
+            )
 
-            Divider()
+            quietDivider
 
-            // Today's focus
-            VStack(spacing: 4) {
-                Image(systemName: "clock.fill")
-                    .font(.title2)
-                    .foregroundStyle(.blue)
-                Text("\(entry.data.todayFocusMinutes)")
-                    .font(.system(size: 36, weight: .bold, design: .rounded))
-                Text("min today")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity)
+            metricColumn(
+                icon: "timer",
+                value: formattedTotalFocus,
+                label: "total focus"
+            )
         }
-        .padding()
+        .padding(.horizontal, 8)
+    }
+
+    private func metricColumn(icon: String, value: String, label: String) -> some View {
+        VStack(spacing: 6) {
+            Image(systemName: icon)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color.widgetTextSecondary)
+
+            Text(value)
+                .font(.system(size: 28, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .foregroundStyle(Color.widgetTextPrimary)
+                .minimumScaleFactor(0.7)
+                .lineLimit(1)
+
+            Text(label)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.widgetTextTertiary)
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    private var quietDivider: some View {
+        Rectangle()
+            .fill(Color.widgetBorder.opacity(0.7))
+            .frame(width: 1, height: 56)
+    }
+
+    private var formattedTotalFocus: String {
+        let minutes = entry.data.totalFocusMinutes
+        if minutes >= 60 {
+            let hours = minutes / 60
+            return "\(hours)h"
+        }
+        return "\(minutes)m"
     }
 
     // MARK: - Lock Screen Widgets
@@ -143,22 +158,23 @@ struct StreakWidgetView: View {
         ZStack {
             AccessoryWidgetBackground()
             VStack(spacing: 0) {
-                Image(systemName: "flame.fill")
-                    .font(.caption)
+                Image(systemName: "flame")
+                    .font(.caption.weight(.semibold))
                 Text("\(entry.data.currentStreak)")
-                    .font(.system(.title2, design: .rounded).bold())
+                    .font(.system(.title2, design: .rounded).weight(.semibold))
+                    .monospacedDigit()
             }
         }
     }
 
     private var rectangularView: some View {
-        HStack {
-            Image(systemName: "flame.fill")
-                .foregroundStyle(.orange)
-            VStack(alignment: .leading) {
+        HStack(spacing: 8) {
+            Image(systemName: "flame")
+                .font(.system(size: 14, weight: .semibold))
+            VStack(alignment: .leading, spacing: 2) {
                 Text("\(entry.data.currentStreak) day streak")
                     .font(.headline)
-                Text("Level \(entry.data.level)")
+                Text("\(entry.data.todayFocusMinutes)m today")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }

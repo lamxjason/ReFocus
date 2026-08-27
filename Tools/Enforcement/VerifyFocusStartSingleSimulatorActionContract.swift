@@ -66,43 +66,20 @@ do {
 
     try requireContains(
         focus,
-        "private var shouldShowCompactPreflightStrip: Bool",
-        "Focus Start needs a named visibility rule for the compact repair strip."
-    )
-
-    try requireOrder(
-        focus,
-        [
-            "private var shouldShowCompactPreflightStrip: Bool",
-            "if needsSafariWebsiteBlockingSetup && isIOSSimulatorBuild",
-            "return false",
-            "return !isTimerActive && viewMode == .timer && preflightNeedsRepair"
-        ],
-        "Simulator saved-site setup must hide the repeated repair strip while real repair states still show it."
+        "FocusStartRoutePlanner.startTitle(for: focusStartRoute)",
+        "Focus Start must use the live start-route title instead of leftover repair-strip chrome."
     )
 
     try requireContains(
         focus,
-        "if shouldShowCompactPreflightStrip",
-        "Focus hero must use the named strip rule instead of repeating the raw preflight condition inline."
+        "isSimulator: isIOSSimulatorBuild",
+        "Simulator saved-site setup must feed the live start route, not leftover preflight visibility."
     )
 
     try requireContains(
-        focus,
+        try source("ReFocus/Core/Models/FocusStartRoutePlanner.swift"),
         "return \"Start Focus\"",
         "Simulator saved-site state must keep one plain primary Start Focus action."
-    )
-
-    try requireContains(
-        focus,
-        "Websites saved.",
-        "The simulator proof boundary must remain available in source and diagnostics."
-    )
-
-    try requireContains(
-        focus,
-        "Start Focus anytime.",
-        "The simulator proof boundary must stay calm without vague Use-this copy."
     )
 
     try requireContains(
@@ -129,33 +106,15 @@ do {
         "Simulator saved-site state must not sound like the user is on the wrong device."
     )
 
-    try requireOrder(
-        focus,
-        [
-            "private var focusHeroSiteLabel: String",
-            "activeSyncedWebsiteCount > 0 && activeLocalWebDomainTokenCount == 0 && savedWebsitesCanUseMacAndIPhone",
-            "return \"\\(siteText) on Mac and iPhone\"",
-            "return siteText"
-        ],
-        "Focus hero must not claim Mac and iPhone saved-site use unless Premium sync is actually available."
+    try require(
+        !focus.contains("return \"\\(siteText) on Mac and iPhone\""),
+        "Focus start must not claim Mac and iPhone from Premium or sign-in alone."
     )
 
-    try requireContains(
-        focus,
-        "private var savedWebsitesCanUseMacAndIPhone: Bool",
-        "Focus Start must have a named product-truth gate for cross-device website labels."
-    )
-
-    try requireContains(
-        focus,
-        "premiumManager.isPremium && supabaseManager.isAuthenticated",
-        "Mac and iPhone saved-site labels must require Premium plus signed-in sync."
-    )
-
-    try requireContains(
-        focus,
-        "return \"\\(activeBlockedSiteCount) saved site\\(activeBlockedSiteCount == 1 ? \"\" : \"s\")\"",
-        "Unpaid or sign-in-needed saved-site summaries must fall back to plain saved-site language."
+    try require(
+        !focus.contains("private var savedWebsitesCanUseMacAndIPhone: Bool") &&
+            !focus.contains("Saved sites on Mac and iPhone."),
+        "Focus Start must not keep leftover Mac-and-iPhone saved-site labels."
     )
 
     try require(

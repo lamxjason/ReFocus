@@ -50,7 +50,6 @@ func run() throws {
     let richGradients = try source("ReFocus/DesignSystem/RichGradients.swift")
     let macFocus = try source("ReFocus/Platform/macOS/MacFocusView.swift")
     let focusIntents = try source("ReFocus/Core/AppIntents/FocusIntents.swift")
-    let smartScheduling = try source("ReFocus/Core/Managers/SmartSchedulingManager.swift")
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let designQA = try source("DESIGN_QA.md")
     let developmentStatus = try source("DEVELOPMENT_STATUS.md")
@@ -62,7 +61,7 @@ func run() throws {
             focusMode.contains("case \"Deep Work\":\n            return \"Deep work\"") &&
             focusMode.contains("case \"Dream Session\":\n            return \"Quiet hour\"") &&
             focusMode.contains("name: \"Focus\", icon: \"timer\"") &&
-            focusMode.contains("name: \"Deep work\", icon: \"lock.fill\"") &&
+            focusMode.contains("name: \"Deep work\", icon: \"briefcase\"") &&
             focusMode.contains("name: \"Quiet hour\", icon: \"moon.fill\""),
         "FocusMode must expose plain display names and seed new installs without Quick Focus, Deep Work, or Dream Session as first-scan labels."
     )
@@ -106,13 +105,6 @@ func run() throws {
             focusIntents.contains("Start preset focus with \\(.applicationName)") &&
             !focusIntents.contains("shortTitle: \"Quick Focus\""),
         "App Shortcuts must use the same plain Focus vocabulary as the app."
-    )
-
-    try require(
-        smartScheduling.contains("title: \"Afternoon focus\"") &&
-            smartScheduling.contains("name: \"Deep work\"") &&
-            !smartScheduling.contains("Afternoon Deep Work"),
-        "Suggested schedules must use quiet sentence-case focus language."
     )
 
     try require(

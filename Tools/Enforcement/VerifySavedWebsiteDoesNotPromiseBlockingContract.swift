@@ -56,11 +56,7 @@ do {
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 
-    let sharedBadgeVisibility = try section(
-        sharedWebsites,
-        from: "private var shouldShowWebsiteProtectionStateBadge: Bool",
-        to: "private var websiteProtectionBadgeColor"
-    )
+    let planner = try source("ReFocus/Core/Models/WebsiteInteriorHonestyPlanner.swift")
     let sharedRowStatus = try section(
         sharedWebsites,
         from: "private var savedWebsiteRowStatus: String",
@@ -72,27 +68,16 @@ do {
         to: "private var savedWebsiteRowActionTitle: String?"
     )
 
-    try requireContains(sharedBadgeVisibility, "displayedWebsiteCount > 0", "Shared Websites must show saved/blocking state whenever saved sites exist.")
-    try requireNotContains(sharedBadgeVisibility, "platformProtectionIsReady", "Shared Websites must not hide saved state just because setup is missing.")
-
-    try requireContains(sharedRowStatus, "if isIOSSimulatorBuild { return \"Saved\" }", "Simulator rows may say Saved because simulator cannot prove blocking.")
-    try requireContains(sharedRowStatus, "return \"Saved\"", "Saved rows must stay quiet before local setup is ready.")
-    try requireContains(sharedRowStatus, "return \"Saved\"", "Saved rows must stay quiet when Focus is inactive.")
-    try requireContains(sharedRowStatus, "return \"Blocking\"", "Saved rows must use short blocking copy only while enforcement is active.")
-    try requireNotContains(sharedRowStatus, "return \"Not blocking now\"", "Saved rows must not repeat a negative status on every saved site.")
-
-    try requireContains(macRowStatus, "return \"Saved\"", "Mac rows must stay quiet before local setup is ready.")
-    try requireContains(macRowStatus, "return \"Saved\"", "Mac rows must stay quiet when Focus is inactive.")
-    try requireContains(macRowStatus, "return \"Blocking\"", "Mac rows must use short blocking copy only while enforcement is active.")
-    try requireNotContains(macRowStatus, "return \"Not blocking now\"", "Mac rows must not repeat a negative status on every saved site.")
+    try requireContains(sharedRowStatus, "WebsiteInteriorHonestyPlanner.rowStatus", "Saved rows must use the honesty planner.")
+    try requireContains(macRowStatus, "WebsiteInteriorHonestyPlanner.rowStatus", "Mac rows must use the honesty planner.")
+    try requireContains(planner, "case .blockedNow: return \"Blocked now\"", "Blocked-now must require a session receipt.")
+    try requireContains(planner, "default: return \"Saved\"", "Saved rows must stay quiet before a session receipt.")
+    try requireNotContains(planner, "Not blocking now", "Saved rows must not repeat a negative status.")
 
     for source in [sharedWebsites, macWebsites] {
-        try requireContains(source, "websiteProtectionStateBadge", "Website headers must expose a plain saved/blocking badge beside saved-site count.")
-        try requireContains(source, "return \"Saved\"", "Website badges must stay quiet before setup.")
-        try requireContains(source, "return \"Saved\"", "Website badges must stay quiet when Focus is inactive.")
-        try requireContains(source, "return \"Blocking\"", "Website badges must reserve Blocking for active enforcement.")
-        try requireContains(source, "Blocking during Focus.", "Website subtitles must carry the fuller active-state explanation.")
-        try requireNotContains(source, "Not blocking now", "Website rows and badges must not repeat a negative status.")
+        try requireNotContains(source, "websiteProtectionStateBadge", "Website headers must not remount leftover saved/blocking badges.")
+        try requireContains(source, "WebsiteInteriorHonestyPlanner", "Website copy must stay on the honesty planner.")
+        try requireNotContains(source, "Not blocking now", "Website rows must not repeat a negative status.")
     }
 
     for ledger in [designQA, developmentStatus, mobbinReferences, physicalQA] {

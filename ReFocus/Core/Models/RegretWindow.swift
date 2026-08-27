@@ -64,8 +64,6 @@ extension TimeComponents {
     // Default times for regret prevention
     static let lateNightStart = TimeComponents(hour: 23, minute: 0)  // 11:00 PM
     static let lateNightEnd = TimeComponents(hour: 6, minute: 0)     // 6:00 AM
-    static let midnight = TimeComponents(hour: 0, minute: 0)
-    static let noon = TimeComponents(hour: 12, minute: 0)
 }
 
 // MARK: - Regret Window
@@ -187,9 +185,5 @@ struct RegretPreventionConfig: Codable, Equatable {
 
     mutating func addWindow(_ window: RegretWindow) {
         windows.append(window)
-    }
-
-    mutating func removeWindow(id: UUID) {
-        windows.removeAll { $0.id == id }
     }
 }

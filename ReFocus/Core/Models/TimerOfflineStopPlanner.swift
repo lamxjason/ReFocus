@@ -6,9 +6,11 @@ import Foundation
 enum TimerOfflineStopPlanner {
     static func shouldApply(
         pendingSessionId: String?,
+        pendingExpectedVersion: Int64?,
         pendingQueuedAt: Date,
         remoteSessionId: UUID,
         remoteActiveSessionId: UUID?,
+        remoteStateVersion: Int64,
         remoteStartTime: Date?,
         remoteIsActive: Bool
     ) -> Bool {
@@ -16,7 +18,11 @@ enum TimerOfflineStopPlanner {
 
         let cloudSessionId = (remoteActiveSessionId ?? remoteSessionId).uuidString
         if let pendingSessionId {
-            return pendingSessionId == cloudSessionId
+            guard pendingSessionId == cloudSessionId else { return false }
+            if let pendingExpectedVersion {
+                return pendingExpectedVersion == remoteStateVersion
+            }
+            return true
         }
 
         // Legacy queues (no session id): only stop sessions that already

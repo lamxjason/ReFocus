@@ -53,7 +53,7 @@ func run() throws {
         timerSync.contains("state.modeName ?? currentModeName") &&
         timerSync.contains("enum FocusTimerStartPolicy") &&
         timerSync.contains("static func startSyncedOrLocalResult(") &&
-        timerSync.contains("static func startSyncedOrLocal(") &&
+        !timerSync.contains("static func startSyncedOrLocal(") &&
         timerSync.contains("BlockEnforcementManager.shared.prepareTimerPolicy(mode: snapshot.mode)") &&
         timerSync.contains("modeId: snapshot.mode?.id") &&
         timerSync.contains("activeWebsiteDomains: snapshot.activeModeWebsiteDomains"),

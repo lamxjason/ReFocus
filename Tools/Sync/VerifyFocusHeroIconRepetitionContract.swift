@@ -44,57 +44,65 @@ func section(_ text: String, from start: String, to end: String) throws -> Strin
 
 do {
     let focus = try source("ReFocus/Features/Timer/FocusSessionView.swift")
-    let heroCard = try section(
-        focus,
-        from: "private var focusSessionHeroCard: some View",
-        to: "private var focusSetupHeroCard: some View"
-    )
-    let titleMark = try section(
-        focus,
-        from: "private var focusTitleIdentityMark: some View",
-        to: "private var focusReadyIdentityMark: some View"
-    )
-    let readyMark = try section(
-        focus,
-        from: "private var focusReadyIdentityMark: some View",
-        to: "private func focusTargetIdentityPreview(iconSize: CGFloat, maxVisible: Int) -> some View"
-    )
-    let summaryRow = try section(
-        focus,
-        from: "private var focusProtectionSummaryRow: some View",
-        to: "private var shouldShowFocusProtectionSummaryIcons: Bool"
+    let idle = try source("ReFocus/Features/Timer/FocusIdleView.swift")
+    let active = try source("ReFocus/Features/Timer/FocusActiveView.swift")
+
+    try require(
+        focus.contains("FocusIdleView(") &&
+            focus.contains("FocusActiveView(") &&
+            idle.contains("FocusProtectionSummaryView(") &&
+            active.contains("FocusProtectionSummaryView(") &&
+            !focus.contains("private var focusSessionHeroCard: some View") &&
+            !focus.contains("private var focusReadyVisual: some View") &&
+            !focus.contains("private func focusTargetIdentityPreview"),
+        "Live Start must keep one blockers row. Leftover dashboard hero cards and unused identity previews stay deleted."
     )
 
     try require(
-        titleMark.contains("ReFocusTargetMark(kind: .blocklist") &&
-            !titleMark.contains("focusTargetIdentityPreview"),
-        "The Focus title row must stay brand-only instead of repeating selected app/site icons."
-    )
-
-    try require(
-        !heroCard.contains("focusReadyVisual") &&
-            heroCard.contains("focusProtectionSummaryRow") &&
-            heroCard.contains("if shouldShowFocusHeroLine"),
-        "The prepared Focus card must not repeat selected blockers as both a large idle preview and a summary row."
-    )
-
-    try require(
-        readyMark.contains("focusTargetIdentityPreview(iconSize: 42, maxVisible: 3)") &&
-            readyMark.contains(".frame(width: 74, height: 46, alignment: .leading)") &&
-            readyMark.contains("ReFocusTargetMark(kind: .blocklist") &&
-            !readyMark.contains("ReFocusTargetSummaryMark("),
-        "If the Focus ready visual is reused later, it must show actual selected blocker identity instead of a bordered generic count badge."
-    )
-
-    try require(
-        focus.contains("private var shouldShowFocusProtectionSummaryIcons: Bool") &&
+        focus.contains("private var focusProtectionIconStack: some View") &&
             focus.contains("hasFocusProtectionTargets") &&
-            !focus.contains("isTimerActive && hasFocusProtectionTargets") &&
-            summaryRow.contains("if shouldShowFocusProtectionSummaryIcons {\n                    focusProtectionIconStack\n                }"),
-        "The one prepared Focus summary row must show real selected target icons before and during a session."
+            !focus.contains("focusTargetIdentityPreview(") &&
+            !idle.contains("ReFocusHeroObject(") &&
+            !idle.contains("sessionWindowText") &&
+            !active.contains("progress:") &&
+            !active.contains("remainingTimeText") &&
+            !active.contains("lock.fill"),
+        "The one live blockers row shows real selected target icons. Leftover session-window, remainingTimeText, lock glyph, unused dashboard progress, and leftover hero objects stay off the instrument."
     )
 
-    print("Focus hero icon repetition verified: title stays brand-only, prepared Focus uses one icon-led summary row, and the old large idle preview is not rendered.")
+    let tokens = try source("ReFocus/DesignSystem/DesignSystem.swift")
+    let mac = try source("ReFocus/Platform/macOS/MacFocusView.swift")
+    let design = try source("DESIGN.md")
+
+    try require(
+        idle.contains(".buttonStyle(FocusPressButtonStyle())") &&
+            active.contains(".buttonStyle(FocusPressButtonStyle())") &&
+            tokens.contains("struct FocusPressButtonStyle: ButtonStyle") &&
+            tokens.contains("DesignSystem.Interaction.pressScale") &&
+            !idle.contains("private struct FocusPressButtonStyle") &&
+            !active.contains("FocusActivePressButtonStyle") &&
+            !active.contains("private struct FocusPressButtonStyle") &&
+            !idle.contains("0.97") &&
+            !active.contains("0.97"),
+        "Idle and active share one token-owned press style. Leftover duplicate idle/active press styles stay deleted."
+    )
+
+    try require(
+        !focus.contains("showingModesPicker") &&
+            !mac.contains("showingModesPicker") &&
+            !focus.contains(".sheet(isPresented: $showingModesPicker)") &&
+            !mac.contains(".sheet(isPresented: $showingModesPicker)") &&
+            idle.contains("case chooseSoft") &&
+            idle.contains("case chooseLocked") &&
+            focus.contains("HowStrictPlanner") &&
+            mac.contains("HowStrictPlanner") &&
+            focus.contains("modeManager.updateMode(updatedMode)") &&
+            focus.contains("} else {\n                FocusModesView()\n            }") &&
+            design.contains("Leftover unused modes picker mount stays deleted"),
+        "Leftover unused modes picker mount stays deleted. How-strict stays Soft or Locked. Mode save stays."
+    )
+
+    print("Focus hero icon repetition verified: leftover unused modes picker mount stays deleted. How-strict and mode save stay.")
 } catch {
     let message = "Focus hero icon repetition verification failed: \(error)\n"
     FileHandle.standardError.write(Data(message.utf8))

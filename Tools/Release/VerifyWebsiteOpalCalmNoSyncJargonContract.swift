@@ -60,41 +60,17 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
+    try require(!websites.contains("savedWebsiteListSubtitle"), "Leftover iOS list subtitle stays gone.")
+    try require(!macWebsites.contains("savedWebsiteListSubtitle"), "Leftover Mac list subtitle stays gone.")
+    try require(!websites.contains("otherDeviceShortTitle"), "Leftover unused otherDeviceShortTitle stays deleted. Live currentDeviceShortTitle stays.")
+    try require(websites.contains("currentDeviceShortTitle"), "Live currentDeviceShortTitle stays.")
+
     let visibleWebsiteSections = try [
-        section(websites, from: "private var websiteBlockingTestDetail: String", to: "private var websiteBlockingTestActionTitle"),
-        section(websites, from: "private var websiteTogetherSubtitle: String", to: "private var currentDeviceSetupIcon"),
-        section(websites, from: "private var otherDeviceStatusDetail: String", to: "private var otherDeviceStatusValue"),
-        section(websites, from: "private var syncNoticeChipTitle: String", to: "private var syncNoticeSubtitle"),
-        section(websites, from: "private var syncNoticeSubtitle: String", to: "private var syncNoticeColor"),
-        section(websites, from: "private var devicePairingLabel: String", to: "private var devicePairingColor"),
-        section(websites, from: "private var currentWebsiteSyncReceiptStatusTitle: String", to: "private var currentWebsiteSyncReceiptStatusDetail"),
-        section(websites, from: "private var currentWebsiteSyncReceiptStatusDetail: String", to: "private func absoluteDeviceDate"),
-        section(websites, from: "private var websiteSyncReceiptCard: some View", to: "private var websitePolicyProofStatusTitle"),
-        section(websites, from: "private var websitePolicyProofStatusTitle: String", to: "private var websitePolicyProofStatusDetail"),
-        section(websites, from: "private var websitePolicyProofStatusDetail: String", to: "private var websitePolicyProofColor"),
-        section(websites, from: "private var websitePolicyProofReportCard: some View", to: "private func websitePolicyProofActionLabel"),
-        section(websites, from: "private var websitePolicyConflictResolutionCard: some View", to: "private func policyConflictActionLabel"),
-        section(websites, from: "private var manualWebsiteHandoffDetail: String", to: "private var presetHandoffDetail"),
-        section(websites, from: "private var presetHandoffDetail: String", to: "private var savedWebsiteListSubtitle"),
-        section(websites, from: "private var savedWebsiteListSubtitle: String", to: "private var websiteList")
+        section(websites, from: "private var websitePolicyConflictResolutionCard: some View", to: "private func policyConflictActionLabel")
     ].joined(separator: "\n")
 
     let visibleMacWebsiteSections = try [
-        section(macWebsites, from: "private var websiteTogetherSubtitle: String", to: "private var otherDeviceStatusDetail"),
-        section(macWebsites, from: "private var otherDeviceStatusDetail: String", to: "private var otherDeviceStatusValue"),
-        section(macWebsites, from: "private var syncNoticeChipTitle: String", to: "private var syncNoticeSubtitle"),
-        section(macWebsites, from: "private var syncNoticeSubtitle: String", to: "private var syncNoticeColor"),
-        section(macWebsites, from: "private var devicePairingLabel: String", to: "private var devicePairingColor"),
-        section(macWebsites, from: "private var currentWebsiteSyncReceiptStatusTitle: String", to: "private var currentWebsiteSyncReceiptStatusDetail"),
-        section(macWebsites, from: "private var currentWebsiteSyncReceiptStatusDetail: String", to: "private func absoluteDeviceDate"),
-        section(macWebsites, from: "private var websiteSyncReceiptCard: some View", to: "private var websitePolicyProofStatusTitle"),
-        section(macWebsites, from: "private var websitePolicyProofStatusTitle: String", to: "private var websitePolicyProofStatusDetail"),
-        section(macWebsites, from: "private var websitePolicyProofStatusDetail: String", to: "private var websitePolicyProofColor"),
-        section(macWebsites, from: "private var websitePolicyProofReportCard: some View", to: "private var mostRecentWebsitePolicyMismatchedDevice"),
-        section(macWebsites, from: "private var websitePolicyConflictResolutionCard: some View", to: "private var websitePolicySnapshotHistoryCard"),
-        section(macWebsites, from: "private var manualWebsiteHandoffDetail: String", to: "private var presetHandoffDetail"),
-        section(macWebsites, from: "private var presetHandoffDetail: String", to: "private var savedWebsiteListSubtitle"),
-        section(macWebsites, from: "private var savedWebsiteListSubtitle: String", to: "private var websiteList")
+        section(macWebsites, from: "private var websitePolicyConflictResolutionCard: some View", to: "private var addWebsiteSection")
     ].joined(separator: "\n")
 
     let visibleSections = visibleWebsiteSections + "\n" + visibleMacWebsiteSections
@@ -152,12 +128,11 @@ do {
         try requireNotContains(visibleStatusSource, forbiddenStatus, "Visible status labels in Websites, Settings, and Mac Focus must use plain Opal/Calm-style language.")
     }
 
-    try requireContains(visibleSections, "return \"Retry\"", "Retry copy should be short and user-facing.")
-    try requireContains(visibleSections, "return \"Saving sites.\"", "Saving copy should be object-led.")
-    try requireContains(visibleWebsiteSections, "Saved here. Open ReFocus on \\(otherDeviceShortTitle).", "iOS paired-device handoff should be one calm instruction.")
-    try requireContains(visibleMacWebsiteSections, "Saved here. Open ReFocus on iPhone.", "macOS paired-device handoff should be one calm instruction.")
     try requireContains(visibleSections, "Text(\"Update saved sites\")", "Conflict card should use one plain object action.")
-    try requireContains(visibleSections, "Text(\"Saved sites on Mac and iPhone.\")", "Conflict card should describe the outcome, not the mismatch.")
+    try requireNotContains(websites, "savedWebsiteListSubtitle", "Leftover iOS list subtitle stays gone.")
+    try requireNotContains(macWebsites, "savedWebsiteListSubtitle", "Leftover Mac list subtitle stays gone.")
+    try requireContains(visibleSections, "Text(\"These lists don't match.\")", "Conflict card must name the mismatch, not claim both devices already have the list.")
+    try requireNotContains(visibleSections, "Text(\"Saved sites on Mac and iPhone.\")", "Conflict card must not claim Mac and iPhone while the lists differ.")
     try requireContains(visibleSections, "websitePolicyProofMenuLabel()", "Secondary recovery actions should stay behind More.")
 
     for ledger in [developmentStatus, designQA, mobbinReferences, physicalQA] {

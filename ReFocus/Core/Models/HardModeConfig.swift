@@ -55,15 +55,7 @@ struct StrictModeConfig: Codable, Equatable {
         resetMonthlyLimitIfNeeded()
         exitsUsedThisMonth += 1
     }
-
-    // Legacy compatibility
-    var emergencyExitPrice: Decimal { currentExitPrice }
-    var canUseEmergencyExit: Bool { true }
-    var remainingExits: Int { Int.max }
 }
-
-// Keep old name for compatibility during migration
-typealias HardModeConfig = StrictModeConfig
 
 // MARK: - Commitment Tiers (for settings UI)
 
@@ -98,9 +90,6 @@ enum CommitmentTier: Int, Codable, CaseIterable, Identifiable {
     }
 }
 
-// Legacy alias for backward compatibility
-typealias DelayTier = CommitmentTier
-
 // MARK: - Emergency Exit Record
 
 /// Tracks when user pays to use emergency exit
@@ -114,8 +103,6 @@ struct OverrideRecord: Codable, Identifiable, Equatable {
 
     // Feedback collected later
     var regretRating: Int? // 1-5, filled in after exit
-    var whatHappenedNote: String?
-    var feedbackCollectedAt: Date?
 
     /// Whether feedback has been collected
     var hasFeedback: Bool {
@@ -144,20 +131,9 @@ struct OverrideRecord: Codable, Identifiable, Equatable {
     }
 }
 
-// Legacy alias
-typealias EmergencyExitRecord = OverrideRecord
-
 // MARK: - Date Extension
 
 extension Date {
-    /// Start of the current week (Monday)
-    var startOfWeek: Date {
-        let calendar = Calendar.current
-        var components = calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: self)
-        components.weekday = 2 // Monday
-        return calendar.date(from: components) ?? self
-    }
-
     /// Start of the current month
     var startOfMonth: Date {
         let calendar = Calendar.current

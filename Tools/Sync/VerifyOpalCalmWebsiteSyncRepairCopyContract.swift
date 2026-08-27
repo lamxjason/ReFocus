@@ -60,11 +60,8 @@ do {
 
     for file in [websites, macWebsites] {
         for token in [
-            "\"Update Mac and iPhone\"",
-            "\"Saved sites\"",
             "\"Check saved sites\"",
-            "\"Get latest sites\"",
-            "Add sites once. They appear on Mac and iPhone."
+            "\"Get latest sites\""
         ] {
             try requireContains(file, token, "Websites must use the Opal/Calm repair and upgrade vocabulary.")
         }

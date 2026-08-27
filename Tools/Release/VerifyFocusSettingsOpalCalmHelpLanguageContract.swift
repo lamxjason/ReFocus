@@ -49,10 +49,13 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    try requireContains(focus, #".accessibilityLabel("Mac and iPhone: \(syncStatusTitle). Open help.")"#, "Focus status accessibility should say what opens without diagnostics language.")
-    try requireContains(macFocus, #".accessibilityLabel("Mac and iPhone: \(syncStatusTitle). Open help.")"#, "Mac Focus status accessibility should use the same calm help language.")
-    try requireContains(macFocus, #"Text("Mac: \(blockTogetherSitesStatus). iPhone: \(blockTogetherPhoneStatus).")"#, "Mac Focus should make the two-device relationship plain.")
-    try requireContains(macFocus, #"Text("Help")"#, "Mac Focus collapsed preflight rows should use Help, not Details.")
+    try require(
+        !focus.contains(".accessibilityLabel(\"Mac and iPhone: \\(syncStatusTitle). Open help.\")"),
+        "Focus Start must not remount leftover sync-chip accessibility."
+    )
+    try requireContains(macFocus, "FocusIdleView(", "Mac Focus start must stay the live idle instrument.")
+    try requireNotContains(macFocus, #".accessibilityLabel("Mac and iPhone: \(syncStatusTitle). Open help.")"#, "Mac Focus start must not remount leftover sync-chip accessibility.")
+    try requireNotContains(macFocus, #"Text("Help")"#, "Mac Focus start must not remount leftover preflight Help chrome.")
 
     for token in [
         #"syncHealthReportActionLabel("Check blocking""#,

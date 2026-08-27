@@ -62,76 +62,28 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let iosHeroSubtitle = try section(
-        focus,
-        from: "private var heroSubtitle: String",
-        to: "private var scheduleMetricValue: String"
-    )
-    let macHeroSubtitle = try section(
-        macFocus,
-        from: "private var heroSubtitle: String",
-        to: "private var macSharedListTone: ReFocusLinkMark.Tone"
-    )
-    let macHeroStateTitle = try section(
-        macFocus,
-        from: "private var macHeroStateTitle: String",
-        to: "private var macHeroStateDetail: String"
-    )
+    let honesty = try source("ReFocus/Core/Models/FocusHeroHonestyPlanner.swift")
+    let iosHeroSubtitle = honesty
 
     try requireContains(
         iosHeroSubtitle,
-        "if needsSafariWebsiteBlockingSetup",
-        "iOS active Focus subtitle must check Safari/site blocking readiness before claiming all distractions are blocked."
+        "static func mayClaimBlocked",
+        "Active Focus may say blocked only after a receipt is active."
     )
-    try requireContains(
-        iosHeroSubtitle,
-        "return sessionIsStrict ? \"Apps locked\" : \"Apps are blocked\"",
-        "iOS active Focus subtitle must narrow the claim to apps when sites are only saved."
-    )
-    try requireContains(
-        iosHeroSubtitle,
-        "return sessionIsStrict ? \"Locked timer\" : \"Timer running\"",
-        "iOS active Focus subtitle must say timer running when saved sites are not blocking here."
-    )
-    try requireOrder(
-        iosHeroSubtitle,
-        "if needsSafariWebsiteBlockingSetup",
-        "return sessionIsStrict ? \"Session locked\" : \"Distractions are blocked\"",
-        "iOS must not reach the all-distractions blocked headline before the site-blocking setup guard."
+    try require(!iosHeroSubtitle.contains("static let distractionsBlockedCopy"), "Leftover unused hero captions stay deleted.")
+    try require(!iosHeroSubtitle.contains("static func timerCaption"), "Leftover unused timer captions stay deleted.")
+    try require(!iosHeroSubtitle.contains("static func macStartBlockingPhrase"), "Leftover unused Mac hero phrases stay deleted.")
+    try require(
+        focus.contains("FocusIdleView(") && focus.contains("FocusActiveView("),
+        "Live Focus must mount idle and active instruments, not leftover hero subtitles."
     )
 
-    try requireContains(
-        macHeroStateTitle,
-        "if activeBlockedSiteCount > 0 && !networkManager.isEnabled",
-        "Mac active Focus title must check Network Filter readiness before saying Blocking now."
+    try require(
+        macFocus.contains("FocusIdleView(") && macFocus.contains("FocusActiveView("),
+        "Mac Focus must mount the live idle and active instruments, not leftover hero titles."
     )
-    try requireContains(
-        macHeroStateTitle,
-        "return activeBlockedAppCount > 0 ? \"Apps blocking\" : \"Timer running\"",
-        "Mac active Focus title must narrow the active claim when sites cannot block."
-    )
-    try requireOrder(
-        macHeroStateTitle,
-        "if activeBlockedSiteCount > 0 && !networkManager.isEnabled",
-        "return activeBlockedAppCount + activeBlockedSiteCount > 0 ? \"Blocking now\" : \"Timer only\"",
-        "Mac must not say Blocking now before the Network Filter setup guard."
-    )
-    try requireContains(
-        macHeroSubtitle,
-        "return sessionIsStrict ? \"Apps locked\" : \"Apps are blocked\"",
-        "Mac active Focus subtitle must narrow the claim to apps when website filtering is off."
-    )
-    try requireContains(
-        macHeroSubtitle,
-        "return sessionIsStrict ? \"Locked timer\" : \"Timer running\"",
-        "Mac active Focus subtitle must say timer running when only saved sites are selected and filtering is off."
-    )
-    try requireOrder(
-        macHeroSubtitle,
-        "if activeBlockedSiteCount > 0 && !networkManager.isEnabled",
-        "return sessionIsStrict ? \"Session locked\" : \"Distractions are blocked\"",
-        "Mac must not reach the all-distractions blocked headline before the Network Filter setup guard."
-    )
+    try require(!macFocus.contains("private var macHeroStateTitle: String"), "Leftover unused Mac hero state title stays deleted.")
+    try require(!macFocus.contains("private var heroSubtitle: String"), "Leftover unused Mac hero subtitle stays deleted.")
 
     for ledger in [developmentStatus, designQA, mobbinReferences, physicalQA] {
         try requireContains(

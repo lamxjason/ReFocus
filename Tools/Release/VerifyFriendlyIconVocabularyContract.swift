@@ -78,7 +78,7 @@ do {
     try requireContains(iconography, "static let settings = \"slider.horizontal.3\"", "Settings should use a simple controls cue instead of a generic gear.")
     try requireContains(iconography, "static let localApps = \"square.grid.2x2\"", "Apps should use a literal app-grid cue.")
     try requireContains(iconography, "static let websitePolicy = \"globe\"", "Website setup should use a familiar website cue.")
-    try requireContains(iconography, "static let paidSync = \"macbook.and.iphone\"", "Mac/iPhone setup should use the plain native Mac+iPhone cue.")
+    try requireContains(iconography, "static let devicePair = \"macbook.and.iphone\"", "Mac/iPhone setup should use the plain native Mac+iPhone cue.")
     try requireContains(iconography, "static let diagnostics = \"gearshape\"", "Website diagnostics should use a plain settings metaphor.")
     try requireContains(iconography, "static let networkSetup = \"shield\"", "Website setup should use a protection cue, not a dense network glyph.")
     try requireContains(iconography, "static let networkFilter = \"shield.fill\"", "Website filtering should use a shield, not a dense network badge.")

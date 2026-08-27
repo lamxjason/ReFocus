@@ -104,11 +104,6 @@ do {
         from: "var body: some View",
         to: "private var websiteCommandHeader: some View"
     )
-    let macPreflightRows = try section(
-        macFocus,
-        from: "private var macWebsiteFilterPreflightRow: MacProtectionPreflightRow",
-        to: "private func macWebsiteIdentityIcon"
-    )
     let macBlockingEditor = try section(
         macFocus,
         from: "enum BlockingEditorTab: String, CaseIterable",
@@ -149,15 +144,15 @@ do {
         "macOS Apps page must not expose platform-prefixed `Mac Apps` as the primary title."
     )
     try require(
-        macWebsiteBody.contains(".navigationTitle(\"Distracting sites\")") &&
+        macWebsiteBody.contains(".navigationTitle(\"Saved sites\")") &&
             !macWebsiteBody.contains(".navigationTitle(\"Websites\")"),
-        "macOS sites page must use a plain destination title, not Websites."
+        "macOS sites page must use a plain destination title, not Websites.")
     )
     try require(
-        macPreflightRows.contains("title: \"Sites\"") &&
-            !macPreflightRows.contains("title: \"Websites\"") &&
-            macPreflightRows.contains("site\\(websiteCount == 1 ? \"\" : \"s\")"),
-        "Mac Focus preflight rows must use Sites and site-count language."
+        macFocus.contains("FocusIdleView(") &&
+            !macFocus.contains("private var macWebsiteFilterPreflightRow") &&
+            !macFocus.contains("title: \"Websites\""),
+        "Mac Focus start must not remount leftover preflight website rows."
     )
     try require(
         macBlockingEditor.contains("case websites = \"Sites\"") &&

@@ -102,7 +102,6 @@ do {
     let macWebsites = try source("ReFocus/Platform/macOS/MacWebsitesView.swift")
     let websites = try source("ReFocus/Features/Websites/WebsiteListView.swift")
     let premiumPaywall = try source("ReFocus/Features/Premium/PremiumPaywallView.swift")
-    let regretOverlay = try source("ReFocus/Features/RegretPrevention/RegretPreventionView.swift")
     let regretSettings = try source("ReFocus/Features/RegretPrevention/RegretWindowsSettingsView.swift")
     let emergencyExit = try source("ReFocus/Features/HardMode/EmergencyExitView.swift")
     let hardModeSettings = try source("ReFocus/Features/HardMode/HardModeSettingsView.swift")
@@ -112,17 +111,17 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 
     try require(
-            designSystem.contains("static let background = Color(hex: \"F6F7FB\")") &&
-            designSystem.contains("static let brand = Color(hex: \"101114\")") &&
-            designSystem.contains("static let accent = Color(hex: \"101114\")") &&
-            designSystem.contains("static let info = Color(hex: \"626874\")") &&
-            designSystem.contains("static let accentGradient = LinearGradient(\n            colors: [Color(hex: \"101114\"), Color(hex: \"343842\")]") &&
+            designSystem.contains("static let background = Color(hex: \"0B0C0F\")") &&
+            designSystem.contains("static let brand = Color(hex: \"F2F3F7\")") &&
+            designSystem.contains("static let accent = Color(hex: \"F2F3F7\")") &&
+            designSystem.contains("static let info = Color(hex: \"8B919E\")") &&
+            !designSystem.contains("static let accentGradient") &&
             designSystem.contains("static let success = positive") &&
             designSystem.contains("static let positive = brand") &&
             !designSystem.contains("static let accent = Color(hex: \"FFFFFF\")") &&
             !designSystem.contains("86A8FF") &&
             !designSystem.contains("D9E5FF"),
-        "DesignSystem must keep pale paper, ink actions, and one quiet steel sync/proof signal while avoiding green, olive, or generic-blue product chrome."
+        "DesignSystem must keep the dark calm shell, light actions, and one quiet steel sync/proof signal while avoiding green, olive, or generic-blue product chrome. Leftover unused accentGradient stays deleted."
     )
     try require(
         websites.contains("prompt: Text(\"website.com\")") &&
@@ -141,12 +140,10 @@ do {
     try requireNoBrandGreen(in: macWebsites, file: "MacWebsitesView.swift")
     try requireNoBrandGreen(in: websites, file: "WebsiteListView.swift")
     try requireNoBrandGreen(in: premiumPaywall, file: "PremiumPaywallView.swift")
-    try requireNoBrandGreen(in: regretOverlay, file: "RegretPreventionView.swift")
     try requireNoBrandGreen(in: regretSettings, file: "RegretWindowsSettingsView.swift")
     try requireNoBrandGreen(in: emergencyExit, file: "EmergencyExitView.swift")
     try requireNoBrandGreen(in: hardModeSettings, file: "HardModeSettingsView.swift")
     try requireNoOffBrandProtectionOverlayColor(in: premiumPaywall, file: "PremiumPaywallView.swift")
-    try requireNoOffBrandProtectionOverlayColor(in: regretOverlay, file: "RegretPreventionView.swift")
     try requireNoOffBrandProtectionOverlayColor(in: regretSettings, file: "RegretWindowsSettingsView.swift")
     try requireNoOffBrandProtectionOverlayColor(in: emergencyExit, file: "EmergencyExitView.swift")
     try requireNoForcedDarkShell(in: contentView, file: "ContentView.swift")
@@ -169,6 +166,7 @@ do {
             regretOverlay.contains("private var protectionColor: Color {\n        DesignSystem.Colors.accentMuted") &&
             !regretSettings.contains("RichGradients.ink") &&
             !regretSettings.contains("RichGradients.midnight") &&
+            !richGradients.contains("enum RichGradients") &&
             regretSettings.contains("DesignSystem.Colors.backgroundCardHover.opacity(0.58)") &&
             regretSettings.contains("DesignSystem.Colors.accentMuted.opacity(0.10)") &&
             regretSettings.contains(".fill(DesignSystem.Colors.backgroundCard)") &&
@@ -215,10 +213,11 @@ do {
 
     try require(
         macFocus.contains(".tint(DesignSystem.Colors.accent)") &&
-            macFocus.contains("private var modeColor: Color {\n        if scheduleManager.isOnBreak {\n            return DesignSystem.Colors.caution\n        }\n        return DesignSystem.Colors.brand") &&
-            macFocus.contains("private var scheduleAccentColor: Color {\n        DesignSystem.Colors.brand\n    }") &&
-            focusSession.contains("private var scheduleAccentColor: Color {\n        DesignSystem.Colors.brand\n    }"),
-        "Focus screens must keep app chrome ink-action based while avoiding mode, schedule, or generic blue repainting."
+            macFocus.contains("private var modeColor: Color {\n        DesignSystem.Colors.brand") &&
+            !macFocus.contains("scheduleManager.isOnBreak") &&
+            !macFocus.contains("private var scheduleAccentColor: Color") &&
+            !focusSession.contains("private var scheduleAccentColor: Color"),
+        "Focus screens must keep app chrome ink-action based. Leftover unused schedule accent helpers stay deleted."
     )
 
     try require(
@@ -227,16 +226,15 @@ do {
             scheduleList.contains("Text(automationOverviewTitle)") &&
             scheduleList.contains("No schedule yet") &&
             scheduleList.contains("Text(scheduleManager.activeSchedule == nil ? \"Off\" : \"On\")") &&
-            focusSession.contains(".fill(DesignSystem.Colors.accent)\n                    .frame(width: segmentWidth)") &&
-            focusSession.contains("viewMode == mode ? DesignSystem.Colors.background : DesignSystem.Colors.textSecondary") &&
-            focusSession.contains("private var selectedScheduleDetail: String") &&
-            focusSession.contains("Text(selectedScheduleDetail)") &&
-            focusSession.contains("Text(\"Manage\")") &&
-            macFocus.contains(".fill(DesignSystem.Colors.accent)\n                    .frame(width: segmentWidth)") &&
-            macFocus.contains("viewMode == mode ? DesignSystem.Colors.background : DesignSystem.Colors.textSecondary") &&
-            macFocus.contains("Text(selectedScheduleSummary)") &&
-            macFocus.contains("Text(\"Manage\")"),
-        "Schedule and routine controls must use ink selected toggles plus one selected schedule row instead of pale brand-green fills, generic-blue fills, or chip parades."
+            focusSession.contains("FocusIdleView(") &&
+            !focusSession.contains(".fill(DesignSystem.Colors.accent)\n                    .frame(width: segmentWidth)") &&
+            !focusSession.contains("private var selectedScheduleDetail: String") &&
+            macFocus.contains("FocusIdleView(") &&
+            !macFocus.contains(".fill(DesignSystem.Colors.accent)\n                    .frame(width: segmentWidth)") &&
+            !macFocus.contains("Text(selectedScheduleSummary)") &&
+            !focusSession.contains("struct PulsingModifier") &&
+            !scheduleList.contains("PulsingModifier"),
+        "Live Start is the idle instrument. Leftover unused Now/Schedule toggle chrome and leftover unused PulsingModifier stay deleted. Live Schedule banner and idle Schedule footer stay."
     )
 
     try require(

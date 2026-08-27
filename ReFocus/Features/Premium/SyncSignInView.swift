@@ -12,29 +12,43 @@ struct SyncSignInSheet: View {
     @StateObject private var websiteSyncManager = WebsiteSyncManager.shared
     @State private var showingPaywall = false
     private let startsInSyncRecoveryForQA: Bool
+    private let allowsAccountSetupBeforePremium: Bool
+    private let onSetupComplete: (() -> Void)?
 
-    init(startsInSyncRecoveryForQA: Bool = false) {
+    init(
+        startsInSyncRecoveryForQA: Bool = false,
+        allowsAccountSetupBeforePremium: Bool = false,
+        onSetupComplete: (() -> Void)? = nil
+    ) {
         self.startsInSyncRecoveryForQA = startsInSyncRecoveryForQA
+        self.allowsAccountSetupBeforePremium = allowsAccountSetupBeforePremium
+        self.onSetupComplete = onSetupComplete
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: DesignSystem.Spacing.md) {
-                headerSection
-                primarySyncActionSection
-                linkedDeviceSnapshotSection
+        ZStack {
+            DesignSystem.Colors.background
+                .ignoresSafeArea()
 
-                Button("Not now") {
-                    dismiss()
+            ScrollView {
+                VStack(spacing: DesignSystem.Spacing.md) {
+                    headerSection
+                    primarySyncActionSection
+                    linkedDeviceSnapshotSection
+
+                    Button("Not now") {
+                        dismiss()
+                    }
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textMuted)
+                    .buttonStyle(.plain)
                 }
-                .font(DesignSystem.Typography.captionMedium)
-                .foregroundStyle(DesignSystem.Colors.textMuted)
-                .buttonStyle(.plain)
+                .padding(DesignSystem.Spacing.xl)
+                .frame(maxWidth: 460)
+                .frame(maxWidth: .infinity)
             }
-            .padding(DesignSystem.Spacing.xl)
-            .frame(maxWidth: 460)
         }
-        .background(DesignSystem.Colors.background)
+        .preferredColorScheme(.dark)
         #if os(iOS)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
@@ -46,7 +60,7 @@ struct SyncSignInSheet: View {
     }
 
     private var premiumActivationIsAvailable: Bool {
-        premiumManager.isPremium || startsInSyncRecoveryForQA
+        premiumManager.isPremium || startsInSyncRecoveryForQA || allowsAccountSetupBeforePremium
     }
 
     private var firstSyncNeedsFinish: Bool {
@@ -67,34 +81,6 @@ struct SyncSignInSheet: View {
 
     private var savedWebsiteSetupCompleteText: String {
         "Saved."
-    }
-
-    private var primarySyncActionTitle: String {
-        if !premiumActivationIsAvailable {
-            return "See yearly plan"
-        }
-
-        if !supabaseManager.isAuthenticated {
-            return "Sign in with Apple"
-        }
-
-        if firstSyncNeedsFinish {
-            return "Save on \(currentDeviceName)"
-        }
-
-        if !deviceRegistry.currentDeviceIsRegistered {
-            return "Save on \(currentDeviceName)"
-        }
-
-        if websiteSyncManager.blockedWebsites.isEmpty {
-            return "Add sites"
-        }
-
-        if !deviceRegistry.hasRecentlySeenOtherDevice {
-            return "Done"
-        }
-
-        return "Start Focus"
     }
 
     private var currentDeviceName: String {
@@ -130,9 +116,9 @@ struct SyncSignInSheet: View {
     }
 
     private var headerSection: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: DesignSystem.Spacing.xs) {
             Text(headerTitle)
-                .font(DesignSystem.Typography.title)
+                .font(.system(size: 28, weight: .semibold, design: .rounded))
                 .foregroundStyle(DesignSystem.Colors.textPrimary)
                 .multilineTextAlignment(.center)
 
@@ -142,6 +128,7 @@ struct SyncSignInSheet: View {
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.bottom, DesignSystem.Spacing.xxs)
     }
 
     private var headerTitle: String {
@@ -170,7 +157,7 @@ struct SyncSignInSheet: View {
 
     private var headerSubtitle: String {
         if !premiumActivationIsAvailable {
-            return "$99/year. Add sites once."
+            return "\(yearlyPlanPriceText). Add sites once."
         }
 
         if !supabaseManager.isAuthenticated {
@@ -203,9 +190,11 @@ struct SyncSignInSheet: View {
             } else {
                 SyncAppleSignInButton(
                     onSignedIn: {
+                        onSetupComplete?()
                         dismiss()
                     },
-                    startsInSyncRecoveryForQA: startsInSyncRecoveryForQA
+                    startsInSyncRecoveryForQA: startsInSyncRecoveryForQA,
+                    allowsAccountSetupBeforePremium: allowsAccountSetupBeforePremium
                 )
             }
         }
@@ -216,12 +205,12 @@ struct SyncSignInSheet: View {
     private var premiumRequiredPanel: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             HStack(alignment: .firstTextBaseline, spacing: DesignSystem.Spacing.sm) {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
                     Text("Yearly plan")
                         .font(DesignSystem.Typography.bodyMedium)
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
 
-                    Text("$99/year. Sites on Mac and iPhone.")
+                    Text("\(yearlyPlanPriceText). Sites on Mac and iPhone.")
                         .font(DesignSystem.Typography.caption)
                         .foregroundStyle(DesignSystem.Colors.textSecondary)
                 }
@@ -229,10 +218,10 @@ struct SyncSignInSheet: View {
                 Spacer(minLength: DesignSystem.Spacing.sm)
 
                 Text("Annual")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(DesignSystem.Typography.metricLabel)
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, DesignSystem.Spacing.xs)
+                    .padding(.vertical, DesignSystem.Spacing.xxs)
                     .background {
                         Capsule(style: .continuous)
                             .fill(DesignSystem.Colors.backgroundSubtle)
@@ -250,23 +239,38 @@ struct SyncSignInSheet: View {
                     .font(DesignSystem.Typography.buttonSmall)
                     .foregroundStyle(DesignSystem.Colors.background)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
+                    .padding(.vertical, DesignSystem.Spacing.sm)
                     .background {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                            .fill(DesignSystem.Colors.accent)
+                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
+                            .fill(syncSheetPrimaryActionFill)
                     }
             }
             .buttonStyle(.plain)
         }
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md, elevated: true, shadowRadius: 14)
+    }
+
+    private var yearlyPlanPriceText: String {
+        guard let product = premiumManager.products.first(where: {
+            $0.id == PremiumManager.yearlyProductId
+        }) else {
+            return "Yearly plan"
         }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+
+        return PremiumPriceVoice.formattedYearlyPrice(for: product)
+    }
+
+    /// Shared Opal slate fill for Premium yearly-plan / sync primary actions.
+    private var syncSheetPrimaryActionFill: LinearGradient {
+        LinearGradient(
+            colors: [
+                Color(hex: "101114"),
+                Color(hex: "1D2638")
+            ],
+            startPoint: .topLeading,
+            endPoint: .bottomTrailing
+        )
     }
 
     private var linkedDeviceSnapshotSection: some View {
@@ -298,11 +302,8 @@ struct SyncSignInSheet: View {
                 tone: deviceRegistry.hasRecentlySeenOtherDevice ? .synced : .idle
             )
         }
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.md))
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
-        }
+        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous))
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
         .accessibilityElement(children: .contain)
     }
 
@@ -333,14 +334,14 @@ struct SyncSignInSheet: View {
                 )
             }
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
                 Text(title)
                     .font(DesignSystem.Typography.captionMedium)
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
                     .lineLimit(1)
 
                 Text(detail)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(DesignSystem.Typography.metricLabel)
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
@@ -350,22 +351,22 @@ struct SyncSignInSheet: View {
             Spacer(minLength: DesignSystem.Spacing.xs)
 
             Text(status)
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold, design: .rounded))
                 .foregroundStyle(DesignSystem.Colors.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
                 .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
+                .padding(.horizontal, DesignSystem.Spacing.xs)
+                .padding(.vertical, DesignSystem.Spacing.xxs)
                 .background {
                     Capsule(style: .continuous)
                         .fill(DesignSystem.Colors.backgroundSubtle)
                 }
         }
         .padding(.horizontal, DesignSystem.Spacing.sm)
-        .padding(.vertical, 10)
+        .padding(.vertical, DesignSystem.Spacing.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(DesignSystem.Colors.backgroundCard)
+        .background(DesignSystem.Colors.backgroundCard.opacity(0.55))
     }
 
     private var linkedSavedSitesDetail: String {
@@ -476,6 +477,7 @@ struct SyncAppleSignInButton: View {
     let onSignedIn: () -> Void
     var onSyncNeedsRetry: (() -> Void)? = nil
     var startsInSyncRecoveryForQA = false
+    let allowsAccountSetupBeforePremium: Bool
 
     private var currentDeviceName: String {
         #if os(macOS)
@@ -520,11 +522,13 @@ struct SyncAppleSignInButton: View {
     init(
         onSignedIn: @escaping () -> Void,
         onSyncNeedsRetry: (() -> Void)? = nil,
-        startsInSyncRecoveryForQA: Bool = false
+        startsInSyncRecoveryForQA: Bool = false,
+        allowsAccountSetupBeforePremium: Bool = false
     ) {
         self.onSignedIn = onSignedIn
         self.onSyncNeedsRetry = onSyncNeedsRetry
         self.startsInSyncRecoveryForQA = startsInSyncRecoveryForQA
+        self.allowsAccountSetupBeforePremium = allowsAccountSetupBeforePremium
     }
 
     var body: some View {
@@ -537,17 +541,8 @@ struct SyncAppleSignInButton: View {
                 signInButton
             }
 
-            if isSigningIn {
-                ProgressView()
-                    .controlSize(.small)
-            }
-
             if let errorMessage {
-                Text(errorMessage)
-                    .font(DesignSystem.Typography.caption)
-                    .foregroundStyle(DesignSystem.Colors.warning)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
+                syncStatusMessage(errorMessage)
             }
         }
         .onAppear {
@@ -555,24 +550,44 @@ struct SyncAppleSignInButton: View {
         }
     }
 
+    /// Apple sign-in surface — elevated glass like Focus form fields (email scope only).
     private var signInButton: some View {
-        SignInWithAppleButton(.signIn) { request in
-            let nonce = AppleSignInNonce.randomNonceString()
-            currentNonce = nonce
-            errorMessage = nil
-            recoveryMessage = nil
-            needsSyncRetry = false
-            request.requestedScopes = [.email]
-            request.nonce = AppleSignInNonce.sha256(nonce)
-        } onCompletion: { result in
-            Task {
-                await handleAuthorization(result)
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            SignInWithAppleButton(.signIn) { request in
+                let nonce = AppleSignInNonce.randomNonceString()
+                currentNonce = nonce
+                errorMessage = nil
+                recoveryMessage = nil
+                needsSyncRetry = false
+                request.requestedScopes = [.email]
+                request.nonce = AppleSignInNonce.sha256(nonce)
+            } onCompletion: { result in
+                Task {
+                    await handleAuthorization(result)
+                }
+            }
+            .signInWithAppleButtonStyle(.white)
+            .frame(height: DesignSystem.Sizes.buttonHeightSmall + 8)
+            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous))
+            .disabled(isSigningIn || supabaseManager.isLoading)
+
+            if isSigningIn {
+                HStack(spacing: DesignSystem.Spacing.xs) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Signing in")
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .signInWithAppleButtonStyle(.white)
-        .frame(height: 48)
-        .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.md))
-        .disabled(isSigningIn || supabaseManager.isLoading)
+        .padding(DesignSystem.Spacing.md)
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.md,
+            elevated: true,
+            shadowRadius: 14
+        )
     }
 
     private var syncNextStepPanel: some View {
@@ -580,7 +595,7 @@ struct SyncAppleSignInButton: View {
             HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
                 ReFocusLinkMark(size: 30, tone: syncNextStepTone, kind: syncNextStepMarkKind)
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
                     Text(syncNextStepTitle)
                         .font(DesignSystem.Typography.bodyMedium)
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
@@ -603,9 +618,9 @@ struct SyncAppleSignInButton: View {
                     .font(DesignSystem.Typography.buttonSmall)
                     .foregroundStyle(DesignSystem.Colors.background)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, DesignSystem.Spacing.sm)
                     .background {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
                             .fill(DesignSystem.Colors.accent)
                     }
             }
@@ -613,14 +628,11 @@ struct SyncAppleSignInButton: View {
             .disabled(isRetryingSync)
         }
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.md,
+            elevated: true,
+            shadowRadius: 14
+        )
     }
 
     private var syncSetupNeedsFinish: Bool {
@@ -720,7 +732,7 @@ struct SyncAppleSignInButton: View {
             HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
                 ReFocusLinkMark(size: 30, tone: .idle, kind: currentDeviceMarkKind)
 
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
                     Text(currentDeviceName)
                         .font(DesignSystem.Typography.bodyMedium)
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
@@ -750,9 +762,9 @@ struct SyncAppleSignInButton: View {
                     .font(DesignSystem.Typography.buttonSmall)
                     .foregroundStyle(DesignSystem.Colors.background)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, DesignSystem.Spacing.sm)
                     .background {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
                             .fill(DesignSystem.Colors.accent)
                     }
             }
@@ -764,21 +776,30 @@ struct SyncAppleSignInButton: View {
             } label: {
                 Text("Help")
                     .font(DesignSystem.Typography.captionMedium)
-                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .foregroundStyle(DesignSystem.Colors.textMuted)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 2)
+                    .padding(.vertical, DesignSystem.Spacing.xxs)
             }
             .buttonStyle(.plain)
         }
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.md,
+            elevated: true,
+            shadowRadius: 14
+        )
+    }
+
+    private func syncStatusMessage(_ message: String) -> some View {
+        Text(message)
+            .font(DesignSystem.Typography.caption)
+            .foregroundStyle(DesignSystem.Colors.textSecondary)
+            .multilineTextAlignment(.leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, DesignSystem.Spacing.md)
+            .padding(.vertical, DesignSystem.Spacing.sm)
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 
     private var syncRecoverySubtitle: String {
@@ -810,7 +831,7 @@ struct SyncAppleSignInButton: View {
 
     private func handleAuthorization(_ result: Result<ASAuthorization, Error>) async {
         guard !isSigningIn else { return }
-        guard premiumManager.isPremium || startsInSyncRecoveryForQA else {
+        guard premiumManager.isPremium || startsInSyncRecoveryForQA || allowsAccountSetupBeforePremium else {
             errorMessage = "Saved sites require the yearly plan."
             return
         }
@@ -836,6 +857,12 @@ struct SyncAppleSignInButton: View {
     }
 
     private func finishInitialSyncBootstrap() async {
+        if allowsAccountSetupBeforePremium && !premiumManager.isPremium {
+            errorMessage = nil
+            onSignedIn()
+            return
+        }
+
         guard premiumManager.isPremium || startsInSyncRecoveryForQA else {
             errorMessage = "See yearly plan for saved sites."
             return

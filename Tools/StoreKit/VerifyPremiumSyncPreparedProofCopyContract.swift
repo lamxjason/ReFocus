@@ -58,8 +58,9 @@ do {
             paywall.contains("Add sites once. Use them on Mac and iPhone.") &&
             paywall.contains("Text(\"Annual\")") &&
             paywall.contains("Text(isLoading ? \"Loading yearly plan\" : \"See yearly plan\")") &&
-            paywall.contains("PaywallSyncValueStrip") &&
-            paywall.contains("Add sites once. They appear on Mac and iPhone.") &&
+            !paywall.contains("PaywallSyncValueStrip") &&
+            !paywall.contains("Add sites once. They appear on Mac and iPhone.") &&
+            paywall.contains("PaywallValueStepList") &&
             !paywall.contains("Same sites on Mac and iPhone. Apps stay on each device") &&
             !paywall.contains("annualPlanValuePill(") &&
             paywall.contains("Add sites once.") &&

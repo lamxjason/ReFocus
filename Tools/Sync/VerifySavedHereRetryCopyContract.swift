@@ -67,25 +67,31 @@ do {
     let physicalSavedHere = try sourceSection(physicalQA, from: "## 2026-06-19 Saved Here Retry Copy", to: "## 2026-06-19 Sync Sign-In Simple Next Action")
     let mobbinSavedHere = try sourceSection(mobbinReferences, from: "## 2026-06-19: Saved Here Retry Copy", to: "## 2026-06-19: Sync Sign-In Simple Next Action")
 
-    try requireContains(focus, "return \"Sites saved here\"", "Focus notice must say the sites are saved locally.")
-    try requireContains(focus, "return \"Retry so \\(pairedDeviceStatusTitle) gets the same sites.\"", "Focus notice detail must name the paired-device retry.")
-    try requireContains(focus, "return \"Retry\"", "Focus notice action must say Retry for sync failures.")
-    try requireContains(focus, "retryWebsitePolicySync()", "Focus retry action must call the retry helper.")
-    try requireContains(focus, "detail: \"Saved here. Retry for \\(pairedDeviceStatusTitle).\"", "Focus sync row must use saved-here retry copy.")
-    try requireContains(focus, "action: retryWebsitePolicySync", "Focus sync row must route to retry, not diagnostics.")
+    try require(
+        !focus.contains("private var pairedDeviceStatusTitle: String") &&
+            !focus.contains("retryWebsitePolicySync") &&
+            !focus.contains("Sites saved here") &&
+            !focus.contains("Saved sites on Mac and iPhone."),
+        "Focus Start must not remount leftover saved-here preflight rows. Retry lives on Sites and Settings."
+    )
 
     try requireContains(settings, "return connectedDevicesUpdateOtherDeviceTitle", "Settings linked-device handoff must name the device being updated.")
     try requireContains(settings, "return connectedDevicesUpdateOtherDeviceDetail", "Settings linked-device copy must not imply the local sites disappeared.")
     try requireContains(settings, "title: \"Retry\"", "Settings history row must use the same retry language.")
 
-    try requireContains(websites, "return \"Saved here. Retry for \\(otherDeviceShortTitle).\"", "Shared Websites sync-failure copy must preserve the saved-here state.")
-    try requireContains(macWebsites, "return \"Saved here. Retry for iPhone.\"", "Mac Websites sync-failure copy must preserve the saved-here state.")
-    try requireContains(websites, "return \"Added here. Retry for \\(otherDeviceShortTitle).\"", "Shared Websites post-add handoff must route to retry.")
-    try requireContains(macWebsites, "return \"Added here. Retry for iPhone.\"", "Mac Websites post-add handoff must route to retry.")
+    try requireNotContains(websites, "savedWebsiteListSubtitle", "Leftover iOS Sites list subtitle stays gone.")
+    try requireNotContains(macWebsites, "savedWebsiteListSubtitle", "Leftover Mac Sites list subtitle stays gone.")
+    try requireContains(websites, "websitePolicyConflictResolutionCard", "Live iOS mismatch stays.")
+    try requireContains(macWebsites, "websitePolicyConflictResolutionCard", "Live Mac mismatch stays.")
 
-    try requireContains(macFocus, "return \"Saved on Mac. Retry for iPhone.\"", "Mac Focus summary must keep the local saved state clear.")
-    try requireContains(macFocus, "detail: \"Saved here. Retry for iPhone.\"", "Mac Focus sync preflight must use saved-here retry copy.")
-    try requireContains(macFocus, "action: retryMacWebsitePolicySync", "Mac Focus sync preflight must route to retry, not diagnostics.")
+    try requireContains(macFocus, "FocusIdleView(", "Mac Focus start must stay the live idle instrument.")
+    try require(
+        !macFocus.contains("return \"Saved on Mac. Retry for iPhone.\"") &&
+            !macFocus.contains("return \"Saved on Mac and iPhone.\"") &&
+        !macFocus.contains("detail: \"Saved here. Retry for iPhone.\"") &&
+            !macFocus.contains("retryMacWebsitePolicySync"),
+        "Mac Focus start must not remount leftover preflight retry rows. Retry lives on Sites."
+    )
 
     let appSources = [focus, macFocus, settings, websites, macWebsites]
     for appSource in appSources {

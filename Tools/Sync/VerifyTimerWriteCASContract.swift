@@ -50,7 +50,7 @@ do {
         "stop/extend must CAS on active_session_id and read back updated rows."
     )
 
-    if let stopRange = timerSync.range(of: "func stopTimer(completed: Bool = true) async throws {") {
+    if let stopRange = timerSync.range(of: "func stopTimer(reason: FocusSessionEndReason) async throws {") {
         let stopBody = String(timerSync[stopRange.lowerBound...])
             .components(separatedBy: "func stopLocalTimer")
             .first ?? ""

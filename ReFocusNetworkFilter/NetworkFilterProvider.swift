@@ -27,14 +27,25 @@ final class NetworkFilterProvider: NEFilterDataProvider {
     private var blockedDomains: Set<String> = []
     private var blockingIsActive = false
     private var lastObservedReceiptAt: Date = .distantPast
+    private let cacheLock = NSLock()
+    private var darwinObserverPointer: UnsafeMutableRawPointer?
 
     override init() {
         super.init()
-        reloadBlockedDomains()
+        installDarwinObserver()
+        if shouldReloadCache(trigger: .start) {
+            reloadBlockedDomains()
+        }
+    }
+
+    deinit {
+        removeDarwinObserver()
     }
 
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
-        reloadBlockedDomains()
+        if shouldReloadCache(trigger: .start) {
+            reloadBlockedDomains()
+        }
 
         let outboundTCPRule = NEFilterRule(
             networkRule: NENetworkRule(
@@ -70,9 +81,15 @@ final class NetworkFilterProvider: NEFilterDataProvider {
     }
 
     override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
-        reloadBlockedDomains()
+        if shouldReloadCache(trigger: .newFlow) {
+            reloadBlockedDomains()
+        }
 
-        guard blockingIsActive else {
+        let isActive: Bool
+        cacheLock.lock()
+        isActive = blockingIsActive
+        cacheLock.unlock()
+        guard isActive else {
             return NEFilterNewFlowVerdict.allow()
         }
 
@@ -80,7 +97,10 @@ final class NetworkFilterProvider: NEFilterDataProvider {
             return NEFilterNewFlowVerdict.allow()
         }
 
-        let shouldBlock = matchesBlockedDomain(host)
+        let shouldBlock: Bool
+        cacheLock.lock()
+        shouldBlock = matchesBlockedDomain(host)
+        cacheLock.unlock()
         recordRuntimeDecision(host: host, blocked: shouldBlock)
 
         return shouldBlock
@@ -88,11 +108,58 @@ final class NetworkFilterProvider: NEFilterDataProvider {
             : NEFilterNewFlowVerdict.allow()
     }
 
+    private enum CacheReloadTrigger {
+        case start
+        case darwin
+        case newFlow
+    }
+
+    private func shouldReloadCache(trigger: CacheReloadTrigger) -> Bool {
+        switch trigger {
+        case .start, .darwin:
+            return true
+        case .newFlow:
+            return false
+        }
+    }
+
+    private func installDarwinObserver() {
+        let pointer = Unmanaged.passUnretained(self).toOpaque()
+        darwinObserverPointer = pointer
+        CFNotificationCenterAddObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            pointer,
+            { _, observer, _, _, _ in
+                guard let observer else { return }
+                let provider = Unmanaged<NetworkFilterProvider>.fromOpaque(observer).takeUnretainedValue()
+                if provider.shouldReloadCache(trigger: .darwin) {
+                    provider.reloadBlockedDomains()
+                }
+            },
+            "com.refocus.domainsUpdated" as CFString,
+            nil,
+            .deliverImmediately
+        )
+    }
+
+    private func removeDarwinObserver() {
+        guard let pointer = darwinObserverPointer else { return }
+        CFNotificationCenterRemoveEveryObserver(
+            CFNotificationCenterGetDarwinNotifyCenter(),
+            pointer
+        )
+        darwinObserverPointer = nil
+    }
+
     private func reloadBlockedDomains() {
         let defaults = UserDefaults(suiteName: Self.appGroupId)
         let domains = defaults?.stringArray(forKey: Self.blockedDomainsKey) ?? []
-        blockedDomains = Set(domains.map(WebsiteDomainMatcher.normalize).filter { !$0.isEmpty })
-        blockingIsActive = defaults?.bool(forKey: Self.blockingIsActiveKey) ?? false
+        let normalized = Set(domains.map(WebsiteDomainMatcher.normalize).filter { !$0.isEmpty })
+        let isActive = defaults?.bool(forKey: Self.blockingIsActiveKey) ?? false
+        cacheLock.lock()
+        blockedDomains = normalized
+        blockingIsActive = isActive
+        cacheLock.unlock()
     }
 
     private func normalizedHost(for flow: NEFilterFlow) -> String? {
@@ -113,7 +180,10 @@ final class NetworkFilterProvider: NEFilterDataProvider {
     }
 
     private func recordRuntimeDecision(host: String, blocked: Bool) {
-        guard !blockedDomains.isEmpty,
+        cacheLock.lock()
+        let hasCachedDomains = !blockedDomains.isEmpty
+        cacheLock.unlock()
+        guard hasCachedDomains,
               blocked || Date().timeIntervalSince(lastObservedReceiptAt) >= 5,
               let defaults = UserDefaults(suiteName: Self.appGroupId) else {
             return

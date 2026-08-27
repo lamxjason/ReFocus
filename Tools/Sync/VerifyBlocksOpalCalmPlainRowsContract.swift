@@ -63,6 +63,7 @@ do {
     let designQA = try source("DESIGN_QA.md")
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
+    let design = try source("DESIGN.md")
 
     try requireFile(beforeScreenshot)
     try requireFile(afterScreenshot)
@@ -72,7 +73,7 @@ do {
     let appsLaneStatus = try section(blocksOverview, from: "private var appsLaneStatus: String", to: "private var appsLaneStatusColor: Color")
     let appsLaneDetail = try section(blocksOverview, from: "private var appsLaneDetail: String", to: "#endif")
     let syncTitle = try section(blocksOverview, from: "private var syncTitle: String", to: "private var syncSubtitle: String")
-    let syncSubtitle = try section(blocksOverview, from: "private var syncSubtitle: String", to: "private var syncColor: Color")
+    let syncSubtitle = try section(blocksOverview, from: "private var syncSubtitle: String", to: "private var syncMarkTone")
     let websiteLaneDetail = try section(blocksOverview, from: "private var websiteLaneDetail: String", to: "private var websiteLaneStatus: String")
     let websiteLaneStatus = try section(blocksOverview, from: "private var websiteLaneStatus: String", to: "private var websiteLaneStatusColor: Color")
 
@@ -87,6 +88,13 @@ do {
     try requireNotContains(headerSubtitle, #"Saved sites and apps for Focus."#, "Configured Blocks subtitle must not over-explain the saved object.")
     try requireNotContains(blocksOverview, "selectionSummaryChip(", "Blocks hero must not show one-site or one-app count chips.")
     try requireNotContains(blocksOverview, #"websiteSyncManager.blockedWebsites.count) site"#, "Blocks must not sell the product through a one-site count.")
+
+    try requireNotContains(blocksOverview, "protectionHeaderNeedsAttention", "Leftover unused protectionHeaderNeedsAttention stays deleted.")
+    try requireNotContains(blocksOverview, "private var syncIcon", "Leftover unused syncIcon stays deleted.")
+    try requireNotContains(blocksOverview, "private var syncColor", "Leftover unused syncColor stays deleted.")
+    try requireContains(blocksOverview, "private var syncCard: some View", "Live syncCard stays.")
+    try requireContains(blocksOverview, "private var syncMarkTone", "Live syncCard tone stays.")
+    try requireContains(blocksOverview, "protectionHeaderCard", "Live Blocks header stays.")
 
     try requireContains(appsLaneStatus, #"localProtectionTargetCount == 0 ? "Choose" : "Selected""#, "App lane status must be a plain state, not a count.")
     try requireContains(appsLaneDetail, #"return "Choose apps for Focus.""#, "Empty app lane must stay object-led.")
@@ -134,6 +142,8 @@ do {
         try requireContains(mobbinReferences, needle, "MOBBIN_REFERENCES.md must record this Blocks Opal/Calm pass.")
         try requireContains(physicalQA, needle, "PHYSICAL_DEVICE_QA.md must record this Blocks Opal/Calm pass.")
     }
+
+    try requireContains(design, "Leftover unused Blocks helpers `protectionHeaderNeedsAttention` / `syncIcon` / `syncColor` stay deleted", "DESIGN.md must lock leftover unused Blocks helpers stay deleted.")
 
     print("Blocks Opal/Calm plain rows verified: Blocks is row-led, saved-object language is short, setup copy is not duplicated, and one-site count language is gone.")
 } catch {

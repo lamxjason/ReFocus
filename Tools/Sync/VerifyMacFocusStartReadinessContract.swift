@@ -37,33 +37,20 @@ let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 let designQA = try source("DESIGN_QA.md")
 
 try require(
-    macFocus.contains("@StateObject private var syncCoordinator = SyncCoordinator.shared") &&
-        macFocus.contains("@StateObject private var deviceRegistry = DeviceRegistryManager.shared") &&
+    macFocus.contains("@StateObject private var deviceRegistry = DeviceRegistryManager.shared") &&
         macFocus.contains("@StateObject private var networkManager = NetworkExtensionManager.shared"),
-    "MacFocusView must observe sync, paired-device, and Network Filter state before showing Mac start readiness."
+    "MacFocusView must observe paired-device and Network Filter state before showing Mac start readiness.")
 )
 
 try require(
-    macFocus.contains("private var macMetricStrip: some View") &&
-        macFocus.contains("macStatusRow(") &&
-        macFocus.contains("title: \"Time\"") &&
-        macFocus.contains("title: \"Blocks\"") &&
-        macFocus.contains("title: syncMetricTitle") &&
-        macFocus.contains("private var macPreflightRows: [MacProtectionPreflightRow]") &&
-        macFocus.contains("private var timerBelowRingContent: some View") &&
-        !macFocus.contains("return isTimerActive || macSetupAttention != nil || sessionIsStrict") &&
+    macFocus.contains("FocusIdleView(") &&
+        macFocus.contains("FocusBlockersRowPlanner.row(") &&
+        macFocus.contains("FocusStartRoutePlanner.startTitle(for: macStartRoute)") &&
+        !macFocus.contains("private var macPreflightRows: [MacProtectionPreflightRow]") &&
+        !macFocus.contains("private var macProtectionPreflightPanel: some View") &&
         !macFocus.contains("if !isTimerActive {\n                modeSelector") &&
         !macFocus.contains("modeSelector\n                macProtectionPreflightPanel"),
-    "MacFocusView must show simple Time, Blocks, and Sync rows in the normal Start flow, keeping duplicate setup cards, duplicate setup strips, and checklist logic out of the first scan."
-)
-
-try require(
-    macFocus.contains("macTargetPreflightRow") &&
-        macFocus.contains("macAppPermissionPreflightRow") &&
-        macFocus.contains("macWebsiteFilterPreflightRow") &&
-        macFocus.contains("macDeviceSyncPreflightRow") &&
-        macFocus.contains("macCommitmentPreflightRow"),
-    "Mac protection preflight must cover target policy, Accessibility app enforcement, Network Filter website enforcement, device sync, and commitment."
+    "Mac Focus start must stay on the live idle instrument and must not remount leftover preflight rows."
 )
 
 try require(
@@ -75,28 +62,23 @@ try require(
 
 try require(
     macFocus.contains("networkManager.isEnabled") &&
-        macFocus.contains("Turn on Mac to block sites.") &&
         macFocus.contains("requestMacWebsiteBlockingSetup") &&
         macFocus.contains("x-apple.systempreferences:com.apple.preference.security?Privacy_NetworkExtension") &&
         macFocus.contains("await networkManager.loadFilterConfiguration()"),
-    "Mac website preflight must expose Network Filter readiness and a direct System Settings/refresh action."
+    "Mac website setup must expose Network Filter readiness and a direct System Settings/refresh action.")
 )
 
 try require(
     macFocus.contains("activeSessionWebsiteDomains.count") &&
-        macFocus.contains("websiteSyncManager.domains.union(activeModeWebsiteDomains)") &&
-        macFocus.contains("will block during Focus.") &&
-        macFocus.contains("return activeSessionWebsiteDomains.count"),
-    "Mac preflight and metrics must use the full active website policy, not only global or selected-mode domains."
+        macFocus.contains("websiteSyncManager.domains.union(activeModeWebsiteDomains)"),
+    "Mac start must count the compiled session site list, not only selected-mode domains."
 )
 
 try require(
-    macFocus.contains("websiteSyncManager.hasWebsiteSyncFailure || syncCoordinator.syncStatus == .error") &&
-        macFocus.contains("websiteSyncManager.hasPendingWebsiteSync || syncCoordinator.syncStatus == .connecting") &&
-        macFocus.contains("deviceRegistry.hasRecentWebsitePolicyMismatch") &&
-        macFocus.contains("deviceRegistry.hasRecentWebsitePolicyMatch") &&
+    macFocus.contains("ProtectionTruth.current(") &&
+        macFocus.contains("deviceRegistry.devices") &&
         !macFocus.contains("if premiumManager.isPremium && supabaseManager.isAuthenticated {\n            return \"Synced\"\n        }"),
-    "Mac sync status must distinguish retry, syncing, mismatch, verify, matched, paired, solo, and local/sign-in states."
+    "Mac start honesty must use ProtectionTruth and paired-device receipts, not leftover unused sync-status helpers.")
 )
 
 try require(
@@ -108,14 +90,11 @@ try require(
 )
 
 try require(
-    macFocus.contains("retryMacWebsitePolicySync()") &&
-        macFocus.contains("try? await websiteSyncManager.retryPendingWebsiteMutations()") &&
-        macFocus.contains("_ = try? await syncCoordinator.bootstrapDeviceSync()") &&
-        macFocus.contains("openMacBlockingEditor(tab:") &&
-        macFocus.contains("requestMacWebsiteBlockingSetup()") &&
-        macFocus.contains("Text(firstAction?.title ?? \"All set\")") &&
-        macFocus.contains("Text(firstAction?.detail ?? \"All set.\")"),
-    "Mac preflight rows must attach direct repair actions for blocklist edits, website sync retry, device diagnostics, Accessibility, and Network Filter setup."
+    macFocus.contains("openMacBlockingEditor(tab:") &&
+        macFocus.contains("requestMacWebsiteBlockingSetup(") &&
+        !macFocus.contains("retryMacWebsitePolicySync()") &&
+        !macFocus.contains("Text(firstAction?.title ?? \"All set\")"),
+    "Mac start repair belongs on the live start route and blocker editor, not leftover preflight rows."
 )
 
 try require(

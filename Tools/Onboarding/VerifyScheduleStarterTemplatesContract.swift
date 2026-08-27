@@ -112,28 +112,28 @@ func run() throws {
             scheduleListView.contains("private func schedulePrimaryActionTitle(for schedule: FocusSchedule?) -> String") &&
             scheduleListView.contains("return \"Start Now\"") &&
             scheduleListView.contains("Edit Schedule") &&
-            scheduleListView.contains("startAppliedScheduleNow()") &&
-            scheduleListView.contains("editAppliedScheduleTemplate()"),
-        "Schedule template application must end with a state-derived primary action and Edit Schedule handoff."
+            !scheduleListView.contains("startAppliedScheduleNow()") &&
+            !scheduleListView.contains("editAppliedScheduleTemplate()"),
+        "Leftover unused startAppliedScheduleNow / editAppliedScheduleTemplate stay deleted. Live Start Now / Edit Schedule stay."
     )
 
     try require(
         scheduleListView.contains("guard canRunScheduleNow(schedule) else") &&
             scheduleListView.contains("openSchedulePlatformSetup(for: schedule)") &&
-            scheduleListView.contains("scheduleManager.startScheduleNow(schedule)") &&
-            scheduleListView.contains("schedule.id == recentlyAppliedScheduleId"),
-        "Start Now must activate the exact schedule created by the applied template only after platform setup is ready."
+            scheduleListView.contains("scheduleManager.startScheduleProofTest(schedule)") &&
+            !scheduleListView.contains("scheduleManager.startScheduleNow(schedule)"),
+        "Start Now must run a proof test after platform setup. Leftover unused startScheduleNow stays deleted."
     )
 
     try require(
         scheduleManager.contains("private var manualScheduleEndDate: Date?") &&
-            scheduleManager.contains("let manualDuration = TimeInterval(durationMinutes * 60)") &&
-            scheduleManager.contains("startManualSchedule(schedule, duration: manualDuration)") &&
+            !scheduleManager.contains("func startScheduleNow(") &&
+            scheduleManager.contains("func startScheduleProofTest(_ schedule: FocusSchedule)") &&
             scheduleManager.contains("private func startManualSchedule(_ schedule: FocusSchedule, duration: TimeInterval)") &&
             scheduleManager.contains("manualScheduleEndDate = Date().addingTimeInterval(duration)") &&
             scheduleManager.contains("manualScheduleEndDate?.timeIntervalSinceNow") &&
             scheduleManager.contains("manualScheduleEndDate = nil"),
-        "ScheduleManager.startScheduleNow must preserve manual template starts through a shared duration-bound helper instead of dropping them on the next schedule poll."
+        "Leftover unused startScheduleNow stays deleted. Live startScheduleProofTest / startManualSchedule stay."
     )
 
     try require(

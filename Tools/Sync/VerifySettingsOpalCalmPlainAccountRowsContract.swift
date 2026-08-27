@@ -67,8 +67,8 @@ do {
     try requireFile(beforeScreenshot)
     try requireFile(afterScreenshot)
 
-    let commandSubtitle = try section(settings, from: "private var settingsCommandSubtitle: String", to: "private func settingsStatusChip")
-    let syncHealthSummary = try section(settings, from: "private var syncHealthSummary: String", to: "private var syncHealthOverallColor")
+    let commandSubtitle = try section(settings, from: "private var settingsCommandSubtitle: String", to: "private var setupAccentColor")
+    let syncHealthSummary = try section(settings, from: "private var syncHealthSummary: String", to: "private var setupNeedsAttention")
     let premiumProtectionSetupSummary = try section(settings, from: "private var premiumProtectionSetupSummary: String", to: "private var premiumProtectionPrimaryActionTitle")
 
     for text in [commandSubtitle, syncHealthSummary, premiumProtectionSetupSummary] {

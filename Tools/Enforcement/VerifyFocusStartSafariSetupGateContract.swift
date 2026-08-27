@@ -50,6 +50,7 @@ func requireOrder(_ text: String, _ first: String, _ second: String, _ message: 
 
 do {
     let focus = try source("ReFocus/Features/Timer/FocusSessionView.swift")
+    let startRoute = try source("ReFocus/Core/Models/FocusStartRoutePlanner.swift")
     let developmentStatus = try source("DEVELOPMENT_STATUS.md")
     let designQA = try source("DESIGN_QA.md")
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
@@ -68,14 +69,13 @@ do {
     )
 
     try require(
-            focus.contains("private var focusStartActionTitle: String") &&
-            focus.contains("return \"Turn on Safari\"") &&
-            focus.contains("return \"Start Focus\"") &&
-            focus.contains("title: focusStartActionTitle"),
-        "Focus Start primary action must say Turn on Safari on real iPhones and Start Focus in simulator while saved websites cannot block locally."
+            focus.contains("FocusStartRoutePlanner.startTitle(for: focusStartRoute)") &&
+            startRoute.contains("return \"Turn on Safari\"") &&
+            startRoute.contains("return \"Start Focus\""),
+        "Focus Start primary action must say Turn on Safari on real iPhones and Start Focus when the pipe is ready."
     )
 
-    let startFocus = try section(focus, from: "private func startFocusSession(allowEmptyProtection: Bool = false)", to: "private func confirmStartStrict()")
+    let startFocus = try section(focus, from: "private func startFocusSession(allowEmptyProtection: Bool = false)", to: "private func performSimulatorSavedSitesStart")
     try requireOrder(
         startFocus,
         "if needsSafariWebsiteBlockingSetup",
@@ -101,29 +101,16 @@ do {
         "Focus Start Safari setup branch must start simulator previews but open settings and stop the start on real iPhones."
     )
 
-    let websitePreflight = try section(focus, from: "private var websitePreflightRow: SessionPreflightRow", to: "private var syncPreflightRow: SessionPreflightRow")
     try require(
-        websitePreflight.contains("title: \"Safari setup\"") &&
-            websitePreflight.contains("Turn on Safari before Focus can block") &&
-            websitePreflight.contains("action: openSafariWebsiteBlockingSetup"),
-        "Focus preflight must show a simple Safari setup row for saved websites that cannot block yet."
-    )
-
-    try require(
-            focus.contains("if needsSafariWebsiteBlockingSetup") &&
-            focus.contains("return \"Turn on Safari\"") &&
-            focus.contains("return \"Start Focus\"") &&
-            focus.contains("Websites saved.") &&
-            focus.contains("Start Focus anytime.") &&
-            focus.contains("title: \"Safari setup\"") &&
-            focus.contains("Turn on Safari before Focus can block saved sites.") &&
-            focus.contains("Websites saved") &&
-            focus.contains("private var shouldShowFocusNoticeAction: Bool") &&
-            focus.contains("if needsSafariWebsiteBlockingSetup && isIOSSimulatorBuild") &&
-            focus.contains("return false") &&
+            startRoute.contains("return \"Turn on Safari\"") &&
+            startRoute.contains("return \"Sites need Safari on first.\"") &&
+            startRoute.contains("case .turnOnSafari:") &&
             focus.contains("private func openSafariWebsiteBlockingSetup()") &&
-            focus.contains("UIApplication.openSettingsURLString"),
-        "The compact repair strip must keep saved-sites-not-blocking copy plain, avoid a second simulator CTA, start simulator previews, and route real iPhones to iOS Settings."
+            focus.contains("UIApplication.openSettingsURLString") &&
+            !focus.contains("private var websitePreflightRow: SessionPreflightRow") &&
+            !focus.contains("title: \"Safari setup\"") &&
+            !focus.contains("private var shouldShowFocusNoticeAction: Bool"),
+        "Safari repair belongs on the live start route, not leftover preflight rows."
     )
 
     for ledger in [developmentStatus, designQA, mobbinReferences, physicalQA] {

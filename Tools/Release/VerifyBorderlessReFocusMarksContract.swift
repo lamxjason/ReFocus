@@ -72,22 +72,12 @@ do {
     let brandMark = try section(
         brandIcon,
         from: "struct ReFocusBrandIcon: View",
-        to: "struct ReFocusHeroObject: View"
-    )
-    let heroMark = try section(
-        brandIcon,
-        from: "struct ReFocusHeroObject: View",
         to: "struct ReFocusLinkMark: View"
     )
     let linkMark = try section(
         brandIcon,
         from: "struct ReFocusLinkMark: View",
         to: "struct ReFocusSharedListObject: View"
-    )
-    let presetMark = try section(
-        brandIcon,
-        from: "struct ReFocusPresetPackMark: View",
-        to: "struct ReFocusTabMark: View"
     )
     let tokenRow = try section(
         selectedRail,
@@ -120,25 +110,10 @@ do {
         "strokeBorder(DesignSystem.Colors.borderSubtle",
         "Large ReFocus brand marks must not draw a visible border around their icon shell."
     )
-    try requireContains(
-        heroMark,
-        "Image(systemName: \"timer\")",
-        "Focus hero identity must still use the simple timer mark."
-    )
     try requireNotContains(
-        heroMark,
-        "RoundedRectangle(",
-        "Focus hero identity must not draw a rounded shell around the timer mark."
-    )
-    try requireNotContains(
-        heroMark,
-        "strokeBorder",
-        "Focus hero identity must not draw a border around the timer mark."
-    )
-    try requireNotContains(
-        heroMark,
-        "stageFill",
-        "Focus hero identity must not keep a decorative filled stage behind the icon."
+        brandIcon,
+        "struct ReFocusHeroObject",
+        "Leftover unused Focus hero objects must stay deleted."
     )
     try requireNotContains(
         linkMark,
@@ -166,19 +141,14 @@ do {
         "First-scan website-list marks must not restore the outlined custom mini-list glyph."
     )
     try requireNotContains(
-        presetMark,
-        "shouldUseShell",
-        "Preset pack marks must not keep size-based shell exceptions."
+        brandIcon,
+        "struct ReFocusSharedListGlyph",
+        "Leftover unused ReFocusSharedListGlyph stays deleted."
     )
     try requireNotContains(
-        presetMark,
-        "RoundedRectangle(",
-        "Preset pack marks must not draw a rounded shell around the fallback icon."
-    )
-    try requireNotContains(
-        presetMark,
-        "stroke(DesignSystem.Colors.borderSubtle",
-        "Preset pack marks must not draw a visible border around the fallback icon shell."
+        brandIcon,
+        "struct ReFocusPresetPackMark",
+        "Starter-pack marks must stay deleted."
     )
     try requireContains(
         tokenRow,

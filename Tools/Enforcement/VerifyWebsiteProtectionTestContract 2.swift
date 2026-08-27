@@ -41,19 +41,18 @@ func run() throws {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 
     try require(
-        canonicalContract.contains("legacy proof cards are retired") &&
-            canonicalContract.contains("private var websiteBlockingTestRow: some View"),
+        canonicalContract.contains("leftover test row is gone") &&
+            canonicalContract.contains("saved-domain checks stay setup/focus-gated"),
         "Duplicate website protection verifier must follow the canonical retired-card contract."
     )
 
     for appSource in [iosWebsites, macWebsites] {
         try require(!appSource.contains("private var websiteProtectionTestCard: some View"), "Websites must not keep the old standalone proof card.")
         try require(!appSource.contains("Text(\"Test website protection\")"), "Websites must not expose technical Test website protection copy.")
-        try require(appSource.contains("private var websiteBlockingTestRow: some View"), "Websites must use the compact single next-action row.")
+        try require(!appSource.contains("websiteBlockingTestRow"), "Sites must not remount the leftover blocking-test row.")
         try require(appSource.contains("private func openProtectionTest(for domain: String)"), "Websites must keep the guarded per-domain protection check action.")
         try require(appSource.contains("Label(proofActionTitle, systemImage: proofActionIcon)"), "Saved-site rows must expose state-derived setup/focus/try actions.")
-        try require(appSource.contains("return \"Saved\""), "Saved rows must stay quiet before enforcement is active.")
-        try require(appSource.contains("return \"Blocking\""), "Saved rows must only claim blocking while Focus enforcement is active.")
+        try require(appSource.contains("WebsiteInteriorHonestyPlanner.rowStatus"), "Saved rows must use the honesty planner.")
         try require(!appSource.contains("Not blocking now"), "Saved rows must not repeat a negative status on every saved site.")
         try require(appSource.contains("return \"Try site\""), "Active per-domain check action must stay plain and customer-readable.")
     }

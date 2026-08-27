@@ -141,7 +141,7 @@ do {
     let macTurnOn = try section(
         macWebsites,
         from: "private func turnOnMacWebsiteBlocking(startFocusAfterSetup: Bool = false) async",
-        to: "private func openWebsiteTogetherPrimaryAction()"
+        to: "private func relativeDeviceDate"
     )
     try requireContains(
         macTurnOn,

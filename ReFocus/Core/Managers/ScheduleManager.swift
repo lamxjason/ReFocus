@@ -64,29 +64,20 @@ final class ScheduleManager: ObservableObject {
 
     @Published private(set) var schedules: [FocusSchedule] = []
     @Published private(set) var activeSchedule: FocusSchedule?
+    @Published private(set) var activeSchedules: [FocusSchedule] = []
     @Published private(set) var isScheduleActive: Bool = false
     @Published private(set) var activeScheduleIsProofTest: Bool = false
     @Published private(set) var lastScheduleProofTestReceipt: ScheduleProofTestReceipt?
     @Published private(set) var scheduleProofTestReceipts: [ScheduleProofTestReceipt] = []
     @Published private(set) var lastScheduleActivationRefusal: ScheduleActivationRefusal?
+    @Published private(set) var lastBackgroundWhenFailure: String?
+    @Published private(set) var lastContextApplyFailure: String?
 
     /// Live-updating remaining time (updates every second when active)
     @Published private(set) var liveRemainingTime: TimeInterval = 0
 
     /// Time until next schedule starts (updates every minute when inactive)
     @Published private(set) var timeUntilNextSchedule: TimeInterval?
-
-    /// Schedule that was ended early (for showing post-end options)
-    @Published private(set) var endedSchedule: FocusSchedule?
-
-    /// Whether a schedule is currently skipped/paused
-    @Published private(set) var isScheduleSkipped: Bool = false
-
-    /// Break mode - pauses schedule temporarily
-    @Published private(set) var isOnBreak: Bool = false
-    @Published private(set) var breakRemainingTime: TimeInterval = 0
-    @Published private(set) var breakSchedule: FocusSchedule?
-    @Published private(set) var breakDuration: TimeInterval = 0
 
     // MARK: - Private Properties
 
@@ -97,15 +88,11 @@ final class ScheduleManager: ObservableObject {
     private let scheduleProofHistoryLimit = 6
     private var checkTask: Task<Void, Never>?
     private var countdownTask: Task<Void, Never>?
-    private var breakTask: Task<Void, Never>?
-    private var breakEndTime: Date?
     private var manualScheduleEndDate: Date?
     private var activeScheduleProofTestStartedAt: Date?
 
-    /// ID of schedule to skip until its window ends
-    private var skippedScheduleId: UUID?
-    /// Time when the skip expires (end of current schedule window)
-    private var skipExpiresAt: Date?
+    private var isApplyingScheduleCheck = false
+    private var pendingScheduleCheck = false
 
     // MARK: - Dependencies
 
@@ -127,78 +114,86 @@ final class ScheduleManager: ObservableObject {
     deinit {
         checkTask?.cancel()
         countdownTask?.cancel()
-        breakTask?.cancel()
     }
 
     #if os(iOS)
     /// Register all enabled schedules with DeviceActivityCenter
     private func registerSchedulesWithDeviceActivity() {
-        DeviceActivityScheduler.shared.registerAllSchedules(schedules)
+        let failed = DeviceActivityScheduler.shared.registerAllSchedules(schedules)
+        guard !failed.isEmpty else { return }
+        for id in failed {
+            if let index = schedules.firstIndex(where: { $0.id == id }) {
+                schedules[index].isEnabled = false
+            }
+        }
+        lastBackgroundWhenFailure = DeviceActivityBudgetPlanner.backgroundWhenFailedCopy
+        saveSchedules()
+    }
+
+    private func registerOrDisable(_ schedule: inout FocusSchedule) {
+        guard schedule.isEnabled else {
+            DeviceActivityScheduler.shared.unregisterSchedule(schedule.id)
+            return
+        }
+        do {
+            try DeviceActivityScheduler.shared.updateSchedule(schedule)
+            if DeviceActivityScheduler.shared.lastError == nil {
+                lastBackgroundWhenFailure = nil
+            }
+        } catch {
+            schedule.isEnabled = false
+            lastBackgroundWhenFailure = DeviceActivityBudgetPlanner.backgroundWhenFailedCopy
+            Log.Schedule.error("Failed to register schedule with DeviceActivity", error: error)
+        }
     }
     #endif
 
     func configure(with enforcementManager: BlockEnforcementManager) {
         self.blockEnforcementManager = enforcementManager
-        if let activeSchedule, isScheduleActive {
-            _ = activateScheduleIfReady(activeSchedule)
-        } else {
-            checkActiveSchedule()
-        }
+        checkActiveSchedule()
     }
 
     // MARK: - Schedule Management
 
     func addSchedule(_ schedule: FocusSchedule, syncToServer: Bool = true) {
-        schedules.append(schedule)
+        var stored = schedule
+        #if os(iOS)
+        registerOrDisable(&stored)
+        #endif
+        schedules.append(stored)
         saveSchedules()
 
-        if syncToServer && ScheduleSyncManager.shared.canAttemptPremiumSync {
-            // Sync to server
+        if syncToServer {
             Task {
                 do {
-                    try await ScheduleSyncManager.shared.pushSchedule(schedule)
+                    try await ScheduleSyncManager.shared.pushSchedule(stored)
                 } catch {
                     Log.Sync.error("Failed to sync new schedule", error: error)
                 }
             }
         }
 
-        // Register with DeviceActivityCenter for background enforcement
-        #if os(iOS)
-        do {
-            try DeviceActivityScheduler.shared.registerSchedule(schedule)
-        } catch {
-            Log.Schedule.error("Failed to register schedule with DeviceActivity", error: error)
-        }
-        #endif
-
         checkActiveSchedule()
     }
 
     func updateSchedule(_ schedule: FocusSchedule, syncToServer: Bool = true) {
         if let index = schedules.firstIndex(where: { $0.id == schedule.id }) {
-            schedules[index] = schedule
+            var stored = schedule
+            #if os(iOS)
+            registerOrDisable(&stored)
+            #endif
+            schedules[index] = stored
             saveSchedules()
 
-            if syncToServer && ScheduleSyncManager.shared.canAttemptPremiumSync {
-                // Sync to server
+            if syncToServer {
                 Task {
                     do {
-                        try await ScheduleSyncManager.shared.updateSchedule(schedule)
+                        try await ScheduleSyncManager.shared.updateSchedule(stored)
                     } catch {
                         Log.Sync.error("Failed to sync updated schedule", error: error)
                     }
                 }
             }
-
-            // Update DeviceActivityCenter registration
-            #if os(iOS)
-            do {
-                try DeviceActivityScheduler.shared.updateSchedule(schedule)
-            } catch {
-                Log.Schedule.error("Failed to update schedule with DeviceActivity", error: error)
-            }
-            #endif
 
             checkActiveSchedule()
         }
@@ -209,8 +204,7 @@ final class ScheduleManager: ObservableObject {
         schedules.removeAll { $0.id == id }
         saveSchedules()
 
-        if let schedule = schedule, syncToServer && ScheduleSyncManager.shared.canAttemptPremiumSync {
-            // Sync to server
+        if let schedule = schedule, syncToServer {
             Task {
                 do {
                     try await ScheduleSyncManager.shared.deleteSchedule(schedule)
@@ -238,10 +232,13 @@ final class ScheduleManager: ObservableObject {
         saveSchedules()
 
         #if os(iOS)
-        do {
-            try DeviceActivityScheduler.shared.updateSchedule(schedule)
-        } catch {
-            Log.Schedule.error("Failed to update synced schedule with DeviceActivity", error: error)
+        var stored = schedule
+        registerOrDisable(&stored)
+        if let index = schedules.firstIndex(where: { $0.id == stored.id }) {
+            schedules[index] = stored
+            if stored.isEnabled != schedule.isEnabled {
+                saveSchedules()
+            }
         }
         #endif
 
@@ -292,29 +289,25 @@ final class ScheduleManager: ObservableObject {
 
     func toggleSchedule(id: UUID) {
         if let index = schedules.firstIndex(where: { $0.id == id }) {
-            schedules[index].isEnabled.toggle()
+            if schedules[index].isEnabled && !mayEndOrDelete(schedules[index]) {
+                return
+            }
+            var stored = schedules[index]
+            stored.isEnabled.toggle()
+            #if os(iOS)
+            registerOrDisable(&stored)
+            #endif
+            schedules[index] = stored
             saveSchedules()
             checkActiveSchedule()
 
-            if ScheduleSyncManager.shared.canAttemptPremiumSync {
-                let toggledSchedule = schedules[index]
-                Task {
-                    do {
-                        try await ScheduleSyncManager.shared.updateSchedule(toggledSchedule)
-                    } catch {
-                        Log.Sync.error("Failed to sync toggled schedule", error: error)
-                    }
+            Task {
+                do {
+                    try await ScheduleSyncManager.shared.updateSchedule(stored)
+                } catch {
+                    Log.Sync.error("Failed to sync toggled schedule", error: error)
                 }
             }
-
-            // Update DeviceActivityCenter
-            #if os(iOS)
-            do {
-                try DeviceActivityScheduler.shared.updateSchedule(schedules[index])
-            } catch {
-                Log.Schedule.error("Failed to toggle schedule with DeviceActivity", error: error)
-            }
-            #endif
         }
     }
 
@@ -325,29 +318,45 @@ final class ScheduleManager: ObservableObject {
         checkTask?.cancel()
         checkTask = Task { @MainActor in
             while !Task.isCancelled {
-                checkActiveSchedule()
+                await applyScheduleCheck()
                 try? await Task.sleep(for: .seconds(30)) // Check every 30 seconds
             }
         }
     }
 
     func checkActiveSchedule() {
+        Task { @MainActor in
+            await applyScheduleCheck()
+        }
+    }
+
+    private func applyScheduleCheck() async {
+        if isApplyingScheduleCheck {
+            pendingScheduleCheck = true
+            return
+        }
+        isApplyingScheduleCheck = true
+        defer { isApplyingScheduleCheck = false }
+        repeat {
+            pendingScheduleCheck = false
+            await checkActiveScheduleAndWait()
+        } while pendingScheduleCheck
+    }
+
+    private func checkActiveScheduleAndWait() async {
         let now = Date()
         let calendar = Calendar.current
-        let currentWeekday = Weekday(rawValue: calendar.component(.weekday, from: now))
-        let currentTime = TimeComponents.from(date: now)
-
-        // Check if skip has expired
-        if let expiry = skipExpiresAt, now >= expiry {
-            clearSkip()
-        }
 
         if let manualScheduleEndDate {
             if manualScheduleEndDate > now, let activeSchedule {
                 if !isScheduleActive {
-                    isScheduleActive = true
-                    blockEnforcementManager?.activateSchedule(activeSchedule)
-                    startCountdownTimer()
+                    let applied = await activateSchedulesIfReady([activeSchedule])
+                    if applied {
+                        isScheduleActive = true
+                        startCountdownTimer()
+                    } else {
+                        clearManualScheduleAttempt()
+                    }
                 }
                 return
             } else {
@@ -357,51 +366,49 @@ final class ScheduleManager: ObservableObject {
             }
         }
 
-        var foundActiveSchedule: FocusSchedule?
+        var foundActiveSchedules: [FocusSchedule] = []
 
         for schedule in schedules where schedule.isEnabled {
-            guard let weekday = currentWeekday,
-                  schedule.days.contains(weekday) else {
-                continue
-            }
-
-            if currentTime >= schedule.startTime && currentTime < schedule.endTime {
-                // Check if this schedule is currently skipped
-                if schedule.id == skippedScheduleId {
-                    continue // Skip this schedule
-                }
-                foundActiveSchedule = schedule
-                break
-            }
+            let isInWindow = ScheduleWindowPlanner.contains(
+                startMinutes: schedule.startTime.totalMinutes,
+                endMinutes: schedule.endTime.totalMinutes,
+                selectedWeekdays: Set(schedule.days.map(\.rawValue)),
+                at: now,
+                calendar: calendar
+            )
+            guard isInWindow else { continue }
+            foundActiveSchedules.append(schedule)
         }
 
+        foundActiveSchedules.sort { lhs, rhs in
+            if lhs.endTime != rhs.endTime { return lhs.endTime < rhs.endTime }
+            return lhs.name < rhs.name
+        }
+
+        let foundActiveSchedule = foundActiveSchedules.first
         let wasActive = isScheduleActive
-        let previousActiveSchedule = activeSchedule
+        activeSchedules = foundActiveSchedules
         activeSchedule = foundActiveSchedule
-        isScheduleActive = foundActiveSchedule != nil
+        isScheduleActive = false
         if foundActiveSchedule == nil {
             activeScheduleIsProofTest = false
         }
 
-        // Handle enforcement changes
-        if let foundActiveSchedule, !wasActive {
-            guard activateScheduleIfReady(foundActiveSchedule) else {
+        // Handle enforcement changes — apply the union of every window that
+        // still contains now so a shorter overlap cannot wipe a longer one.
+        if !foundActiveSchedules.isEmpty {
+            guard await activateSchedulesIfReady(foundActiveSchedules) else {
                 activeSchedule = nil
+                activeSchedules = []
                 isScheduleActive = false
                 activeScheduleIsProofTest = false
                 stopCountdownTimer()
                 updateTimeUntilNextSchedule()
                 return
             }
-            startCountdownTimer()
-        } else if let foundActiveSchedule, previousActiveSchedule != foundActiveSchedule {
-            guard activateScheduleIfReady(foundActiveSchedule) else {
-                activeSchedule = nil
-                isScheduleActive = false
-                activeScheduleIsProofTest = false
-                stopCountdownTimer()
-                updateTimeUntilNextSchedule()
-                return
+            isScheduleActive = true
+            if !wasActive {
+                startCountdownTimer()
             }
         } else if !isScheduleActive && wasActive {
             blockEnforcementManager?.deactivateSchedule()
@@ -439,225 +446,31 @@ final class ScheduleManager: ObservableObject {
             timeUntilNextSchedule = nil
             return
         }
-
-        let now = Date()
-        let calendar = Calendar.current
-        let currentWeekday = Weekday(rawValue: calendar.component(.weekday, from: now))
-        let currentTime = TimeComponents.from(date: now)
-
-        // Check if it's today
-        if let weekday = currentWeekday,
-           nextSchedule.days.contains(weekday),
-           nextSchedule.startTime > currentTime {
-            let nowComponents = calendar.dateComponents([.hour, .minute, .second], from: now)
-            let nowMinutes = (nowComponents.hour ?? 0) * 60 + (nowComponents.minute ?? 0)
-            let nowSeconds = nowMinutes * 60 + (nowComponents.second ?? 0)
-            let targetSeconds = nextSchedule.startTime.totalMinutes * 60
-            timeUntilNextSchedule = TimeInterval(targetSeconds - nowSeconds)
-            return
-        }
-
-        // Find the next day
-        for dayOffset in 1...7 {
-            let futureDate = calendar.date(byAdding: .day, value: dayOffset, to: now) ?? now
-            let futureWeekday = Weekday(rawValue: calendar.component(.weekday, from: futureDate))
-
-            if let weekday = futureWeekday, nextSchedule.days.contains(weekday) {
-                let startOfToday = calendar.startOfDay(for: now)
-                let targetDay = calendar.date(byAdding: .day, value: dayOffset, to: startOfToday)!
-                let targetDate = calendar.date(bySettingHour: nextSchedule.startTime.hour,
-                                               minute: nextSchedule.startTime.minute,
-                                               second: 0,
-                                               of: targetDay)!
-                timeUntilNextSchedule = targetDate.timeIntervalSince(now)
-                return
-            }
-        }
-
-        timeUntilNextSchedule = nil
+        timeUntilNextSchedule = ScheduleNextPlanner.secondsUntilNextStart(
+            scheduleNextWindow(nextSchedule),
+            now: Date()
+        )
     }
 
     /// Find the next enabled schedule
     func findNextEnabledSchedule() -> FocusSchedule? {
-        let now = Date()
-        let calendar = Calendar.current
-        let currentWeekday = Weekday(rawValue: calendar.component(.weekday, from: now))
-        let currentTime = TimeComponents.from(date: now)
-
-        let enabledSchedules = schedules.filter { $0.isEnabled }
-
-        // Look for next schedule today
-        for schedule in enabledSchedules {
-            if let weekday = currentWeekday,
-               schedule.days.contains(weekday),
-               schedule.startTime > currentTime {
-                return schedule
-            }
+        let windows = schedules.filter(\.isEnabled).map(scheduleNextWindow)
+        guard let next = ScheduleNextPlanner.next(windows: windows, now: Date()) else {
+            return nil
         }
+        return schedules.first { $0.id.uuidString == next.id }
+    }
 
-        // Look for schedule on upcoming days
-        for dayOffset in 1...7 {
-            let futureDate = calendar.date(byAdding: .day, value: dayOffset, to: now) ?? now
-            let futureWeekday = Weekday(rawValue: calendar.component(.weekday, from: futureDate))
-
-            for schedule in enabledSchedules {
-                if let weekday = futureWeekday, schedule.days.contains(weekday) {
-                    return schedule
-                }
-            }
-        }
-
-        return nil
+    private func scheduleNextWindow(_ schedule: FocusSchedule) -> ScheduleNextPlanner.Window {
+        ScheduleNextPlanner.Window(
+            id: schedule.id.uuidString,
+            startMinutes: schedule.startTime.totalMinutes,
+            endMinutes: schedule.endTime.totalMinutes,
+            selectedWeekdays: Set(schedule.days.map(\.rawValue))
+        )
     }
 
     // MARK: - Manual Schedule Control
-
-    /// Manually end an active schedule early
-    func endScheduleEarly() {
-        guard isScheduleActive, let schedule = activeSchedule else { return }
-
-        // Store the ended schedule for UI to show options
-        endedSchedule = schedule
-
-        // Calculate when the current schedule window ends
-        let calendar = Calendar.current
-        let now = Date()
-        let endTimeToday = manualScheduleEndDate ?? calendar.date(
-            bySettingHour: schedule.endTime.hour,
-            minute: schedule.endTime.minute,
-            second: 0,
-            of: now
-        ) ?? now
-        recordScheduleProofTestReceipt(status: "Stopped early")
-        manualScheduleEndDate = nil
-
-        // Set up skip until the schedule window ends
-        skippedScheduleId = schedule.id
-        skipExpiresAt = endTimeToday
-        isScheduleSkipped = true
-        activeScheduleIsProofTest = false
-
-        // Stop only this schedule's enforcement context
-        blockEnforcementManager?.deactivateSchedule()
-
-        // Stop countdown
-        stopCountdownTimer()
-
-        // Clear active schedule
-        activeSchedule = nil
-        isScheduleActive = false
-
-        // Update time until next
-        updateTimeUntilNextSchedule()
-    }
-
-    /// Resume a schedule that was ended early
-    func resumeSchedule() {
-        clearSkip()
-        endedSchedule = nil
-        checkActiveSchedule()
-    }
-
-    /// Clear the schedule skip (called when skip expires or user resumes)
-    private func clearSkip() {
-        skippedScheduleId = nil
-        skipExpiresAt = nil
-        isScheduleSkipped = false
-    }
-
-    /// Clear the ended schedule info (called when user dismisses the post-end view)
-    func clearEndedSchedule() {
-        endedSchedule = nil
-    }
-
-    /// Get remaining time until skip expires (for UI)
-    var skipRemainingTime: TimeInterval? {
-        guard let expiry = skipExpiresAt else { return nil }
-        let remaining = expiry.timeIntervalSinceNow
-        return remaining > 0 ? remaining : nil
-    }
-
-    /// Get the schedule that is currently skipped/paused
-    var skippedSchedule: FocusSchedule? {
-        guard let id = skippedScheduleId else { return nil }
-        return schedules.first { $0.id == id }
-    }
-
-    // MARK: - Break Mode
-
-    /// Start a break from the current schedule
-    /// When break ends, automatically resume the schedule
-    func startBreak(duration: TimeInterval, for schedule: FocusSchedule) {
-        // Store the schedule we're breaking from
-        breakSchedule = schedule
-        breakDuration = duration
-        breakRemainingTime = duration
-        breakEndTime = Date().addingTimeInterval(duration)
-        isOnBreak = true
-
-        // Keep the skip active during break (blocking is paused)
-        // Don't call clearSkip() here
-
-        // Start break countdown timer
-        breakTask?.cancel()
-        breakTask = Task { @MainActor in
-            while !Task.isCancelled && isOnBreak {
-                if let endTime = breakEndTime {
-                    let remaining = endTime.timeIntervalSinceNow
-                    if remaining <= 0 {
-                        // Break is over, resume schedule
-                        endBreak()
-                        break
-                    }
-                    breakRemainingTime = remaining
-                }
-                try? await Task.sleep(for: .seconds(1))
-            }
-        }
-    }
-
-    /// End the break and resume the schedule
-    func endBreak() {
-        breakTask?.cancel()
-        breakTask = nil
-
-        let scheduleToResume = breakSchedule
-
-        // Clear break state
-        isOnBreak = false
-        breakRemainingTime = 0
-        breakDuration = 0
-        breakEndTime = nil
-        breakSchedule = nil
-
-        // Resume the schedule if it's still in its time window
-        if scheduleToResume != nil {
-            clearSkip()
-            endedSchedule = nil
-            checkActiveSchedule()
-        }
-    }
-
-    /// Cancel break without resuming schedule
-    func cancelBreak() {
-        breakTask?.cancel()
-        breakTask = nil
-
-        isOnBreak = false
-        breakRemainingTime = 0
-        breakDuration = 0
-        breakEndTime = nil
-        breakSchedule = nil
-    }
-
-    /// Manually start a schedule now (even if not scheduled)
-    func startScheduleNow(_ schedule: FocusSchedule) {
-        let durationMinutes = max(1, schedule.endTime.totalMinutes - schedule.startTime.totalMinutes)
-        let manualDuration = TimeInterval(durationMinutes * 60)
-        activeScheduleIsProofTest = false
-        activeScheduleProofTestStartedAt = nil
-        startManualSchedule(schedule, duration: manualDuration)
-    }
 
     /// Run a short proof test for a schedule without committing to its full window.
     func startScheduleProofTest(_ schedule: FocusSchedule) {
@@ -669,30 +482,78 @@ final class ScheduleManager: ObservableObject {
     private func startManualSchedule(_ schedule: FocusSchedule, duration: TimeInterval) {
         manualScheduleEndDate = Date().addingTimeInterval(duration)
         activeSchedule = schedule
-        isScheduleActive = true
-        guard activateScheduleIfReady(schedule) else {
-            manualScheduleEndDate = nil
-            activeSchedule = nil
-            isScheduleActive = false
-            activeScheduleIsProofTest = false
-            activeScheduleProofTestStartedAt = nil
-            updateTimeUntilNextSchedule()
-            return
+        isScheduleActive = false
+        Task { @MainActor in
+            let applied = await activateSchedulesIfReady([schedule])
+            if applied {
+                isScheduleActive = true
+                startCountdownTimer()
+            } else {
+                clearManualScheduleAttempt()
+            }
         }
-        startCountdownTimer()
+    }
+
+    private func clearManualScheduleAttempt() {
+        manualScheduleEndDate = nil
+        activeSchedule = nil
+        isScheduleActive = false
+        activeScheduleIsProofTest = false
+        activeScheduleProofTestStartedAt = nil
+        updateTimeUntilNextSchedule()
     }
 
     @discardableResult
-    private func activateScheduleIfReady(_ schedule: FocusSchedule) -> Bool {
-        if let refusal = scheduleActivationRefusal(for: schedule) {
-            lastScheduleActivationRefusal = refusal
+    private func activateSchedulesIfReady(_ schedules: [FocusSchedule]) async -> Bool {
+        let tentativelyReady = schedules.filter { schedule in
+            let refusal = scheduleActivationRefusal(for: schedule)
+            if refusal == nil { return true }
+            return MacWebsiteLiveFilterPlanner.shouldAttemptEnableBeforeRefusal(
+                refusalIsFilterOff: refusal == .macWebsiteBlockingOff
+            )
+        }
+        if tentativelyReady.isEmpty {
+            if let first = schedules.first, let refusal = scheduleActivationRefusal(for: first) {
+                lastScheduleActivationRefusal = refusal
+            }
+            blockEnforcementManager?.deactivateSchedule()
+            return false
+        }
+
+        #if os(macOS)
+        await blockEnforcementManager?.prepareMacScheduleWebsiteFilter(
+            schedules: tentativelyReady
+        )
+        #endif
+
+        let ready = tentativelyReady.filter { scheduleActivationRefusal(for: $0) == nil }
+        if ready.isEmpty {
+            if let first = tentativelyReady.first, let refusal = scheduleActivationRefusal(for: first) {
+                lastScheduleActivationRefusal = refusal
+            }
             blockEnforcementManager?.deactivateSchedule()
             return false
         }
 
         lastScheduleActivationRefusal = nil
-        blockEnforcementManager?.activateSchedule(schedule)
-        return true
+        let applied = await blockEnforcementManager?.activateSchedules(ready) ?? false
+        if applied {
+            lastContextApplyFailure = nil
+        } else {
+            lastContextApplyFailure = ContextApplyHonestyPlanner.refusedCopy
+        }
+        return applied
+    }
+
+    func isCurrentlyActive(_ schedule: FocusSchedule) -> Bool {
+        activeSchedules.contains { $0.id == schedule.id }
+    }
+
+    func mayEndOrDelete(_ schedule: FocusSchedule) -> Bool {
+        StrictScheduleMutation.mayEndOrDelete(
+            isCurrentlyActive: isCurrentlyActive(schedule) || (activeSchedule?.id == schedule.id && isScheduleActive),
+            isStrict: schedule.isStrictMode
+        )
     }
 
     private func scheduleActivationRefusal(for schedule: FocusSchedule) -> ScheduleActivationRefusal? {
@@ -730,7 +591,7 @@ final class ScheduleManager: ObservableObject {
     }
 
     private func scheduleHasWebsiteTargets(_ schedule: FocusSchedule) -> Bool {
-        !normalizedDomains(from: schedule.websiteDomains).isEmpty
+        !normalizedDomains(from: schedule.compiledWebsiteDomains).isEmpty
     }
 
     private func normalizedDomains(from domains: [String]) -> Set<String> {
@@ -741,7 +602,7 @@ final class ScheduleManager: ObservableObject {
         #if os(iOS)
         return scheduleHasScreenTimeTargets(schedule)
         #elseif os(macOS)
-        return !MacAppBlocker.shared.blockedBundleIds.isEmpty
+        return !schedule.resolvedMacBundleIds.isEmpty
         #else
         return false
         #endif
@@ -789,15 +650,12 @@ final class ScheduleManager: ObservableObject {
 
         guard let schedule = activeSchedule else { return nil }
 
-        let now = Date()
-        let calendar = Calendar.current
-
-        var endComponents = calendar.dateComponents([.year, .month, .day], from: now)
-        endComponents.hour = schedule.endTime.hour
-        endComponents.minute = schedule.endTime.minute
-
-        guard let endDate = calendar.date(from: endComponents) else { return nil }
-        return endDate.timeIntervalSince(now)
+        return ScheduleWindowPlanner.remainingSeconds(
+            startMinutes: schedule.startTime.totalMinutes,
+            endMinutes: schedule.endTime.totalMinutes,
+            selectedWeekdays: Set(schedule.days.map(\.rawValue)),
+            now: Date()
+        )
     }
 
     // MARK: - Persistence

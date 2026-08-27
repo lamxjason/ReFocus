@@ -32,97 +32,53 @@ func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
 }
 
 let focus = try source("ReFocus/Features/Timer/FocusSessionView.swift")
+let blockers = try source("ReFocus/Core/Models/FocusBlockersRowPlanner.swift")
 let developmentStatus = try source("DEVELOPMENT_STATUS.md")
 let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 
 try require(
-    focus.contains("@StateObject private var syncCoordinator = SyncCoordinator.shared") &&
-        focus.contains("@StateObject private var deviceRegistry = DeviceRegistryManager.shared"),
-    "FocusSessionView must observe sync coordinator and device registry state before showing start-surface sync readiness."
+    focus.contains("@StateObject private var deviceRegistry = DeviceRegistryManager.shared") &&
+        focus.contains("ProtectionTruth.current(") &&
+        focus.contains("deviceRegistry.devices.filter"),
+    "FocusSessionView must still observe device registry when building ProtectionTruth for the live blockers row."
 )
 
 try require(
-    focus.contains("websiteSyncManager.hasWebsiteSyncFailure || syncCoordinator.syncStatus == .error") &&
-        focus.contains("websiteSyncManager.hasPendingWebsiteSync || syncCoordinator.syncStatus == .connecting") &&
-        focus.contains("deviceRegistry.hasRecentWebsitePolicyMismatch") &&
-        focus.contains("deviceRegistry.hasRecentlySeenOtherDevice && !deviceRegistry.hasRecentWebsitePolicyMatch") &&
-        focus.contains("deviceRegistry.hasRecentWebsitePolicyMatch"),
-    "FocusSessionView sync logic must still distinguish retry, saving, different-site, check, and ready policy states behind the simplified badge."
-)
-
-try require(
-    focus.contains("if activeBlockedSiteCount > 0 { return \"Saved\" }") &&
-        focus.contains("return localDeviceStatusTitle") &&
-        focus.contains("return \"iPhone\"") &&
-        focus.contains("return \"Mac\"") &&
+    focus.contains("FocusIdleView(") &&
+        focus.contains("FocusBlockersRowPlanner.row(") &&
         !focus.contains("return \"Matched\"") &&
         !focus.contains("return \"Paired\"") &&
         !focus.contains("return \"Solo\"") &&
-        !focus.contains("if premiumManager.isPremium && supabaseManager.isAuthenticated {\n            return \"Synced\"\n        }"),
-    "FocusSessionView must keep the main badge friendly: saved, Mac, iPhone, saving, or retry instead of technical sync labels."
+        !focus.contains("if premiumManager.isPremium && supabaseManager.isAuthenticated {\n            return \"Synced\"\n        }") &&
+        !focus.contains("Saved sites on Mac and iPhone.") &&
+        !focus.contains("private var pairedDeviceStatusTitle: String"),
+    "Live Start must stay on the idle instrument and must not claim Mac and iPhone from leftover preflight copy."
 )
 
 try require(
-    focus.contains("private func openProtectionDiagnostics()") &&
-        focus.contains("ReFocusDeepLinkKey.tab: \"settings\"") &&
-        focus.contains("ReFocusDeepLinkKey.screen: \"protection-diagnostics\"") &&
-        focus.contains("openProtectionDiagnostics()") &&
-        !focus.contains(".disabled(premiumManager.isPremium && supabaseManager.isAuthenticated)"),
-    "FocusSessionView sync badge must route paid users to Protection diagnostics instead of becoming disabled."
-)
-
-try require(
-    focus.contains("private var sessionPreflightRows: [SessionPreflightRow]") &&
-        focus.contains("private var compactPreflightStrip: some View") &&
-        focus.contains("&& preflightNeedsRepair") &&
-        focus.contains("focusNoticeTitle") &&
-        focus.contains("focusNoticeDetail") &&
-        focus.contains("openFocusNoticeAction()") &&
+    focus.contains("FocusStartRoutePlanner.startTitle(for: focusStartRoute)") &&
+        focus.contains("openQuickBlockEditor()") &&
+        !focus.contains("private var sessionPreflightRows: [SessionPreflightRow]") &&
+        !focus.contains("private var compactPreflightStrip: some View") &&
+        !focus.contains("focusNoticeTitle") &&
+        !focus.contains("openFocusNoticeAction()") &&
         !focus.contains("modeSelector\n                sessionPreflightPanel"),
-    "FocusSessionView must keep protection diagnostics in repair-only UI instead of showing a full checklist in the normal Start flow."
-)
-
-try require(
-    focus.contains("targetPreflightRow") &&
-        focus.contains("websitePreflightRow") &&
-        focus.contains("syncPreflightRow") &&
-        focus.contains("lockPreflightRow"),
-    "Protection preflight must cover blocklist targets, website policy, device sync, and commitment/lock readiness."
+    "Focus Start must not remount leftover preflight rows or a repair-notice strip."
 )
 
 try require(
         focus.contains("activeSessionWebsiteDomains.count") &&
         focus.contains("websiteSyncManager.domains.union(activeModeWebsiteDomains)") &&
-        focus.contains("Add sites for Focus.") &&
         !focus.contains("Add sites once. They stay available on Mac and iPhone.") &&
-        focus.contains("shared website\\(activeSessionWebsiteDomains.count == 1 ? \"\" : \"s\") selected."),
-    "Protection preflight must show the full active website policy count, not only selected-mode domains."
-)
-
-try require(
-        focus.contains(".lineLimit(3)") &&
-        focus.contains("Choose iPhone apps or shared websites before starting.") &&
-        focus.contains("Saved sites on Mac and iPhone.") &&
-        focus.contains("case setup") &&
-        focus.contains("preflightNeedsRepair") &&
-        focus.contains("Sites saved here") &&
-        focus.contains("Retry so \\(pairedDeviceStatusTitle) gets the same sites.") &&
-        focus.contains("return \"Open \\(pairedDeviceStatusTitle) once.\"") &&
-        focus.contains("actionTitle: \"Retry\"") &&
-        !focus.contains("Websites did not save") &&
-        focus.contains("Saved sites differ") &&
-        focus.contains("Session Lock needs yearly plan") &&
         !focus.contains("No apps or websites selected. Start would be a timer only."),
-    "Focus repair copy must stay compact, plain-language, and limited to actual repair states."
+    "Live Start must count the compiled session site list without leftover both-device claims."
 )
 
 try require(
-    focus.contains("openQuickBlockEditor()") &&
-        focus.contains("retryWebsitePolicySync()") &&
-        focus.contains("openProtectionDiagnostics") &&
-        focus.contains("try? await websiteSyncManager.retryPendingWebsiteMutations()") &&
-        focus.contains("try? await syncCoordinator.bootstrapDeviceSync()"),
-    "Protection preflight rows must attach direct repair actions for blocklist edits, policy retry, and diagnostics."
+    blockers.contains("Plan or sign-in alone is not a") &&
+        blockers.contains("cross-device receipt") &&
+        blockers.contains("case .chooseBlocks, .start:"),
+    "The live blockers row must treat plan or sign-in as not a device receipt."
 )
 
 try require(

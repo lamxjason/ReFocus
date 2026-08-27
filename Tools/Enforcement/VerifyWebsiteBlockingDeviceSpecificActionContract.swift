@@ -52,60 +52,27 @@ func run() throws {
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 
-    let sharedBlockingAction = try section(
-        sharedWebsites,
-        from: "private var websiteBlockingTestActionTitle: String",
-        to: "private var savedWebsiteRowStatus: String"
-    )
-    try requireContains(
-        sharedBlockingAction,
-        "if !networkManager.isEnabled { return isTurningOnMacBlocking ? \"Turning on\" : \"Turn on Mac\" }",
-        "Shared macOS Websites setup action must say Turn on Mac, not a generic Turn on."
-    )
-    try requireContains(
-        sharedBlockingAction,
-        "if !platformProtectionIsReady { return currentDeviceBlockingSetupActionTitle }",
-        "Shared Websites setup action must route unsupported iPhone/Simulator states through device-specific copy."
-    )
-    try requireContains(
-        sharedWebsites,
-        "private var currentDeviceBlockingSetupActionTitle: String",
-        "Shared Websites must define one device-specific setup action label."
-    )
-    try requireContains(
-        sharedWebsites,
-        "if isIOSSimulatorBuild { return \"Start\" }",
-        "iOS Simulator must keep the first action as a short Start button instead of the old Mac-app detour or pretending it can block Chrome."
-    )
-    try requireContains(
-        sharedWebsites,
-        "return \"Turn on Safari\"",
-        "iPhone website setup action must name Safari blocking."
-    )
     try require(
-        !sharedBlockingAction.contains("if !platformProtectionIsReady { return \"Turn on\" }"),
-        "Shared Websites setup action must not fall back to generic Turn on."
+        !sharedWebsites.contains("websiteBlockingTestRow") &&
+            !macWebsites.contains("websiteBlockingTestRow") &&
+            !sharedWebsites.contains("currentDeviceBlockingSetupActionTitle") &&
+            !sharedWebsites.contains("websiteTogetherPrimaryActionTitle") &&
+            !macWebsites.contains("websiteTogetherPrimaryActionTitle"),
+        "Sites must not remount leftover together copy or the leftover blocking-test row."
     )
-
-    let macBlockingAction = try section(
-        macWebsites,
-        from: "private var websiteBlockingTestActionTitle: String",
-        to: "private var savedWebsiteRowStatus: String"
-    )
-    let macTogetherAction = try section(
-        macWebsites,
-        from: "private var websiteTogetherPrimaryActionTitle: String",
-        to: "private func focusWebsiteInput()"
+    try requireContains(
+        sharedWebsites,
+        "WebsiteInteriorHonestyPlanner",
+        "Shared Sites must keep device-specific honesty on the live header."
     )
     try requireContains(
         macWebsites,
         "return isTurningOnMacBlocking ? \"Turning on\" : \"Turn on Mac\"",
-        "Mac Websites setup row must name Mac in the primary setup action."
+        "Mac Sites leftover/local setup must still name Mac, not a generic Turn on."
     )
     try require(
-        !macBlockingAction.contains("return isTurningOnMacBlocking ? \"Turning on\" : \"Turn on\"") &&
-            !macTogetherAction.contains("return isTurningOnMacBlocking ? \"Turning on\" : \"Turn on\""),
-        "Mac Websites must not show generic Turn on while Chrome is still not blocking."
+        !macWebsites.contains("return isTurningOnMacBlocking ? \"Turning on\" : \"Turn on\""),
+        "Mac Sites must not show generic Turn on while Chrome is still not blocking."
     )
 
     for ledger in [developmentStatus, designQA, physicalQA] {

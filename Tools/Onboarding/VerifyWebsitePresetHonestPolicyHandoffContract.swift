@@ -49,7 +49,8 @@ func run() throws {
     try require(
             iosWebsites.contains("\\(recentlyAppliedPresetPack?.title ?? \"Pack\") is saved") &&
             iosWebsites.contains("Starter sites saved here. Sign in for Mac and iPhone.") &&
-            iosWebsites.contains("Starter sites saved here. Open ReFocus on \\(otherDeviceShortTitle).") &&
+            !iosWebsites.contains("otherDeviceShortTitle") &&
+            iosWebsites.contains("currentDeviceShortTitle") &&
             iosWebsites.contains("\\(recentlyAppliedPresetDomainCount) sites saved. Focus is off.") &&
             iosWebsites.contains("return contentBlocker.isEnabled ? \"Safari is on\" : \"Turn on Safari\"") &&
             !iosWebsites.contains("Label(\"Check Blocking\"") &&

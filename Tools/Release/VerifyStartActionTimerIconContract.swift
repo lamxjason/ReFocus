@@ -44,6 +44,8 @@ do {
     let schedules = try source("ReFocus/Features/Timer/ScheduleListView.swift")
     let websiteList = try source("ReFocus/Features/Websites/WebsiteListView.swift")
     let macWebsites = try source("ReFocus/Platform/macOS/MacWebsitesView.swift")
+    let iPadFocus = try source("ReFocus/Features/Timer/IPadFocusSessionContext.swift")
+    let design = try source("DESIGN.md")
     let websiteActionContract = try source("Tools/Sync/VerifyWebsiteActionIconographyParityContract.swift")
     let developmentStatus = try source("DEVELOPMENT_STATUS.md")
     let designQA = try source("DESIGN_QA.md")
@@ -63,9 +65,20 @@ do {
     try requireContains(macWebsites, "return ReFocusIconography.Website.focusStart", "macOS Websites saved-row action must use the named timer cue once Mac blocking is ready.")
     try requireContains(websiteActionContract, "static let focusStart = \\\"timer\\\"", "Website action parity contract must lock the timer start-focus cue.")
 
-    for auditedSource in [focusModes, schedules, websiteList, macWebsites, iconography] {
+    for auditedSource in [focusModes, schedules, websiteList, macWebsites, iconography, iPadFocus] {
         try requireNotContains(auditedSource, "\"play.fill\"", "Visible start-focus surfaces must not regress to a media play icon.")
     }
+
+    try requireContains(
+        iPadFocus,
+        "title: FocusStartRoutePlanner.startTitle(for: iPadStartRoute)",
+        "iPad Start must use the live start verb, not a play icon."
+    )
+    try requireContains(
+        design,
+        "No play icon on Start.",
+        "DESIGN.md must keep Start as a verb."
+    )
 
     for ledger in [developmentStatus, designQA, mobbinReferences, physicalQA] {
         try requireContains(ledger, "Start Action Timer Icon Reset", "All ledgers must record the start-action timer icon reset.")

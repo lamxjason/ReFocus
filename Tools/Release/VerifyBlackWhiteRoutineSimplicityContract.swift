@@ -66,34 +66,22 @@ do {
         "Routine editing must remove the visible color picker; it adds noise without helping people block."
     )
 
-	    try require(
-	        focusModesView.contains("Text(\"Routines\")") &&
-	            focusModesView.contains("Text(\"Reuse a setup.\")") &&
-	            focusModesView.contains("private var savedRoutinesSection: some View") &&
-	            focusModesView.contains("Text(\"Saved\")") &&
-	            focusModesView.contains("Text(\"Starter routines\")") &&
-	            focusModesView.contains("Text(\"Pick one. Edit later.\")") &&
-	            focusModesView.contains("existingMode == nil ? \"Add\" : (isSelectedKit ? \"On\" : \"Use\")") &&
-	            focusModesView.contains("starterKitMetadata(kit)") &&
-	            focusModesView.contains("No sites yet") &&
-	            !focusModesView.contains("No blocklist yet") &&
-	            !focusModesView.contains("Label(\"Strict\", systemImage: \"lock.fill\")") &&
-	            !focusModesView.contains("modeOverviewCard") &&
-	            !focusModesView.contains("Text(\"ROUTINE LIBRARY\")"),
-	        "Routine list copy and layout must be short and friendly: saved routines first, starter routines second, no duplicate overview card, no technical blocklist copy, and no yellow strict badges."
-	    )
-
-	    try require(
-	        focusModesView.contains(".foregroundStyle(DesignSystem.Colors.background)") &&
-	            focusModesView.contains(".fill(DesignSystem.Colors.brand)") &&
-	            focusModesView.contains("HStack(alignment: .center, spacing: DesignSystem.Spacing.sm)") &&
-	            focusModesView.contains(".font(.system(size: 11, weight: .medium))") &&
-	            !focusModesView.contains("Text(kit.subtitle)") &&
-	            focusModesView.contains(".accessibilityLabel(\"\\(starterKitActionTitle(existingMode: existingMode, isSelectedKit: isSelectedKit)) \\(kit.title)\")") &&
-	            !focusModesView.contains(".buttonStyle(.borderedProminent)\n            .controlSize(.small)\n            .tint(kitColor)") &&
-	            !focusModesView.contains("rowActionButton(systemName: \"doc.on.doc\""),
-	        "Starter routine rows must stay compact, with readable paper text on the ink action pill instead of repeated blue or blank white-on-white controls."
-	    )
+    try require(
+        focusModesView.contains("Text(\"Routines\")") &&
+            focusModesView.contains("Text(\"Reuse a setup.\")") &&
+            focusModesView.contains("private var savedRoutinesSection: some View") &&
+            !focusModesView.contains("Text(\"Saved\")") &&
+            !focusModesView.contains("Text(\"Starter routines\")") &&
+            !focusModesView.contains("Text(\"Pick one. Edit later.\")") &&
+            !focusModesView.contains("FocusModeStarterKit") &&
+            !focusModesView.contains("starterKitMetadata") &&
+            focusModesView.contains("No sites yet") &&
+            !focusModesView.contains("No blocklist yet") &&
+            !focusModesView.contains("Label(\"Strict\", systemImage: \"lock.fill\")") &&
+            !focusModesView.contains("modeOverviewCard") &&
+            !focusModesView.contains("Text(\"ROUTINE LIBRARY\")"),
+        "Routine list is title, saved rows, and New. No pack gallery, overview card, or yellow strict badges."
+    )
 
     try require(
         noGreenVerifier.contains("VerifyBlackWhiteRoutineSimplicityContract.swift") &&

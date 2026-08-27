@@ -62,7 +62,7 @@ do {
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
     let settingsCommandTitle = try section(settings, from: "private var settingsCommandTitle: String", to: "private var settingsCommandSubtitle: String")
-    let settingsCommandSubtitle = try section(settings, from: "private var settingsCommandSubtitle: String", to: "private func settingsStatusChip")
+    let settingsCommandSubtitle = try section(settings, from: "private var settingsCommandSubtitle: String", to: "private var setupAccentColor")
     let syncSectionGate = try section(settings, from: "private var shouldShowSettingsDeviceSyncSection: Bool", to: "private var deviceSyncSection")
     let deviceSyncSection = try section(settings, from: "private var deviceSyncSection: some View", to: "private var dataPrivacyExportPanel")
     let premiumSubscriptionPanel = try section(settings, from: "private var premiumSubscriptionControlPanel: some View", to: "private func premiumSubscriptionActionLabel")

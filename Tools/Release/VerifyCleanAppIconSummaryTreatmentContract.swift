@@ -138,21 +138,6 @@ do {
         from: "private var screenTimeTargetStack: some View",
         to: "#endif"
     )
-    let quickBlockAppTokenRail = try section(
-        focusSession,
-        from: "private var appTokenRail: some View",
-        to: "private var websiteInputRow: some View"
-    )
-    let quickBlockAppTokenLoop = try section(
-        quickBlockAppTokenRail,
-        from: "ForEach(Array(appTokens.prefix(12).enumerated())",
-        to: "ForEach(Array(categoryTokens.prefix(6).enumerated())"
-    )
-    let quickBlockCategoryTokenLoop = try section(
-        quickBlockAppTokenRail,
-        from: "ForEach(Array(categoryTokens.prefix(6).enumerated())",
-        to: "if localScreenTimeTargetCount > 18"
-    )
     let focusProtectionIconStack = try section(
         focusSession,
         from: "private var focusProtectionIconStack: some View",
@@ -195,14 +180,12 @@ do {
         "Focus mode Screen Time preview icons must render one clean native app icon with a count badge, not an overlapping bordered pile."
     )
     try require(
-        [quickBlockAppTokenLoop, quickBlockCategoryTokenLoop].allSatisfy { loop in
-            loop.contains(".scaleEffect(0.92)") &&
-                loop.contains(".frame(width: 46, height: 46)") &&
-                !loop.contains("strokeBorder") &&
-                !loop.contains(".background") &&
-                !loop.contains(".clipShape")
-        },
-        "Quick block app-token rail must not put selected app/category icons inside bordered mini-cards."
+        !focusSession.contains("private var appTokenRail: some View") &&
+            !focusSession.contains("ForEach(Array(appTokens.prefix(12).enumerated())") &&
+            focusSession.contains("private var focusProtectionIconStack: some View") &&
+            focusSession.contains("private func selectedScreenTimeTargetIcon(size: CGFloat) -> some View") &&
+            focusSession.contains("AppSelectionRemovalRail("),
+        "Leftover unused appTokenRail stays deleted. Live Start uses the icon stack. Quick block uses one native target icon and the removal rail."
     )
     try require(
         focusProtectionIconStack.contains("ReFocusScreenTimeTargetIcon(") &&
@@ -326,15 +309,13 @@ do {
         "Blocks overview must keep the Sites row as a calm category mark while selected iPhone blockers use one native app/category icon instead of a generic app tile."
     )
     try require(
-        focusSession.contains("private var focusReadyIdentityMark: some View") &&
-            focusSession.contains("private var previewIconStack: some View") &&
-            focusSession.contains("focusTargetIdentityPreview(iconSize: 42, maxVisible: 3)") &&
-            focusSession.contains("WebsiteFavicon(domain: domain, size: iconSize, style: .bare)") &&
+        focusSession.contains("private var focusProtectionIconStack: some View") &&
+            !focusSession.contains("focusTargetIdentityPreview(") &&
+            focusSession.contains("WebsiteFavicon(domain: domain, size: focusSummaryIconSize, style: .compact)") &&
             focusSession.contains("private func selectedScreenTimeTargetIcon(size: CGFloat) -> some View") &&
-            focusSession.contains("selectedScreenTimeTargetIcon(size: 42)") &&
             focusSession.contains("Label(token)\n                .labelStyle(.iconOnly)") &&
             focusSession.contains("ReFocusTargetSummaryMark("),
-        "Focus start and quick editing must show real blocker identity, with the count mark kept as an empty or secondary fallback."
+        "Live Start shows real blocker identity on the live icon stack. Leftover unused dashboard identity preview and leftover unused appTokenRail stay deleted."
     )
 
     for ledger in [designQA, developmentStatus, mobbinReferences, physicalQA] {

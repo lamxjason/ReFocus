@@ -48,10 +48,6 @@ final class DeviceRegistryManager: ObservableObject {
         otherDevices.filter { isRecentlySeen($0) }
     }
 
-    var staleOtherDevices: [DeviceInfo] {
-        otherDevices.filter { !isRecentlySeen($0) }
-    }
-
     var hasRecentlySeenOtherDevice: Bool {
         !recentOtherDevices.isEmpty
     }
@@ -161,8 +157,6 @@ final class DeviceRegistryManager: ObservableObject {
 
         let userId = try supabase.requireUserId()
 
-        try await fetchDevices(userId: userId)
-
         let channel = supabase.client.realtimeV2.channel("devices-\(userId.uuidString)")
         let changes = channel.postgresChange(
             AnyAction.self,
@@ -185,7 +179,18 @@ final class DeviceRegistryManager: ObservableObject {
         }
 
         realtimeChannel = channel
+        do {
+            try await EnforcementReceiptManager.shared.subscribe()
+        } catch {
+            realtimeTask?.cancel()
+            realtimeTask = nil
+            await channel.unsubscribe()
+            realtimeChannel = nil
+            throw error
+        }
         startPresenceHeartbeat()
+        try await fetchDevices(userId: userId)
+        await BlockEnforcementManager.shared.refreshActiveEnforcementReceipt()
     }
 
     func unsubscribe() async {
@@ -196,6 +201,7 @@ final class DeviceRegistryManager: ObservableObject {
         heartbeatTask = nil
         await realtimeChannel?.unsubscribe()
         realtimeChannel = nil
+        await EnforcementReceiptManager.shared.unsubscribe()
     }
 
     private func startPresenceHeartbeat() {
@@ -205,7 +211,7 @@ final class DeviceRegistryManager: ObservableObject {
                 try? await Task.sleep(nanoseconds: UInt64(Self.heartbeatInterval * 1_000_000_000))
                 guard !Task.isCancelled else { return }
                 guard let self else { return }
-                guard self.supabase.isAuthenticated, PremiumManager.shared.isPremium else { continue }
+                guard self.supabase.isAuthenticated, PremiumManager.shared.canUsePremiumSync else { continue }
                 try? await self.registerCurrentDevice()
             }
         }
@@ -213,7 +219,7 @@ final class DeviceRegistryManager: ObservableObject {
 
     func updateCurrentDeviceWebsitePolicy(domains: Set<String>) async {
         guard !isUsingPreviewDevicesForQA else { return }
-        guard supabase.isAuthenticated, PremiumManager.shared.isPremium else { return }
+        guard supabase.isAuthenticated, PremiumManager.shared.canUsePremiumSync else { return }
 
         do {
             let userId = try supabase.requireUserId()
@@ -270,11 +276,11 @@ final class DeviceRegistryManager: ObservableObject {
     private func handleRealtimeChange(_ change: AnyAction) async {
         switch change {
         case .insert(let action):
-            if let device = try? action.decodeRecord(as: DeviceInfo.self, decoder: JSONDecoder()) {
+            if let device = try? action.decodeRecord(as: DeviceInfo.self, decoder: RealtimeJSONDecoder.decoder) {
                 upsertLocalDevice(device)
             }
         case .update(let action):
-            if let device = try? action.decodeRecord(as: DeviceInfo.self, decoder: JSONDecoder()) {
+            if let device = try? action.decodeRecord(as: DeviceInfo.self, decoder: RealtimeJSONDecoder.decoder) {
                 upsertLocalDevice(device)
             }
         case .delete(let action):
@@ -324,6 +330,7 @@ final class DeviceRegistryManager: ObservableObject {
         deviceIdBeingRemoved = nil
         realtimeChannel = nil
         isUsingPreviewDevicesForQA = false
+        EnforcementReceiptManager.shared.clearLocalState()
     }
 
     #if DEBUG

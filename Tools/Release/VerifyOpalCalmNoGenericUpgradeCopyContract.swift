@@ -98,9 +98,10 @@ do {
             settings.contains(#"Text("See plan")"#) &&
             settings.contains(#".accessibilityLabel("See yearly plan for saved sites on Mac and iPhone")"#) &&
             settings.contains(#"return "Yearly plan for saved sites on Mac and iPhone.""#) &&
-            settings.contains(#"return "Yearly plan keeps sites on Mac and iPhone.""#) &&
+            !settings.contains(#"return "Yearly plan keeps sites on Mac and iPhone.""#) &&
+            !settings.contains("connectedDeviceRealtimeProofDetail") &&
             settings.contains(#"return "Plan""#),
-        "Settings paid setup, diagnostics, and connected-device copy must use Opal/Calm plan language."
+        "Settings paid setup, diagnostics, and connected-device copy must use Opal/Calm plan language. Leftover unused connectedDeviceRealtimeProofDetail stays deleted."
     )
     try require(
         focus.contains(#"if !premiumManager.isPremium { return "Saved sites" }"#) &&

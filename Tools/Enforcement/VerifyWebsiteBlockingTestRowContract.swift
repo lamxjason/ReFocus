@@ -66,83 +66,69 @@ do {
     try requireOrder(
         iosBody,
         [
-            "websiteBlockingTestRow",
+            "websiteCommandHeader",
+            "addWebsiteSection",
             "websiteList",
-            "websitePresetPacksSection"
+            "websitePolicyConflictResolutionCard"
         ],
-        "iOS Websites must show one compact next-action row before saved sites and optional starter packs."
+        "iOS Sites must stay header, add, list, and mismatch. The leftover blocking-test row stays gone."
     )
 
-    let macBody = try section(macWebsites, from: "var body: some View", to: "// MARK: - Network Extension Notice")
+    let macBody = try section(macWebsites, from: "var body: some View", to: "private var websiteCommandHeader")
     try requireOrder(
         macBody,
         [
-            "websiteBlockingTestRow",
+            "websiteCommandHeader",
+            "addWebsiteSection",
             "websiteList",
-            "websitePresetPacksSection"
+            "websitePolicyConflictResolutionCard"
         ],
-        "macOS Websites must show one compact next-action row before saved sites and optional starter packs."
+        "macOS Sites must stay header, add, list, and mismatch. The leftover blocking-test row stays gone."
     )
 
-    try requireContains(iosWebsites, "private var websiteBlockingTestRow: some View", "iOS Websites must define a compact blocking-test row.")
-    try requireContains(macWebsites, "private var websiteBlockingTestRow: some View", "macOS Websites must define a compact blocking-test row.")
+    try require(
+        !iosWebsites.contains("websiteBlockingTestRow") &&
+            !macWebsites.contains("websiteBlockingTestRow") &&
+            !iosWebsites.contains("runWebsiteBlockingTestPrimaryAction") &&
+            !macWebsites.contains("runWebsiteBlockingTestPrimaryAction"),
+        "Sites must not remount the leftover blocking-test row."
+    )
 
-    try requireContains(iosWebsites, "Text(websiteBlockingTestTitle)", "iOS next-action row must use dynamic plain customer language.")
-    try requireContains(macWebsites, "Text(websiteBlockingTestTitle)", "macOS next-action row must use dynamic plain customer language.")
-    try requireContains(iosWebsites, "\"Turn on Safari\"", "iOS next-action row must lead with the local setup action before opening a domain.")
-    try requireContains(macWebsites, "\"Turn on Mac\"", "macOS next-action row must lead with the local setup action before opening a domain.")
-    try requireContains(iosWebsites, "Start Focus when ready.", "iOS next-action row must route focus-off users into a plain start-focus action.")
-    try requireContains(macWebsites, "Start when you're ready.", "macOS next-action row must route focus-off users into a plain start-focus action.")
-    try requireContains(iosWebsites, "return \"Start\"", "iOS test row must use short Start action copy.")
-    try requireContains(macWebsites, "return \"Start\"", "macOS test row must use short Start action copy.")
-    try requireContains(iosWebsites, "return \"Try site\"", "iOS active-proof action must say Try site, not a vague Open.")
-    try requireContains(macWebsites, "return \"Try site\"", "macOS active-proof action must say Try site, not a vague Open.")
+    try requireContains(iosWebsites, "return \"Try site\"", "iOS saved-site Try site stays on the row, not a leftover test row.")
+    try requireContains(macWebsites, "return \"Try site\"", "macOS saved-site Try site stays on the row, not a leftover test row.")
+    try requireContains(iosWebsites, "private func openProtectionTest(for domain: String)", "iOS must keep the guarded per-domain check.")
+    try requireContains(macWebsites, "private func openProtectionTest(for domain: String)", "macOS must keep the guarded per-domain check.")
 
-    let iosAction = try section(iosWebsites, from: "private func runWebsiteBlockingTestPrimaryAction()", to: "@ViewBuilder")
+    let iosOpenTest = try section(iosWebsites, from: "private func openProtectionTest(for domain: String)", to: "private var savedWebsiteRowStatus")
     try requireOrder(
-        iosAction,
+        iosOpenTest,
         [
-            "if displayedWebsiteCount == 0",
-            "focusWebsiteInput()",
-            "if isIOSSimulatorBuild",
-            "startFocusFromWebsiteSyncStatus()",
-            "if !platformProtectionIsReady",
+            "guard platformProtectionIsReady else",
             "openPlatformWebsiteProtectionSettings()",
-            "if !blockEnforcementManager.isEnforcing",
+            "guard isCurrentWebsiteProtectionVerified else",
             "startFocusFromWebsiteSyncStatus()",
-            "Task",
-            "await retryWebsiteSync()",
-            "openConnectedDevicesSetup()",
-            "if let domain = firstTestDomain",
-            "openProtectionTest(for: domain)"
+            "UIApplication.shared.open(url)"
         ],
-        "iOS next-action row must add/simulator-focus/setup first, run a guarded focus, repair sync/device state, and only open the domain during active protection."
+        "iOS Try site must setup and start Focus before opening the domain."
     )
 
-    let macAction = try section(macWebsites, from: "private func runWebsiteBlockingTestPrimaryAction()", to: "@ViewBuilder")
+    let macOpenTest = try section(macWebsites, from: "private func openProtectionTest(for domain: String)", to: "private var savedWebsiteRowStatus")
     try requireOrder(
-        macAction,
+        macOpenTest,
         [
-            "if displayedWebsiteCount == 0",
-            "focusWebsiteInput()",
-            "else if !networkManager.isEnabled",
+            "guard networkManager.isEnabled else",
             "await turnOnMacWebsiteBlocking(startFocusAfterSetup: true)",
-            "else if !premiumManager.isPremium",
-            "showingPaywall = true",
-            "else if !supabaseManager.isAuthenticated",
-            "showingSyncSignIn = true",
-            "else if !blockEnforcementManager.isEnforcing",
+            "guard macWebsiteTrySiteMayOpen else",
             "startFocusFromWebsiteSyncStatus()",
-            "else if let domain = firstTestDomain",
-            "openProtectionTest(for: domain)"
+            "NSWorkspace.shared.open(url)"
         ],
-        "macOS next-action row must add/setup/upgrade first, run a guarded focus second, and only open the domain during active protection."
+        "macOS Try site must setup and start Focus before opening the domain."
     )
 
     try require(
         !iosBody.contains("websiteProtectionTestCard") &&
             !macBody.contains("websiteProtectionTestCard"),
-        "The first Websites path must use the compact test row, not the old proof card."
+        "The first Sites path must not remount the old proof card."
     )
 
     try requireContains(mobbinReferences, "Website Blocking Test Row", "MOBBIN_REFERENCES.md must record this blocking-test row pass.")
@@ -152,7 +138,7 @@ do {
     try requireContains(developmentStatus, "Website Blocking Test Row", "DEVELOPMENT_STATUS.md must record this blocking-test row pass.")
     try requireContains(physicalQA, "Website Blocking Test Row", "PHYSICAL_DEVICE_QA.md must keep the physical proof boundary for this pass.")
 
-    print("Website blocking test row verified: saved-site screens show one plain setup-first action row and only open domains during active protection.")
+    print("Website blocking test row verified: leftover test row is gone; Try site stays on saved rows and only opens after a device receipt.")
 } catch {
     let message = "Website blocking test row verification failed: \(error)\n"
     FileHandle.standardError.write(Data(message.utf8))

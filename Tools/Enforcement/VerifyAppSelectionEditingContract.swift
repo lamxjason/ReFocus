@@ -31,6 +31,36 @@ func require(_ condition: Bool, _ message: String) throws {
     }
 }
 
+func body(of marker: String, in source: String) -> String {
+    guard let markerRange = source.range(of: marker),
+          let openingBrace = source[markerRange.upperBound...].firstIndex(of: "{") else {
+        return ""
+    }
+
+    var depth = 0
+    var bodyStart: String.Index?
+    var index = openingBrace
+
+    while index < source.endIndex {
+        let character = source[index]
+        if character == "{" {
+            depth += 1
+            if depth == 1 {
+                bodyStart = source.index(after: index)
+            }
+        } else if character == "}" {
+            depth -= 1
+            if depth == 0, let bodyStart {
+                return String(source[bodyStart..<index])
+            }
+        }
+
+        index = source.index(after: index)
+    }
+
+    return ""
+}
+
 func run() throws {
     let removalRail = try contents(of: "ReFocus/Features/Apps/AppSelectionRemovalRail.swift")
     func section(_ text: String, from start: String, to end: String) throws -> String {
@@ -95,8 +125,38 @@ func run() throws {
         blocksOverview.contains("private func removeCategoryToken(_ token: ActivityCategoryToken)") &&
         blocksOverview.contains("private func removeWebDomainToken(_ token: WebDomainToken)") &&
         blocksOverview.contains("private func persistAppSelection(_ selection: FamilyActivitySelection)") &&
-        blocksOverview.contains("blockEnforcementManager.updateAppSelection(LocalAppSelection(selection: selection, lastModified: Date()))"),
-        "The global iOS app-selection screen must offer an explicit clear-all path that updates persisted Screen Time selections."
+        blocksOverview.contains("blockEnforcementManager.updateAppSelection(LocalAppSelection(selection: selection, lastModified: Date()))") &&
+        blocksOverview.contains(".screenTimeTokenIdentityCommitGate(") &&
+        blocksOverview.contains("mode: .persistGlobalHosts") &&
+        !blocksOverview.contains("applyTokenIdentityProbe("),
+        "The global iOS app-selection screen must offer an explicit clear-all path that updates persisted Screen Time selections, and must not persist identity hosts from a live picker probe."
+    )
+
+    let onboarding = try contents(of: "ReFocus/Features/Onboarding/OnboardingFlowView.swift")
+    try require(
+        onboarding.contains(".screenTimeTokenIdentityCommitGate(") &&
+        onboarding.contains("mode: .persistGlobalHosts") &&
+        !onboarding.contains("applyTokenIdentityProbe("),
+        "First-run must use the same picker commit gate and must not persist identity hosts from a live probe."
+    )
+
+    let tokenProbe = try contents(of: "ReFocus/Platform/iOS/ScreenTimeTokenDisplayNameReader.swift")
+    try require(
+        tokenProbe.contains("struct ScreenTimeTokenIdentityCommitGate: ViewModifier") &&
+        tokenProbe.contains("contextAlreadyCommitted: true") &&
+        tokenProbe.contains("discardUncommittedTokenIdentityHosts") &&
+        tokenProbe.contains("commitStagedTokenIdentityProbe") &&
+        tokenProbe.contains("if pickerIsPresented") &&
+        tokenProbe.contains("return"),
+        "The Screen Time identity gate must stage titles while the picker is open and persist or discard only after dismiss."
+    )
+
+    let enforcement = try contents(of: "ReFocus/Core/Managers/BlockEnforcementManager.swift")
+    try require(
+        enforcement.contains("func discardUncommittedTokenIdentityHosts(") &&
+        !body(of: "func updateAppSelection(_ selection: LocalAppSelection)", in: enforcement)
+            .contains("syncKnownIdentitiesFromScreenTimeSelection"),
+        "Saving Screen Time tokens must not write catalog hosts until the picker context is committed."
     )
 
     let focusModes = try contents(of: "ReFocus/Features/FocusModes/FocusModesView.swift")
@@ -110,8 +170,10 @@ func run() throws {
         focusModes.contains("selection.applicationTokens.remove(token)") &&
         focusModes.contains("selection.categoryTokens.remove(token)") &&
         focusModes.contains("selection.webDomainTokens.remove(token)") &&
-        focusModes.contains("appSelection = FamilyActivitySelection()"),
-        "Focus-mode editing must offer an explicit clear-all path for Screen Time selections."
+        focusModes.contains("appSelection = FamilyActivitySelection()") &&
+        focusModes.contains("mode: .stageTitlesOnly") &&
+        !focusModes.contains("applyTokenIdentityProbe("),
+        "Focus-mode editing must offer an explicit clear-all path for Screen Time selections and must not persist identity hosts before Save."
     )
 
     let focusSession = try contents(of: "ReFocus/Features/Timer/FocusSessionView.swift")
@@ -123,8 +185,10 @@ func run() throws {
         focusSession.contains("private func removeCategoryToken(_ token: ActivityCategoryToken)") &&
         focusSession.contains("private func removeWebDomainToken(_ token: WebDomainToken)") &&
         focusSession.contains("editedMode.setAppSelection(selection)") &&
-        focusSession.contains("editedMode.setAppSelection(FamilyActivitySelection())"),
-        "Quick block editing must offer an explicit clear-all path for Screen Time selections."
+        focusSession.contains("editedMode.setAppSelection(FamilyActivitySelection())") &&
+        focusSession.contains("mode: .stageTitlesOnly") &&
+        !focusSession.contains("applyTokenIdentityProbe("),
+        "Quick block editing must offer an explicit clear-all path for Screen Time selections and must not persist identity hosts before Save."
     )
 
     let scheduleEditor = try contents(of: "ReFocus/Features/Timer/ScheduleEditorView.swift")
@@ -136,8 +200,10 @@ func run() throws {
         scheduleEditor.contains("private func removeCategoryToken(_ token: ActivityCategoryToken)") &&
         scheduleEditor.contains("private func removeWebDomainToken(_ token: WebDomainToken)") &&
         scheduleEditor.contains("private func updateAppSelection(_ selection: FamilyActivitySelection)") &&
-        scheduleEditor.contains("familyActivitySelection = FamilyActivitySelection()"),
-        "Schedule editing must offer an explicit clear-all path for Screen Time selections."
+        scheduleEditor.contains("familyActivitySelection = FamilyActivitySelection()") &&
+        scheduleEditor.contains("mode: .stageTitlesOnly") &&
+        !scheduleEditor.contains("applyTokenIdentityProbe("),
+        "Schedule editing must offer an explicit clear-all path for Screen Time selections and must not persist identity hosts before Save."
     )
 
     print("App selection editing contract verified: iOS Screen Time selections render as grouped icon-led blocker rows with visible Deselect and Clear all actions on every app-picking surface.")

@@ -29,9 +29,9 @@ struct MacInlineDurationPicker: View {
                 )
 
                 Text(":")
-                    .font(.system(size: 24, weight: .medium, design: .rounded))
+                    .font(.system(size: 24, weight: .light, design: .rounded))
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, DesignSystem.Spacing.xxs)
 
                 // Minutes
                 DurationColumnPicker(
@@ -42,16 +42,9 @@ struct MacInlineDurationPicker: View {
                     suffix: "m"
                 )
             }
-            .padding(.vertical, 12)
-            .padding(.horizontal, 16)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(DesignSystem.Colors.backgroundCard)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .strokeBorder(accentColor.opacity(0.3), lineWidth: 1)
-            }
+            .padding(.vertical, DesignSystem.Spacing.sm)
+            .padding(.horizontal, DesignSystem.Spacing.md)
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.md, elevated: true, selected: true)
         }
     }
 
@@ -74,7 +67,7 @@ struct DurationColumnPicker: View {
         VStack(spacing: 2) {
             // Up button
             Button {
-                withAnimation(.easeOut(duration: 0.15)) {
+                withAnimation(DesignSystem.Animation.quick) {
                     increment()
                 }
             } label: {
@@ -87,26 +80,27 @@ struct DurationColumnPicker: View {
             .buttonStyle(.plain)
 
             // Value display
-            HStack(spacing: 2) {
+            HStack(spacing: DesignSystem.Spacing.xxxs) {
                 Text(format(selected))
-                    .font(.system(size: 28, weight: .medium, design: .rounded))
+                    .font(DesignSystem.Typography.metricSmall)
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
+                    .monospacedDigit()
 
                 if !suffix.isEmpty {
                     Text(suffix)
-                        .font(.system(size: 14, weight: .medium))
+                        .font(DesignSystem.Typography.callout)
                         .foregroundStyle(DesignSystem.Colors.textMuted)
                 }
             }
             .frame(width: 52, height: 36)
             .background {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle(cornerRadius: DesignSystem.Radius.sm, style: .continuous)
                     .fill(accentColor.opacity(0.15))
             }
 
             // Down button
             Button {
-                withAnimation(.easeOut(duration: 0.15)) {
+                withAnimation(DesignSystem.Animation.quick) {
                     decrement()
                 }
             } label: {
@@ -171,9 +165,9 @@ struct MacInlineTimeOfDayPicker: View {
                 )
 
                 Text(":")
-                    .font(.system(size: 24, weight: .medium, design: .rounded))
+                    .font(.system(size: 24, weight: .light, design: .rounded))
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, DesignSystem.Spacing.xxs)
 
                 // Minutes
                 DurationColumnPicker(
@@ -184,16 +178,9 @@ struct MacInlineTimeOfDayPicker: View {
                     suffix: ""
                 )
             }
-            .padding(.vertical, 12)
-            .padding(.horizontal, 16)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(DesignSystem.Colors.backgroundCard)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .strokeBorder(accentColor.opacity(0.3), lineWidth: 1)
-            }
+            .padding(.vertical, DesignSystem.Spacing.sm)
+            .padding(.horizontal, DesignSystem.Spacing.md)
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.md, elevated: true)
         }
     }
 

@@ -162,18 +162,18 @@ do {
     )
     try requireContains(
         macFocus,
-        "return \"Saved on Mac and iPhone.\"",
-        "Mac Focus must separate the shared saved-sites state from local Focus state."
+        "FocusIdleView(",
+        "Mac Focus start must stay the live idle instrument."
     )
-    try requireContains(
+    try requireNotContains(
+        macFocus,
+        "return \"Saved on Mac and iPhone.\"",
+        "Mac Focus start must not claim Mac and iPhone from leftover unused helper copy."
+    )
+    try requireNotContains(
         macFocus,
         "detail: \"Saved sites on Mac and iPhone.\"",
-        "Mac Focus premium handoff must name Mac and iPhone."
-    )
-    try requireContains(
-        macFocus,
-        "detail: \"Open ReFocus on iPhone.\"",
-        "Mac Focus should not send users to a vague other-device location."
+        "Mac Focus start must not claim Mac and iPhone from leftover unused premium handoff."
     )
 
     for ledger in [developmentStatus, designQA, mobbinReferences, physicalQA] {

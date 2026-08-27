@@ -46,21 +46,6 @@ let developmentStatus = try source("DEVELOPMENT_STATUS.md")
 let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-let heroStateTitle = try section(
-    macFocus,
-    from: "private var macHeroStateTitle: String",
-    to: "private var macHeroStateDetail: String"
-)
-let heroSubtitle = try section(
-    macFocus,
-    from: "private var heroSubtitle: String",
-    to: "private var macSharedListTone: ReFocusLinkMark.Tone"
-)
-let heroStateDetail = try section(
-    macFocus,
-    from: "private var macHeroStateDetail: String",
-    to: "private var macHeroProtectionTargetText: String"
-)
 let primaryActionTitle = try section(
     macFocus,
     from: "private var focusPrimaryActionTitle: String",
@@ -68,30 +53,16 @@ let primaryActionTitle = try section(
 )
 
 try require(
-        heroStateTitle.contains("if macWebsiteBlockingNeedsSetupForActiveSites { return \"Sites selected\" }") &&
-        heroStateTitle.range(of: "if macWebsiteBlockingNeedsSetupForActiveSites")!.lowerBound <
-            heroStateTitle.range(of: "return hasTimerProtectionTargets ? \"Start Focus\" : \"Choose what to block\"")!.lowerBound,
-    "Mac Focus inactive hero must show selected sites before any generic Start Focus fallback when saved sites cannot block on Mac."
+    macFocus.contains("FocusIdleView(") && macFocus.contains("FocusActiveView("),
+    "Mac Focus must mount the live idle and active instruments, not leftover hero titles."
 )
+try require(!macFocus.contains("private var macHeroStateTitle: String"), "Leftover unused Mac hero state title stays deleted.")
+try require(!macFocus.contains("private var heroSubtitle: String"), "Leftover unused Mac hero subtitle stays deleted.")
 
 try require(
-    heroSubtitle.contains("if macWebsiteBlockingNeedsSetupForActiveSites {\n            return macHeroProtectionTargetText\n        }") &&
-        heroSubtitle.range(of: "if macWebsiteBlockingNeedsSetupForActiveSites")!.lowerBound <
-            heroSubtitle.range(of: "return \"Saved sites on Mac and iPhone\"")!.lowerBound,
-    "Mac Focus subtitle must keep setup before shared-site readiness."
-)
-
-try require(
-    heroStateDetail.contains("return \"Chrome still opens.\"") &&
-        heroStateDetail.contains("return \"Turn on Mac before Focus can block sites.\""),
-    "Mac Focus setup-first detail must stay honest about Chrome and Mac before focus starts."
-)
-
-try require(
-    primaryActionTitle.contains("if needsMacWebsiteBlockingSetup && macBlockingNeedsSignedBuild {\n            return \"Set up Mac\"\n        }") &&
-        primaryActionTitle.contains("return isTurningOnMacBlocking ? \"Turning on\" : \"Turn on Mac\"") &&
-        primaryActionTitle.contains("return \"Start Focus\""),
-    "Mac Focus primary action must use setup labels before falling through to Start Focus."
+    primaryActionTitle.contains("return \"Turning on\"") &&
+        primaryActionTitle.contains("FocusStartRoutePlanner.startTitle(for: macStartRoute)"),
+    "Mac Focus primary action uses the live start-route title, with Turning on while the Mac filter is enabling."
 )
 
 let screenshotPaths = [

@@ -79,7 +79,7 @@ do {
     let firstRows = try section(
         settings,
         from: "private var connectedDevicesFirstViewportDeviceRows: some View",
-        to: "private var connectedDevicesShouldShowListChoicePreview: Bool"
+        to: "private var connectedDevicesFirstViewportAccessibilityLabel: String"
     )
     let accountRow = try section(
         settings,
@@ -114,8 +114,9 @@ do {
     try requireContains(accountRow, "Text(connectedDevicesSavedSitesAccountDetail)", "First viewport must use one plain detail line.")
     try requireContains(accountRow, "Text(connectedDevicesSavedSitesAccountStatus)", "First viewport must use one compact status.")
     try requireContains(accountMark, "WebsiteFaviconStack(", "Saved sites should use real site identity when available.")
-    try requireContains(accountDetail, #"return "Ready on Mac and iPhone.""#, "Ready account row must state the buyer outcome.")
-    try requireContains(accountDetail, #"return "Check \(connectedDevicesOtherDeviceLabel).""#, "Other-device state must avoid instruction chains.")
+    try requireContains(accountDetail, "BlockerIdentityHonestyPlanner.livePairDetail(", "Ready account row must name Mac and iPhone only after a catalog identity resolved.")
+    try requireContains(accountDetail, #"return "Saved on both.""#, "Ready account row must keep the claimed saved-on-both phrase for identity gating.")
+    try requireContains(accountDetail, #"return "Open ReFocus on \(connectedDevicesOtherDeviceLabel).""#, "Other-device state must name the device to open without an instruction chain.")
     try requireContains(subtitleSource, #"return "Add sites once.""#, "Empty state must point to the saved-sites action.")
     try requireContains(settings, #"return "Save on \(connectedDevicesCurrentDeviceNoun).""#, "Device setup copy must stay short and outcome-led.")
     try requireContains(settings, #"return "Saved on Mac and iPhone.""#, "Matched device rows must use a plain saved outcome.")

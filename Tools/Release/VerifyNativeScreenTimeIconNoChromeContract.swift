@@ -100,7 +100,7 @@ do {
     try requireOrder(
         brandIcon,
         [
-            "struct ReFocusPresetPackMark: View",
+            "struct ReFocusTargetMark: View",
             "struct ReFocusTabMark: View",
             "#if os(iOS)\nstruct ReFocusScreenTimeTargetIcon: View"
         ],

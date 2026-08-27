@@ -51,9 +51,10 @@ do {
 
     try require(
             paywall.contains("private var planHeaderRow: some View") &&
-            paywall.contains("struct PaywallSyncValueStrip: View") &&
-            paywall.contains("Text(valueText)") &&
-            paywall.contains("Add sites once. They appear on Mac and iPhone.") &&
+            !paywall.contains("struct PaywallSyncValueStrip") &&
+            !paywall.contains("Text(valueText)") &&
+            !paywall.contains("Add sites once. They appear on Mac and iPhone.") &&
+            paywall.contains("struct PaywallValueStepList: View") &&
             !paywall.contains("private func valueColumn(") &&
             !paywall.contains("private var annualPlanValueStrip: some View") &&
             !paywall.contains("private func annualPlanValuePill(_ title: String) -> some View") &&

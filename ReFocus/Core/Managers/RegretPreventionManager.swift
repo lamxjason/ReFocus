@@ -16,6 +16,12 @@ final class RegretPreventionManager: ObservableObject {
     /// Currently active protection (nil if none)
     @Published var activeProtection: ActiveProtection?
 
+    /// Last failed apply. A matching window is not On now.
+    @Published private(set) var lastApplyFailure: String?
+
+    /// Device Activity could not start this guard time.
+    @Published private(set) var lastBackgroundWhenFailure: String?
+
     /// Post-session protection end time (if active)
     @Published var postSessionEndTime: Date?
 
@@ -108,39 +114,6 @@ final class RegretPreventionManager: ObservableObject {
         checkProtection()
     }
 
-    /// Cancel post-session protection early
-    func cancelPostSessionProtection() {
-        postSessionEndTime = nil
-        checkProtection()
-    }
-
-    /// Request to bypass protection (returns whether bypass is allowed)
-    func requestBypass() -> BypassResult {
-        guard let protection = activeProtection else {
-            return .allowed
-        }
-
-        switch protection.reason {
-        case .timeWindow:
-            // Time windows cannot be bypassed without explicit unlock
-            return .blocked(message: protection.message)
-
-        case .postSession(let endTime):
-            let remaining = endTime.timeIntervalSinceNow
-            if remaining > 0 {
-                return .mustWait(remaining)
-            } else {
-                return .allowed
-            }
-        }
-    }
-
-    enum BypassResult: Equatable {
-        case allowed
-        case blocked(message: String)
-        case mustWait(TimeInterval)
-    }
-
     // MARK: - Protection Activation
 
     private func activateProtection(window: RegretWindow, reason: ActiveProtection.ProtectionReason) {
@@ -150,23 +123,29 @@ final class RegretPreventionManager: ObservableObject {
             reason: reason
         )
 
-        // Only update if different to avoid unnecessary updates
-        if activeProtection != newProtection {
-            activeProtection = newProtection
-            notifyBlockingActivated()
+        Task { @MainActor in
+            let applied = await BlockEnforcementManager.shared.activateRegretPrevention()
+            if applied {
+                lastApplyFailure = nil
+                if activeProtection != newProtection {
+                    activeProtection = newProtection
+                }
+                Log.Blocking.info("Regret prevention activated: \(newProtection.window.name)")
+            } else {
+                lastApplyFailure = ContextApplyHonestyPlanner.refusedGuardCopy
+                if activeProtection != nil {
+                    activeProtection = nil
+                }
+            }
         }
     }
 
     private func deactivateProtection() {
+        lastApplyFailure = nil
         if activeProtection != nil {
             activeProtection = nil
             notifyBlockingDeactivated()
         }
-    }
-
-    private func notifyBlockingActivated() {
-        BlockEnforcementManager.shared.activateRegretPrevention()
-        Log.Blocking.info("Regret prevention activated: \(activeProtection?.window.name ?? "unknown")")
     }
 
     private func notifyBlockingDeactivated() {
@@ -186,12 +165,7 @@ final class RegretPreventionManager: ObservableObject {
 
         // Initial check
         checkProtection()
-    }
-
-    /// Stop periodic checks (for testing)
-    func stopPeriodicCheck() {
-        checkTimer?.invalidate()
-        checkTimer = nil
+        syncGuardWindowsWithDeviceActivity()
     }
 
     // MARK: - Computed Properties
@@ -199,6 +173,13 @@ final class RegretPreventionManager: ObservableObject {
     /// Whether any protection is currently active
     var isProtectionActive: Bool {
         activeProtection != nil
+    }
+
+    /// Drop a leftover record when the store no longer owns this Guard.
+    func invalidateActiveProtection() {
+        guard activeProtection != nil else { return }
+        lastApplyFailure = ContextApplyHonestyPlanner.refusedGuardCopy
+        activeProtection = nil
     }
 
     /// Get formatted remaining time for post-session protection
@@ -227,6 +208,18 @@ final class RegretPreventionManager: ObservableObject {
             return protection.message
         }
 
+        if let lastApplyFailure {
+            return lastApplyFailure
+        }
+
+        if let lastBackgroundWhenFailure {
+            return lastBackgroundWhenFailure
+        }
+
+        #if os(macOS)
+        return MacBackgroundWhenPlanner.guardNeedsProcessCopy
+        #endif
+
         // Check upcoming windows
         let enabledCount = config.enabledWindows.count
         if enabledCount > 0 {
@@ -234,37 +227,6 @@ final class RegretPreventionManager: ObservableObject {
         }
 
         return "No guard times selected"
-    }
-
-    // MARK: - Window Management
-
-    /// Add a custom window
-    func addCustomWindow(name: String, startTime: TimeComponents, endTime: TimeComponents, message: String? = nil) {
-        let window = RegretWindow.custom(
-            name: name,
-            startTime: startTime,
-            endTime: endTime,
-            message: message
-        )
-        config.addWindow(window)
-    }
-
-    /// Toggle window enabled state
-    func toggleWindow(id: UUID) {
-        guard var window = config.windows.first(where: { $0.id == id }) else { return }
-        window.isEnabled.toggle()
-        config.updateWindow(window)
-        checkProtection()
-    }
-
-    /// Remove a custom window (built-in windows can be disabled but not removed)
-    func removeWindow(id: UUID) {
-        guard let window = config.windows.first(where: { $0.id == id }),
-              window.type == .custom
-        else { return }
-
-        config.removeWindow(id: id)
-        checkProtection()
     }
 
     // MARK: - Persistence
@@ -278,10 +240,55 @@ final class RegretPreventionManager: ObservableObject {
         return config
     }
 
+    private var suppressGuardBackgroundSync = false
+
     private func saveConfig() {
         if let data = try? JSONEncoder().encode(config) {
             UserDefaults.standard.set(data, forKey: configKey)
         }
+        if !suppressGuardBackgroundSync {
+            syncGuardWindowsWithDeviceActivity()
+        }
+    }
+
+    func syncGuardWindowsWithDeviceActivity() {
+        #if os(iOS)
+        if config.isEnabled {
+            let failed = DeviceActivityScheduler.shared.registerRegretWindows(
+                config.windows,
+                selectionTokens: SharedSelectionTokens(
+                    selection: BlockEnforcementManager.shared.localAppSelection.selection
+                )
+            )
+            if failed.isEmpty {
+                lastBackgroundWhenFailure = nil
+            } else {
+                lastBackgroundWhenFailure = DeviceActivityBudgetPlanner.guardBackgroundWhenFailedCopy
+                disableFailedGuardWindows(failed)
+            }
+        } else {
+            DeviceActivityScheduler.shared.unregisterRegretWindows()
+            lastBackgroundWhenFailure = nil
+        }
+        #endif
+    }
+
+    private func disableFailedGuardWindows(_ ids: [UUID]) {
+        var next = config
+        var changed = false
+        for id in ids {
+            guard var window = next.windows.first(where: { $0.id == id }), window.isEnabled else {
+                continue
+            }
+            window.isEnabled = false
+            next.updateWindow(window)
+            changed = true
+        }
+        guard changed else { return }
+        suppressGuardBackgroundSync = true
+        config = next
+        suppressGuardBackgroundSync = false
+        checkProtection()
     }
 
     /// Reset to defaults

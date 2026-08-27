@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Post-session review prompt - "What did you work on?" + "Was it worth it?"
+/// Post-session review — calm Opal saved record, not a reward or proof console.
 struct SessionReviewView: View {
     @StateObject private var reviewManager = SessionReviewManager.shared
     @Environment(\.dismiss) private var dismiss
@@ -55,8 +55,9 @@ struct SessionReviewView: View {
 
                         actionButtons
                     }
-                    .padding(DesignSystem.Spacing.lg)
-                    .frame(maxWidth: 620, alignment: .center)
+                    .padding(.horizontal, DesignSystem.Spacing.lg)
+                    .padding(.vertical, DesignSystem.Spacing.md)
+                    .frame(maxWidth: DesignSystem.Sizes.iOSFocusedMaxWidth, alignment: .center)
                     .frame(maxWidth: .infinity)
                 }
                 #if os(iOS)
@@ -76,74 +77,75 @@ struct SessionReviewView: View {
                 }
             }
         }
-        .preferredColorScheme(.light)
+        .preferredColorScheme(.dark)
         #if os(iOS)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .presentationBackground(DesignSystem.Colors.background)
         #endif
     }
 
-    // MARK: - Header
+    // MARK: - Header (Focus hero parity)
 
     private var completionCard: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg) {
-            HStack(alignment: .top, spacing: DesignSystem.Spacing.md) {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
-                    Text("Focus")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(DesignSystem.Colors.textTertiary)
-
-                    Text("Session saved")
-                        .font(.system(size: 28, weight: .semibold, design: .rounded))
-                        .foregroundStyle(DesignSystem.Colors.textPrimary)
-                        .lineLimit(2)
-                        .minimumScaleFactor(0.76)
-
-                    Text("Review your focus.")
-                        .font(DesignSystem.Typography.callout)
-                        .foregroundStyle(DesignSystem.Colors.textSecondary)
-                }
-
-                Spacer(minLength: DesignSystem.Spacing.md)
-
-                Image(systemName: "checkmark.seal.fill")
-                    .font(.system(size: 30, weight: .semibold))
-                    .foregroundStyle(DesignSystem.Colors.accent)
-                    .frame(width: 60, height: 60)
-                    .background {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                            .fill(DesignSystem.Colors.backgroundSubtle)
+        VStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
+            ZStack {
+                Circle()
+                    .fill(.ultraThinMaterial)
+                    .frame(width: 72, height: 72)
+                    .overlay {
+                        Circle()
+                            .fill(DesignSystem.Colors.backgroundCard.opacity(0.62))
                     }
                     .overlay {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
+                        Circle()
                             .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
                     }
+
+                Image(systemName: session?.wasCompleted == false ? "pause.fill" : "checkmark")
+                    .font(.system(size: 26, weight: .medium))
+                    .foregroundStyle(modeColor.opacity(0.92))
+            }
+
+            VStack(spacing: DesignSystem.Spacing.xs) {
+                Text("Focus")
+                    .font(DesignSystem.Typography.label)
+                    .foregroundStyle(DesignSystem.Colors.textTertiary)
+                    .tracking(1.2)
+                    .textCase(.uppercase)
+
+                Text(sessionDurationText)
+                    .font(DesignSystem.Typography.metric)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.78)
+
+                Text("Session saved")
+                    .font(DesignSystem.Typography.displayHeadline)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+                    .multilineTextAlignment(.center)
+
+                Text("Review your focus.")
+                    .font(DesignSystem.Typography.callout)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
             }
 
             HStack(spacing: DesignSystem.Spacing.sm) {
                 reviewMetric(icon: session?.wasCompleted == false ? "xmark.circle" : "checkmark.circle", title: completionMetricText)
-                reviewMetric(icon: "clock", title: sessionDurationText)
                 protectedTargetsMetric
             }
         }
+        .frame(maxWidth: .infinity)
         .padding(DesignSystem.Spacing.lg)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.xl)
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            DesignSystem.Colors.backgroundElevated,
-                            DesignSystem.Colors.background
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.xl)
-                .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
-        }
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.xl,
+            elevated: true,
+            shadowRadius: 18
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Session saved. \(sessionDurationText). Review your focus.")
     }
 
     // MARK: - Value Proof
@@ -152,8 +154,12 @@ struct SessionReviewView: View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             sectionHeader(
                 icon: "shield",
-                title: "Protected",
-                detail: "Sites and apps stayed out of the way."
+                title: SessionProtectionHonestyPlanner.reviewSectionTitle(
+                    countsAsProtected: reviewCountsAsProtected
+                ),
+                detail: SessionProtectionHonestyPlanner.reviewSectionDetail(
+                    countsAsProtected: reviewCountsAsProtected
+                )
             )
 
             HStack(spacing: DesignSystem.Spacing.sm) {
@@ -175,14 +181,16 @@ struct SessionReviewView: View {
                 }
             }
 
-            VStack(spacing: DesignSystem.Spacing.xs) {
+            VStack(spacing: 0) {
                 valueProofRow(
                     icon: "target",
                     title: session?.modeName ?? "Focus session",
                     detail: sessionOutcomeDetail,
                     status: session?.wasCompleted == false ? "Stopped" : "Complete",
-                    color: session?.wasCompleted == false ? DesignSystem.Colors.warning : DesignSystem.Colors.success
+                    color: session?.wasCompleted == false ? DesignSystem.Colors.caution : DesignSystem.Colors.textSecondary
                 )
+
+                valueProofDivider
 
                 valueProofRow(
                     icon: session?.isHardMode == true ? "lock.fill" : "lock.open",
@@ -191,17 +199,20 @@ struct SessionReviewView: View {
                         ? "Hard Mode was on."
                         : "Easy exit was available.",
                     status: session?.isHardMode == true ? "Locked" : "Flexible",
-                    color: session?.isHardMode == true ? DesignSystem.Colors.accent : DesignSystem.Colors.textMuted
+                    color: session?.isHardMode == true ? DesignSystem.Colors.caution : DesignSystem.Colors.textMuted
                 )
+
+                valueProofDivider
 
                 valueProofRow(
                     icon: "chart.bar",
                     title: "Activity",
                     detail: "Saved in Activity.",
                     status: "Saved",
-                    color: DesignSystem.Colors.success
+                    color: DesignSystem.Colors.textSecondary
                 )
             }
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
 
             if let session, !session.blockedWebsites.isEmpty {
                 FlowLayout(spacing: DesignSystem.Spacing.xs) {
@@ -215,17 +226,20 @@ struct SessionReviewView: View {
                             .foregroundStyle(DesignSystem.Colors.textMuted)
                             .padding(.horizontal, DesignSystem.Spacing.sm)
                             .padding(.vertical, DesignSystem.Spacing.xs)
-                            .background {
-                                Capsule()
-                                    .fill(DesignSystem.Colors.backgroundElevated)
-                            }
+                            .focusGlassCard(cornerRadius: DesignSystem.Radius.full)
                     }
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityLabel("Protected websites: \(session.blockedWebsites.prefix(6).joined(separator: ", "))")
+                .accessibilityLabel("\(SessionProtectionHonestyPlanner.reviewSectionTitle(countsAsProtected: reviewCountsAsProtected)) websites: \(session.blockedWebsites.prefix(6).joined(separator: ", "))")
             }
         }
         .reviewCard()
+    }
+
+    private var valueProofDivider: some View {
+        Divider()
+            .overlay(DesignSystem.Colors.border.opacity(0.45))
+            .padding(.leading, 48)
     }
 
     private var completionMetricText: String {
@@ -237,13 +251,20 @@ struct SessionReviewView: View {
         return session.formattedDuration
     }
 
+    private var reviewCountsAsProtected: Bool {
+        guard let session else { return false }
+        return SessionProtectionHonestyPlanner.countsAsProtected(.init(session))
+    }
+
     private var protectedTargetText: String {
-        guard let session else { return "Protected" }
-        let count = session.blockedAppCount + session.blockedWebsiteCount
-        if count == 0 {
-            return "No blockers"
+        guard let session else {
+            return SessionProtectionHonestyPlanner.reviewSectionTitle(countsAsProtected: false)
         }
-        return "\(count) protected"
+        return SessionProtectionHonestyPlanner.reviewTargetText(
+            countsAsProtected: reviewCountsAsProtected,
+            appCount: session.blockedAppCount,
+            websiteCount: session.blockedWebsiteCount
+        )
     }
 
     private var protectedWebsiteDomains: [String] {
@@ -258,21 +279,14 @@ struct SessionReviewView: View {
             protectedTargetMetricIcon
 
             Text(protectedTargetText)
-                .font(.system(size: 12, weight: .bold))
+                .font(DesignSystem.Typography.captionMedium)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
         .foregroundStyle(DesignSystem.Colors.textPrimary)
         .padding(.horizontal, DesignSystem.Spacing.sm)
         .frame(height: 34)
-        .background {
-            Capsule()
-                .fill(DesignSystem.Colors.backgroundSubtle)
-        }
-        .overlay {
-            Capsule()
-                .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.full)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(protectedTargetText). \(protectedWebsiteDomains.prefix(3).joined(separator: ", "))")
     }
@@ -315,14 +329,10 @@ struct SessionReviewView: View {
     @ViewBuilder
     private var protectedWebsiteReceiptIcon: some View {
         if protectedWebsiteDomains.isEmpty {
-            Image(systemName: "lock")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(DesignSystem.Colors.accent)
-                .frame(width: 26, height: 26)
-                .background {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(DesignSystem.Colors.accent.opacity(0.12))
-                }
+                Image(systemName: "lock")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .frame(width: 28, height: 28)
         } else {
             WebsiteFaviconStack(
                 domains: protectedWebsiteDomains,
@@ -352,38 +362,11 @@ struct SessionReviewView: View {
 
     private var runtimeProofReceiptSection: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            HStack(alignment: .center, spacing: DesignSystem.Spacing.sm) {
-                Image(systemName: "checkmark.circle")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(DesignSystem.Colors.success)
-                    .frame(width: 32, height: 32)
-                    .background {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.sm)
-                            .fill(DesignSystem.Colors.success.opacity(0.12))
-                    }
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Blocking check")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(DesignSystem.Colors.textPrimary)
-
-                    Text("Blocking check saved")
-                        .font(DesignSystem.Typography.caption)
-                        .foregroundStyle(DesignSystem.Colors.textTertiary)
-                }
-
-                Spacer(minLength: DesignSystem.Spacing.sm)
-
-                Text("Saved")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(DesignSystem.Colors.success)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 3)
-                    .background {
-                        Capsule()
-                            .fill(DesignSystem.Colors.success.opacity(0.12))
-                    }
-            }
+            sectionHeader(
+                icon: "checkmark.circle",
+                title: "Blocking check",
+                detail: "Blocking check saved"
+            )
 
             HStack(spacing: DesignSystem.Spacing.sm) {
                 proofReceiptMetric(title: "Check ID", value: proofReceiptID)
@@ -391,23 +374,29 @@ struct SessionReviewView: View {
                 proofReceiptMetric(title: "Targets", value: "\(session.map { $0.blockedAppCount + $0.blockedWebsiteCount } ?? 0)")
             }
 
-            VStack(spacing: DesignSystem.Spacing.xs) {
+            VStack(spacing: 0) {
                 proofReceiptRow(
                     icon: "calendar",
                     title: "Check window",
                     detail: proofReceiptWindowText,
                     status: session?.wasCompleted == false ? "Stopped" : "Complete",
-                    color: session?.wasCompleted == false ? DesignSystem.Colors.warning : DesignSystem.Colors.success
+                    color: session?.wasCompleted == false ? DesignSystem.Colors.caution : DesignSystem.Colors.textSecondary
                 )
 
+                valueProofDivider
+
                 proofReceiptRow(
-                    title: "Protected targets",
+                    title: SessionProtectionHonestyPlanner.reviewTargetsRowTitle(
+                        countsAsProtected: reviewCountsAsProtected
+                    ),
                     detail: proofProtectionScopeText,
                     status: protectedTargetText,
-                    color: DesignSystem.Colors.accent
+                    color: DesignSystem.Colors.textSecondary
                 ) {
                     protectedWebsiteReceiptIcon
                 }
+
+                valueProofDivider
 
                 proofReceiptRow(
                     icon: "laptopcomputer",
@@ -417,17 +406,18 @@ struct SessionReviewView: View {
                     color: DesignSystem.Colors.textMuted
                 )
             }
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
 
             runtimeProofReceiptActionRow
 
             HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
-                Image(systemName: "exclamationmark.triangle.fill")
+                Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(DesignSystem.Colors.warning)
+                    .foregroundStyle(DesignSystem.Colors.caution)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Test on Mac and iPhone")
-                        .font(.system(size: 11, weight: .semibold))
+                        .font(DesignSystem.Typography.captionMedium)
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
 
                     Text("Before ReFocus calls blocking complete, test it on a signed Mac and iPhone.")
@@ -437,10 +427,7 @@ struct SessionReviewView: View {
                 }
             }
             .padding(DesignSystem.Spacing.sm)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(DesignSystem.Colors.warning.opacity(0.10))
-            }
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
         }
         .reviewCard()
         .accessibilityElement(children: .combine)
@@ -499,7 +486,7 @@ struct SessionReviewView: View {
             "Status: Blocking check saved",
             "Check window: \(proofReceiptWindowText)",
             "Duration: \(proofDurationText)",
-            "Protected sites and apps: \(proofProtectionScopeText)",
+            "\(SessionProtectionHonestyPlanner.reviewTargetsRowTitle(countsAsProtected: reviewCountsAsProtected)): \(proofProtectionScopeText)",
             "Device: \(proofDeviceScopeText)",
             "Mac and iPhone test: still needed",
             "Test on a signed Mac and iPhone before claiming live Screen Time, Safari, or Network Filter blocking."
@@ -569,47 +556,33 @@ struct SessionReviewView: View {
         .padding(.horizontal, DesignSystem.Spacing.sm)
         .frame(maxWidth: .infinity)
         .frame(height: 36)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(tint.opacity(0.10))
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(tint.opacity(0.22), lineWidth: 1)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 
     private func proofReceiptMetric(title: String, value: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(title)
-                .font(.system(size: 9, weight: .bold))
+                .font(DesignSystem.Typography.label)
                 .foregroundStyle(DesignSystem.Colors.textTertiary)
                 .lineLimit(1)
 
             Text(value)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(DesignSystem.Typography.callout)
                 .foregroundStyle(DesignSystem.Colors.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.68)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DesignSystem.Spacing.sm)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundElevated)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 
     private func proofReceiptRow(icon: String, title: String, detail: String, status: String, color: Color) -> some View {
         proofReceiptRow(title: title, detail: detail, status: status, color: color) {
             Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(color)
-                .frame(width: 26, height: 26)
-                .background {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(color.opacity(0.12))
-                }
+                .frame(width: 28, height: 28)
         }
     }
 
@@ -623,33 +596,29 @@ struct SessionReviewView: View {
         HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
             icon()
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(DesignSystem.Typography.bodyMedium)
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.82)
 
                 Text(detail)
-                    .font(.system(size: 11))
+                    .font(DesignSystem.Typography.caption)
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer(minLength: DesignSystem.Spacing.xs)
+            Spacer(minLength: DesignSystem.Spacing.sm)
 
             Text(status)
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(color)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background {
-                    Capsule()
-                        .fill(color.opacity(0.12))
-                }
+                .font(DesignSystem.Typography.callout)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
+        .padding(.horizontal, DesignSystem.Spacing.md)
+        .padding(.vertical, 14)
     }
 
     private func valueProofMetric(icon: String, value: String, label: String) -> some View {
@@ -666,65 +635,54 @@ struct SessionReviewView: View {
         @ViewBuilder icon: () -> Icon
     ) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            icon()
+            HStack(spacing: 6) {
+                icon()
+                Text(label)
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+            }
 
             Text(value)
-                .font(.system(size: 16, weight: .bold, design: .rounded))
-                .foregroundStyle(DesignSystem.Colors.textPrimary)
+                .font(DesignSystem.Typography.subheadline)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
-
-            Text(label)
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(DesignSystem.Colors.textTertiary)
-                .lineLimit(1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DesignSystem.Spacing.sm)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundElevated)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 
     private func valueProofRow(icon: String, title: String, detail: String, status: String, color: Color) -> some View {
         HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
             Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(color)
-                .frame(width: 26, height: 26)
-                .background {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(color.opacity(0.12))
-                }
+                .frame(width: 28, height: 28)
 
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(DesignSystem.Typography.bodyMedium)
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.82)
 
                 Text(detail)
-                    .font(.system(size: 11))
+                    .font(DesignSystem.Typography.caption)
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer(minLength: DesignSystem.Spacing.xs)
+            Spacer(minLength: DesignSystem.Spacing.sm)
 
             Text(status)
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(color)
-                .padding(.horizontal, 7)
-                .padding(.vertical, 3)
-                .background {
-                    Capsule()
-                        .fill(color.opacity(0.12))
-                }
+                .font(DesignSystem.Typography.callout)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
+        .padding(.horizontal, DesignSystem.Spacing.md)
+        .padding(.vertical, 14)
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(title), \(status), \(detail)")
     }
@@ -741,14 +699,7 @@ struct SessionReviewView: View {
         .foregroundStyle(DesignSystem.Colors.textSecondary)
         .padding(.horizontal, DesignSystem.Spacing.sm)
         .padding(.vertical, DesignSystem.Spacing.xs)
-        .background {
-            Capsule()
-                .fill(DesignSystem.Colors.backgroundElevated)
-        }
-        .overlay {
-            Capsule()
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.full)
     }
 
     // MARK: - Work Description
@@ -768,18 +719,11 @@ struct SessionReviewView: View {
                 .lineLimit(2...4)
                 .focused($focusedField, equals: .work)
                 .submitLabel(.done)
-                .padding(DesignSystem.Spacing.lg)
-                .background {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                        .fill(DesignSystem.Colors.backgroundElevated)
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                        .strokeBorder(
-                            focusedField == .work ? modeColor.opacity(0.6) : DesignSystem.Colors.border,
-                            lineWidth: 1
-                        )
-                }
+                .padding(DesignSystem.Spacing.md)
+                .focusGlassCard(
+                    cornerRadius: DesignSystem.Radius.lg,
+                    selected: focusedField == .work
+                )
 
             if !canSaveReview {
                 HStack(spacing: DesignSystem.Spacing.xs) {
@@ -818,7 +762,7 @@ struct SessionReviewView: View {
                 Text(ratingDescription)
                     .font(DesignSystem.Typography.captionMedium)
             }
-            .foregroundStyle(ratingColor(for: selectedRating))
+            .foregroundStyle(DesignSystem.Colors.textSecondary)
         }
         .reviewCard()
     }
@@ -834,20 +778,11 @@ struct SessionReviewView: View {
         }
     }
 
-    private func ratingColor(for rating: Int) -> Color {
-        switch rating {
-        case 1, 2: return DesignSystem.Colors.destructive
-        case 3: return DesignSystem.Colors.warning
-        case 4, 5: return DesignSystem.Colors.success
-        default: return DesignSystem.Colors.textMuted
-        }
-    }
-
     private var ratingIcon: String {
         switch selectedRating {
-        case 1, 2: return "arrow.down.forward.circle.fill"
-        case 3: return "equal.circle.fill"
-        default: return "arrow.up.forward.circle.fill"
+        case 1, 2: return "arrow.down.forward.circle"
+        case 3: return "equal.circle"
+        default: return "arrow.up.forward.circle"
         }
     }
 
@@ -862,22 +797,23 @@ struct SessionReviewView: View {
         } label: {
             VStack(spacing: 6) {
                 Image(systemName: isFilled ? "star.fill" : "star")
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(size: 17, weight: .semibold))
 
                 Text("\(rating)")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
+                    .font(DesignSystem.Typography.captionMedium)
             }
-            .foregroundStyle(isSelected ? .white : (isFilled ? ratingColor(for: selectedRating) : DesignSystem.Colors.textTertiary))
+            .foregroundStyle(
+                isFilled
+                    ? DesignSystem.Colors.textPrimary
+                    : DesignSystem.Colors.textTertiary
+            )
             .frame(maxWidth: .infinity)
-            .frame(height: 58)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(isSelected ? ratingColor(for: selectedRating) : DesignSystem.Colors.backgroundElevated)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .strokeBorder(isSelected ? Color.clear : DesignSystem.Colors.border, lineWidth: 1)
-            }
+            .frame(height: 56)
+            .padding(.vertical, 2)
+            .focusGlassCard(
+                cornerRadius: DesignSystem.Radius.md,
+                selected: isSelected
+            )
         }
         .buttonStyle(.plain)
         .accessibilityLabel("Worth it rating \(rating)")
@@ -917,24 +853,18 @@ struct SessionReviewView: View {
         } label: {
             HStack(spacing: DesignSystem.Spacing.xxs) {
                 Image(systemName: tag.icon)
-                    .font(.system(size: 12))
+                    .font(.system(size: 12, weight: .semibold))
 
                 Text(tag.rawValue)
-                    .font(DesignSystem.Typography.caption)
+                    .font(DesignSystem.Typography.captionMedium)
             }
-            .foregroundStyle(isSelected ? .white : DesignSystem.Colors.textSecondary)
+            .foregroundStyle(isSelected ? DesignSystem.Colors.textPrimary : DesignSystem.Colors.textSecondary)
             .padding(.horizontal, DesignSystem.Spacing.sm)
             .padding(.vertical, DesignSystem.Spacing.xs)
-            .background {
-                Capsule()
-                    .fill(isSelected ? modeColor : DesignSystem.Colors.backgroundCard)
-            }
-            .overlay {
-                if !isSelected {
-                    Capsule()
-                        .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-                }
-            }
+            .focusGlassCard(
+                cornerRadius: DesignSystem.Radius.full,
+                selected: isSelected
+            )
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(tag.rawValue) tag")
@@ -958,17 +888,10 @@ struct SessionReviewView: View {
                 .lineLimit(3...6)
                 .focused($focusedField, equals: .notes)
                 .padding(DesignSystem.Spacing.md)
-                .background {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                        .fill(DesignSystem.Colors.backgroundElevated)
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                        .strokeBorder(
-                            focusedField == .notes ? modeColor.opacity(0.6) : DesignSystem.Colors.border,
-                            lineWidth: 1
-                        )
-                }
+                .focusGlassCard(
+                    cornerRadius: DesignSystem.Radius.lg,
+                    selected: focusedField == .notes
+                )
         }
         .reviewCard()
     }
@@ -979,16 +902,16 @@ struct SessionReviewView: View {
         VStack(spacing: DesignSystem.Spacing.md) {
             if !showingNotes {
                 Button {
-                    withAnimation {
+                    withAnimation(DesignSystem.Animation.standard) {
                         showingNotes = true
                     }
                 } label: {
                     HStack(spacing: DesignSystem.Spacing.xs) {
                         Image(systemName: "plus")
-                            .font(.system(size: 12))
+                            .font(.system(size: 12, weight: .semibold))
                         Text("Add notes")
                     }
-                    .font(DesignSystem.Typography.caption)
+                    .font(DesignSystem.Typography.captionMedium)
                     .foregroundStyle(DesignSystem.Colors.textTertiary)
                 }
                 .buttonStyle(.plain)
@@ -999,7 +922,7 @@ struct SessionReviewView: View {
             } label: {
                 HStack(spacing: DesignSystem.Spacing.xs) {
                     Image(systemName: canSaveReview ? "checkmark" : "lock")
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(size: 13, weight: .semibold))
 
                     Text(isRuntimeProofTestSession ? "Save summary" : "Save")
                 }
@@ -1008,8 +931,8 @@ struct SessionReviewView: View {
             .disabled(!canSaveReview)
             .opacity(canSaveReview ? 1 : 0.55)
         }
-        .padding(.top, DesignSystem.Spacing.md)
-        .padding(.bottom, DesignSystem.Spacing.xxl)
+        .padding(.top, DesignSystem.Spacing.sm)
+        .padding(.bottom, DesignSystem.Spacing.xl)
     }
 
     // MARK: - Components
@@ -1017,45 +940,38 @@ struct SessionReviewView: View {
     private func reviewMetric(icon: String, title: String) -> some View {
         HStack(spacing: DesignSystem.Spacing.xs) {
             Image(systemName: icon)
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(size: 12, weight: .semibold))
 
             Text(title)
-                .font(.system(size: 12, weight: .bold))
+                .font(DesignSystem.Typography.captionMedium)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
         .foregroundStyle(DesignSystem.Colors.textPrimary)
         .padding(.horizontal, DesignSystem.Spacing.sm)
         .frame(height: 34)
-        .background {
-            Capsule()
-                .fill(DesignSystem.Colors.backgroundSubtle)
-        }
-        .overlay {
-            Capsule()
-                .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.full)
     }
 
     private func sectionHeader(icon: String, title: String, detail: String) -> some View {
-        HStack(spacing: DesignSystem.Spacing.sm) {
+        HStack(alignment: .center, spacing: DesignSystem.Spacing.sm) {
             Image(systemName: icon)
-                .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(modeColor)
-                .frame(width: 30, height: 30)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(modeColor.opacity(0.92))
+                .frame(width: 28, height: 28)
                 .background {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.sm)
+                    RoundedRectangle(cornerRadius: DesignSystem.Radius.sm, style: .continuous)
                         .fill(modeColor.opacity(0.12))
                 }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(DesignSystem.Typography.bodyMedium)
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
 
                 Text(detail)
                     .font(DesignSystem.Typography.caption)
-                    .foregroundStyle(DesignSystem.Colors.textTertiary)
+                    .foregroundStyle(DesignSystem.Colors.textMuted)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -1144,13 +1060,10 @@ private extension View {
     func reviewCard() -> some View {
         self
             .padding(DesignSystem.Spacing.lg)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.xl)
-                    .fill(DesignSystem.Colors.backgroundCard)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.xl)
-                    .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-            }
+            .focusGlassCard(
+                cornerRadius: DesignSystem.Radius.xl,
+                elevated: false,
+                shadowRadius: 12
+            )
     }
 }

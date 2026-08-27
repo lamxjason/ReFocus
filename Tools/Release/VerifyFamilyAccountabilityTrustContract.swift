@@ -48,6 +48,31 @@ do {
         "FamilyManager must fail-close family group creation behind verified Premium."
     )
 
+    let familyGroup = try source("ReFocus/Core/Models/FamilyGroup.swift")
+    let design = try source("DESIGN.md")
+
+    try require(
+        !familyManager.contains("func removeMember") &&
+            familyManager.contains("func joinFamilyByCode") &&
+            familyManager.contains("func leaveFamily") &&
+            familyManager.contains("func fetchFamilyGroup") &&
+            familyManager.contains("func requestLock"),
+        "Leftover unused FamilyManager.removeMember stays deleted. Live Family join / leave / fetchFamilyGroup / requestLock stay."
+    )
+
+    try require(
+        familyGroup.contains("var memberCount: Int") &&
+            familyGroup.contains("var availableSlots: Int") &&
+            familyGroup.contains("static let maxMembers"),
+        "Live Family memberCount / maxMembers / availableSlots stay."
+    )
+
+    try require(
+        design.contains("Leftover unused `FamilyManager.removeMember` stays deleted") &&
+            design.contains("Live Family `memberCount` / `join` stay"),
+        "DESIGN.md must lock leftover unused FamilyManager.removeMember stays deleted. Live Family memberCount / join stay."
+    )
+
     try require(
         familyPlan.contains("@StateObject private var premiumManager = PremiumManager.shared") &&
             familyPlan.contains("@State private var showingPaywall = false") &&

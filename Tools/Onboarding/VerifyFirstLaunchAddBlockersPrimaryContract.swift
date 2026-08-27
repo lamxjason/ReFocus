@@ -53,37 +53,22 @@ let focus = try source("ReFocus/Features/Timer/FocusSessionView.swift")
 let designQA = try source("DESIGN_QA.md")
 let developmentStatus = try source("DEVELOPMENT_STATUS.md")
 let mobbinReferences = try source("MOBBIN_REFERENCES.md")
-let setupHero = try section(focus, from: "private var focusSetupHeroCard: some View", to: "private var focusHeroSurface")
 let addBlockersSummary = try section(focus, from: "private var policySummary: some View", to: "private var appPolicySection: some View")
 
 try require(
-    focus.contains("private var shouldShowAddBlockersPrimary: Bool") &&
-        focus.contains("viewMode == .timer && !isTimerActive && !hasTimerProtectionTargets"),
-    "Focus first launch must detect the empty blocker state before choosing the primary action."
+    focus.contains("FocusStartRoutePlanner.route(") &&
+        focus.contains("isTimerIdle: !isTimerActive") &&
+        focus.contains("hasWebsiteTargets: !activeSessionWebsiteDomains.isEmpty"),
+    "Focus first launch must detect the empty blocker state through the live start route."
 )
 
 try require(
-    focus.contains("private var focusStartActionTitle: String") &&
-        focus.contains("title: focusStartActionTitle") &&
-        focus.contains("if shouldShowAddBlockersPrimary") &&
+    focus.contains("FocusStartRoutePlanner.route(") &&
+        focus.contains("iPhoneFocusStartActionTitle") &&
         focus.contains("openQuickBlockEditor()") &&
-        focus.contains("else if needsSafariWebsiteBlockingSetup") &&
-        focus.contains("startFocusSession()"),
-    "The Focus primary button must route empty setup first, local blocker setup second, and only then start a session."
-)
-
-let actionButton = try section(focus, from: "private var actionButton: some View", to: "private var strictModeActionButton: some View")
-try requireOrder(
-    actionButton,
-    "if shouldShowAddBlockersPrimary",
-    "else if needsSafariWebsiteBlockingSetup",
-    "The empty Focus state must open Add Blockers before any local website-blocker setup branch."
-)
-try requireOrder(
-    actionButton,
-    "else if needsSafariWebsiteBlockingSetup",
-    "startFocusSession()",
-    "Focus must finish the local blocker setup gate before Start Focus can run."
+        focus.contains("startFocusSession(") &&
+        focus.contains("FocusStartRoutePlanner.mayStartSession(for: focusStartRoute)"),
+    "Focus start must route empty setup and permission repair before a session can run."
 )
 
 try require(
@@ -98,7 +83,9 @@ try require(
         focus.contains("private var hasQuickBlockTargets: Bool") &&
         focus.contains(".navigationTitle(hasQuickBlockTargets ? \"Edit Blocks\" : \"Choose Blocks\")") &&
         !focus.contains("Text(\"BLOCKERS\")") &&
-        focus.contains("Text(editedMode.isStrictMode ? \"Hard mode is on.\" : \"Choose apps and sites.\")") &&
+        focus.contains("Text(\"Choose apps and sites.\")") &&
+        !focus.contains("Hard mode is on.") &&
+        !focus.contains("editedMode.isStrictMode") &&
         focus.contains("metricPill(count: localScreenTimeTargetCount, title: \"apps\")") &&
         focus.contains("quickBlockAppMetricIcon") &&
         focus.contains("quickBlockAppHeaderIcon") &&
@@ -110,11 +97,11 @@ try require(
         focus.contains("Text(localScreenTimeTargetCount > 0 ? \"Change apps\" : \"Choose apps\")") &&
         focus.contains("Text(localScreenTimeTargetCount > 0 ? \"\\(localScreenTimeTargetCount) selected. Deselect below.\" : \"Only iPhone.\")") &&
         focus.contains("title: \"Sites\"") &&
-        focus.contains("detail: \"Mac and iPhone.\"") &&
+        focus.contains("detail: \"Add sites for this routine.\"") &&
+        !focus.contains("detail: \"Mac and iPhone.\"") &&
         !focus.contains("Text(\"Synced domain\")") &&
         !focus.contains("Text(\"Add websites once for Mac and iPhone. Apps are separate on each device.\")") &&
-        addBlockersSummary.contains("DesignSystem.Colors.backgroundCard") &&
-        addBlockersSummary.contains("DesignSystem.Colors.borderSubtle") &&
+        !addBlockersSummary.contains("focusGlassCard") &&
         addBlockersSummary.contains("DesignSystem.Colors.textPrimary") &&
         !addBlockersSummary.contains("LinearGradient") &&
         !addBlockersSummary.contains("Image(systemName: \"lock\")") &&
@@ -128,35 +115,27 @@ try require(
 )
 
 try require(
-    focus.contains("shouldShowAddBlockersPrimary ? \"Next\" : \"Set\"") &&
-        focus.contains("return \"Choose what to block.\"") &&
-        focus.contains("return \"\\(compactDuration(selectedDuration)) session.\"") &&
-        focus.contains("return \"Start Focus\""),
+    focus.contains("FocusStartRoutePlanner.startTitle(for: focusStartRoute)") &&
+        focus.contains("iPhoneFocusStartActionTitle") &&
+        focus.contains("case .chooseBlocks:"),
     "Focus must keep simple start copy after setup while making the empty first launch setup-led."
 )
 
-let timerBelowRingContent = try section(
-    focus,
-    from: "private var timerBelowRingContent: some View",
-    to: "    // MARK: - Schedule Below Ring Content"
-)
 try require(
-    timerBelowRingContent.contains("if isTimerActive") &&
-        timerBelowRingContent.contains("blockingPreview") &&
-        !timerBelowRingContent.contains("modeSelector") &&
+    focus.contains("FocusIdleView(") &&
+        focus.contains("FocusActiveView(") &&
+        !focus.contains("private var timerBelowRingContent: some View") &&
         !focus.contains("modeSelector\n                sessionPreflightPanel"),
-    "The empty and prepared first viewport must avoid duplicate lower blocklist, mode grid, and preflight panels under the floating tab bar."
+    "The empty and prepared first viewport must stay the live instrument, not leftover lower dashboards."
 )
 
 try require(
-    !setupHero.contains("ReFocusHeroObject(size: 108, isActive: false)") &&
-        setupHero.contains("Text(remainingTimeString)") &&
-        setupHero.contains("Text(focusHeroLine)") &&
-        setupHero.contains("actionButton") &&
-        !setupHero.contains("focusSetupWebsiteListRow") &&
-        !setupHero.contains("Text(\"Websites\")") &&
-        !setupHero.contains("subtitle: \"Add sites here. Open Mac for the same list.\""),
-    "The empty Focus first viewport must stay simple: one timer line, one setup line, one action, no decorative center object, and no cross-device tutorial row."
+    focus.contains("FocusIdleView(") &&
+        focus.contains("iPhoneFocusStartActionTitle") &&
+        !focus.contains("ReFocusHeroObject(size: 108, isActive: false)") &&
+        !focus.contains("Text(focusHeroLine)") &&
+        !focus.contains("subtitle: \"Add sites here. Open Mac for the same list.\""),
+    "The empty Focus first viewport must stay the live idle instrument, not leftover hero chrome."
 )
 
 try require(

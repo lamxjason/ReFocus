@@ -58,11 +58,11 @@ func section(_ source: String, from start: String, to end: String) throws -> Str
 func run() throws {
     let focus = try source("ReFocus/Features/Timer/FocusSessionView.swift")
     let brandIcon = try source("ReFocus/DesignSystem/ReFocusBrandIcon.swift")
+    let designSystem = try source("ReFocus/DesignSystem/DesignSystem.swift")
     let contentView = try source("ReFocus/App/ContentView.swift")
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let designQA = try source("DESIGN_QA.md")
     let developmentStatus = try source("DEVELOPMENT_STATUS.md")
-    let setupHero = try section(focus, from: "private var focusSetupHeroCard: some View", to: "private var focusHeroSurface")
     let rejectedReferenceTerms = ["water" + "llama", "wter" + "llama"]
 
     func containsRejectedReference(_ source: String) -> Bool {
@@ -71,90 +71,54 @@ func run() throws {
     }
 
     try require(
-        focus.contains("private var focusSurfaceAccent: Color") &&
-            focus.contains("isSoftSetupState ? DesignSystem.Colors.brand : modeColor") &&
-            focus.contains("private var isSoftSetupState: Bool") &&
-            focus.contains("viewMode == .timer && !isTimerActive && !hasTimerProtectionTargets"),
-        "FocusSessionView must separate soft first-run setup color from the selected mode color."
+        focus.contains("FocusIdleView(") &&
+            focus.contains("FocusActiveView(") &&
+            !focus.contains("private var isSoftSetupState: Bool") &&
+            !focus.contains("private var focusHeroLine: String"),
+        "Focus start must use the live idle surface, not leftover soft-setup hero color."
     )
 
     try require(
-        !focus.contains("ReFocusHeroObject(size: isTimerActive ? 112 : 104, isActive: isTimerActive)") &&
-            !focus.contains("ReFocusHeroObject(size: 108, isActive: false)") &&
-            focus.contains("private var focusHeroLine: String") &&
-            focus.contains("return \"Choose what to block.\"") &&
-            !focus.contains("return \"No blocks yet.\"") &&
+        !focus.contains("ReFocusHeroObject(") &&
+            !brandIcon.contains("struct ReFocusHeroObject") &&
             !focus.contains("return \"All set to start.\"") &&
-            focus.contains("private var focusActiveProtectionLine: String") &&
-            focus.contains("private var focusSelectedProtectionLine: String") &&
-            focus.contains("\"Timer running. Nothing is blocked.\"") &&
-            focus.contains("return \"Choose what to block.\"") &&
-            focus.contains("return \"\\(focusHeroProtectionTargetText) selected.\"") &&
-            focus.contains("private var focusProtectionSummaryRow: some View") &&
-            brandIcon.contains("struct ReFocusHeroObject: View") &&
-            focus.contains("ReFocusFocusGlyph(kind: glyph, color: color, size: 28)") &&
-            focus.contains("glyph: .sync") &&
-            focus.contains("color: syncStatusColor") &&
-            focus.contains(".fill(focusHeroSurface)") &&
-            focus.contains("DesignSystem.Colors.focusSurfaceGradient") &&
-            focus.contains(".strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)") &&
-            focus.contains(".fill(focusSurfaceAccent)") &&
-            !focus.contains(".fill(isTimerActive ? modeColor : focusSurfaceAccent)"),
-        "The empty Focus first viewport must read as a single timer-led hero with no decorative center icon, no mode-color inheritance, and no setup-row clutter."
+            focus.contains("FocusBlockersRowPlanner.row("),
+        "The empty Focus first viewport must stay the live instrument, with leftover decorative hero chrome gone."
     )
 
     try require(
-            focus.contains("if shouldShowEmptyScheduleSetup {\n            scheduleSetupHeroCard\n        } else if isSoftSetupState {\n            focusSetupHeroCard\n        } else {\n            focusSessionHeroCard") &&
-            setupHero.contains("Text(\"Nothing selected\")") &&
-            !setupHero.contains("ReFocusHeroObject(size: 108, isActive: false)") &&
-            setupHero.contains("Text(remainingTimeString)") &&
-            setupHero.contains("Text(focusHeroLine)") &&
-            setupHero.contains("actionButton") &&
-            !setupHero.contains("focusSetupWebsiteListRow") &&
-            !setupHero.contains("Text(\"Websites\")") &&
-            !setupHero.contains("ReFocusTogetherSetupCard(") &&
-            !setupHero.contains("title: \"Same sites on both\"") &&
-            !setupHero.contains("focusMetricStrip") &&
-            !setupHero.contains("compactPreflightStrip"),
-        "The empty Focus first viewport must be a timer-style setup hero with one action and no decorative center object, tutorial card, setup row, or full metric dashboard."
+        focus.contains("FocusIdleView(") &&
+            !focus.contains("ReFocusTogetherSetupCard(") &&
+            !designSystem.contains("struct ReFocusTogetherSetupCard") &&
+            !focus.contains("title: \"Same sites on both\"") &&
+            !focus.contains("focusMetricStrip") &&
+            !focus.contains("compactPreflightStrip"),
+        "The empty Focus first viewport must not remount leftover tutorial, metric, or preflight chrome."
     )
 
     try require(
-        focus.contains("case setup") &&
-            focus.contains("return DesignSystem.Colors.brand") &&
-            focus.contains("status: .setup") &&
-            focus.contains("Saved sites on Mac and iPhone.") &&
-            focus.contains("Sign in for saved sites on Mac.") &&
-            focus.contains("Add sites for Focus.") &&
+        focus.contains("FocusIdleView(") &&
+            focus.contains("FocusBlockersRowPlanner.row(") &&
+            focus.contains("FocusStartRoutePlanner.startTitle(for: focusStartRoute)") &&
+            !focus.contains("Saved sites on Mac and iPhone.") &&
+            !focus.contains("Sign in for saved sites on Mac.") &&
             !focus.contains("Add sites once. They stay available on Mac and iPhone.") &&
-            focus.contains("Choose iPhone apps or shared websites before starting.") &&
-            focus.contains("detail: \"\\(websiteCount) site\\(websiteCount == 1 ? \"\" : \"s\") saved.\"") &&
-            focus.contains("private var localDeviceStatusTitle: String") &&
-            focus.contains("if !premiumManager.isPremium { return \"Saved sites\" }") &&
+            !focus.contains("private var pairedDeviceStatusTitle: String") &&
+            !focus.contains("private var sessionPreflightRows: [SessionPreflightRow]") &&
             !focus.contains("if !premiumManager.isPremium { return \"Local\" }") &&
             !focus.contains("Text(\"One blocklist. Every device.\")"),
-        "First-run setup rows must use setup status and plain user copy, not warning-row copy."
+        "Live Start must not remount leftover preflight rows that claim Mac and iPhone from saved sites or Premium."
     )
 
     try require(
-        focus.contains("private var preflightNeedsRepair: Bool") &&
-            focus.contains("private var preflightStripGlyphKind: ReFocusFocusGlyph.Kind") &&
-            focus.contains("return preflightNeedsRepair ? .repair : .setup") &&
-            focus.contains("&& preflightNeedsRepair") &&
-            focus.contains("Sites saved here") &&
-            focus.contains("Retry so \\(pairedDeviceStatusTitle) gets the same sites.") &&
-            !focus.contains("Websites did not save") &&
-            focus.contains("Saved sites differ") &&
-            focus.contains("Session Lock needs yearly plan"),
-        "Warning color and repair glyph must be reserved for repair states, while ordinary setup stays branded and soft."
-    )
-
-    try require(
-        focus.contains("if !supabaseManager.isAuthenticated { return DesignSystem.Colors.brand }") &&
-            focus.contains("if websiteSyncManager.hasPendingWebsiteSync || syncCoordinator.syncStatus == .connecting { return DesignSystem.Colors.info }") &&
-            focus.contains("if syncCoordinator.syncStatus == .synced { return DesignSystem.Colors.textSecondary }") &&
-            focus.contains("return DesignSystem.Colors.textSecondary"),
-        "Focus sync status must use brand color for setup, proof color only while saving, warning for repair, and neutral color for normal synced states."
+        focus.contains("FocusStartRoutePlanner.route(") &&
+            focus.contains("case .turnOnSafari:") &&
+            focus.contains("openSafariWebsiteBlockingSetup()") &&
+            !focus.contains("private var preflightNeedsRepair: Bool") &&
+            !focus.contains("private var compactPreflightStrip: some View") &&
+            !focus.contains("Sites saved here") &&
+            !focus.contains("Websites did not save"),
+        "Safari and other pipe repair belong on the live start route, not leftover preflight notice chrome."
     )
 
     try require(

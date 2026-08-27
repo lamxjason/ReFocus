@@ -60,8 +60,9 @@ try require(
         settings.contains("return \"Copy steps\"") &&
         settings.contains("\"Copy steps\"") &&
         settings.contains("\"Share steps\"") &&
-        settings.contains("\"Not proven until tested on signed Mac and iPhone\""),
-    "Protection check must expose a friendly visible test-once checklist with direct copy/share actions and honest unproven-state copy."
+        !settings.contains("runtimeProofUnprovenCopy") &&
+        !settings.contains("\"Not proven until tested on signed Mac and iPhone\""),
+    "Protection check must expose a friendly visible test-once checklist with direct copy/share actions. Leftover unused unproven-state copy stays deleted."
 )
 
 try require(

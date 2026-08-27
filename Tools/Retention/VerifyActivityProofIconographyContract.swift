@@ -67,20 +67,20 @@ try require(
 )
 
 try require(
-    designSystem.contains("static let background = Color(hex: \"F6F7FB\")") &&
-        designSystem.contains("static let backgroundElevated = Color(hex: \"FFFFFF\")") &&
-        designSystem.contains("static let brand = Color(hex: \"101114\")") &&
-        designSystem.contains("static let accent = Color(hex: \"101114\")") &&
-        designSystem.contains("static let info = Color(hex: \"626874\")") &&
-        designSystem.contains("static let pearSignal = brand") &&
-        designSystem.contains("static let tideSignal = info") &&
+    designSystem.contains("static let background = Color(hex: \"0B0C0F\")") &&
+        designSystem.contains("static let backgroundElevated = Color(hex: \"16171C\")") &&
+        designSystem.contains("static let brand = Color(hex: \"F2F3F7\")") &&
+        designSystem.contains("static let accent = Color(hex: \"F2F3F7\")") &&
+        designSystem.contains("static let info = Color(hex: \"8B919E\")") &&
+        !designSystem.contains("static let pearSignal") &&
+        !designSystem.contains("static let tideSignal") &&
+        !designSystem.contains("static let inkLine") &&
         designSystem.contains("static let sunSignal") &&
         designSystem.contains("static let roseSignal") &&
-        designSystem.contains("static let inkLine") &&
-        designSystem.contains("Paper, ink actions, and quiet steel attention states. Red is reserved for destructive moments.") &&
-        designSystem.contains("Backgrounds - neutral paper, deliberately not green, olive, cream, or slate.") &&
-        designSystem.contains("ink is action/selection, steel is reserved for sync/proof"),
-    "DesignSystem must keep the paper, ink-action, and steel-proof ReFocus palette instead of generic status-color chrome."
+        designSystem.contains("Quiet, focused, and ownable — a blocker that feels like a calm place.") &&
+        designSystem.contains("Dark calm shell, light actions, quiet steel attention states.") &&
+        designSystem.contains("Steel stays reserved for sync/proof"),
+    "DesignSystem must keep the dark calm shell, light-action, and steel-proof ReFocus palette instead of generic status-color chrome."
 )
 
 try require(

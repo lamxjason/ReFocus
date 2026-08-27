@@ -46,62 +46,23 @@ do {
 
     try requireContains(
         macFocus,
-        "subtitle: \"Saved sites on Mac and iPhone.\"",
-        "Mac Focus setup card must use the current saved-sites paid promise."
+        "FocusIdleView(",
+        "Mac Focus start must stay the live idle instrument."
     )
-
     try requireContains(
         macFocus,
-        "if websiteSyncManager.blockedWebsites.isEmpty { return \"Add sites for Focus.\" }",
-        "Mac Focus empty saved-site detail must use the current Opal/Calm action copy."
+        "FocusStartRoutePlanner.startTitle(for: macStartRoute)",
+        "Mac Focus start must use the live start-route title."
     )
-
-    try requireContains(
+    try requireNotContains(
         macFocus,
-        "websiteSyncManager.blockedWebsites.isEmpty ? \"Add\"",
-        "Mac Focus saved-site status must use a short row status, not a second CTA phrase."
+        "Saved sites on Mac and iPhone.",
+        "Mac Focus start must not claim Mac and iPhone from leftover unused setup chrome."
     )
-
-    try requireContains(
-        macFocus,
-        "if deviceRegistry.hasRecentWebsitePolicyMatch { return \"Saved\" }",
-        "Mac Focus paired-device status must say Saved instead of vague ready/seen copy."
-    )
-
-    try requireContains(
-        macFocus,
-        "if websiteSyncManager.blockedWebsites.isEmpty { return \"Add sites\" }",
-        "Mac Focus primary action must keep sentence-case Add sites."
-    )
-
-    try requireContains(
-        macFocus,
-        "detail: activeBlockedAppCount > 0 ? \"Apps only.\" : \"Add saved sites.\"",
-        "Mac Focus preflight must use the shorter sites noun."
-    )
-
-    try requireContains(
-        macFocus,
-        "\"Add saved sites.\"",
-        "Mac Focus empty website preflight must use the same site-first model."
-    )
-
-    try requireContains(
-        macFocus,
-        "\"iPhone is set up. Add saved sites for Mac and iPhone.\"",
-        "Mac Focus iPhone-ready empty state must keep the same site-first model."
-    )
-
-    try requireContains(
+    try requireNotContains(
         macFocus,
         "return \"Saved on Mac and iPhone. Focus is off.\"",
-        "Mac Focus helper copy must separate the saved-sites state from local Focus state."
-    )
-
-    try requireContains(
-        macFocus,
-        ": \"\\(siteText). Saved sites on Mac and iPhone.\"",
-        "Mac Focus protection summary must use the plain sites noun."
+        "Mac Focus start must not claim Mac and iPhone from leftover unused helper copy."
     )
 
     for stale in [

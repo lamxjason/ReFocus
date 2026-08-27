@@ -31,23 +31,28 @@ final class SyncCoordinator: ObservableObject {
 
     private init() {
         // Paid sync requires both a signed-in account and an active subscription.
-        Publishers.CombineLatest(
+        Publishers.CombineLatest3(
             supabase.$isAuthenticated.removeDuplicates(),
-            premium.$isPremium.removeDuplicates()
+            premium.$hasServerConfirmedPremiumAccess.removeDuplicates(),
+            supabase.$currentUserId.removeDuplicates()
         )
-            .sink { [weak self] isAuthenticated, isPremium in
+            .sink { [weak self] _, _, _ in
                 self?.syncTask?.cancel()
                 self?.syncTask = Task { @MainActor in
-                    if self?.canSyncNow(authenticated: isAuthenticated, premium: isPremium) == true {
+                    guard let self else { return }
+                    switch self.currentAccessScope {
+                    case .paid:
                         do {
-                            try await self?.subscribeAll()
+                            try await self.subscribeAll()
                         } catch {
                             Log.Sync.error("Paid sync subscription error", error: error)
-                            self?.syncStatus = .error
-                            self?.isFullySynced = false
+                            self.syncStatus = .error
+                            self.isFullySynced = false
                         }
-                    } else {
-                        await self?.unsubscribeAll(cancelActiveTask: false)
+                    case .activeSessionCleanup:
+                        await self.subscribeForActiveSessionCleanup()
+                    case .none:
+                        await self.unsubscribeAll(cancelActiveTask: false)
                     }
                 }
             }
@@ -130,6 +135,32 @@ final class SyncCoordinator: ObservableObject {
         Log.Sync.info("All managers unsubscribed")
     }
 
+    /// Drop paid saved-data sync while retaining the two narrowly scoped
+    /// channels needed to receive an authoritative session stop and publish
+    /// the final enforcement-clear receipt after an entitlement lapse.
+    private func subscribeForActiveSessionCleanup() async {
+        await WebsiteSyncManager.shared.unsubscribe()
+        await FocusModeSyncManager.shared.unsubscribe()
+        await ScheduleSyncManager.shared.unsubscribe()
+        await UserSettingsSyncManager.shared.unsubscribe()
+        await UserStatsSyncManager.shared.unsubscribe()
+        await AccountabilityManager.shared.unsubscribe()
+        await DeviceRegistryManager.shared.unsubscribe()
+
+        do {
+            try await TimerSyncManager.shared.subscribeForActiveSessionCleanup()
+            try await EnforcementReceiptManager.shared
+                .subscribeForActiveSessionCleanup()
+            syncStatus = .disconnected
+            isFullySynced = false
+            Log.Sync.info("Retaining active-session cleanup sync after Premium lapse")
+        } catch {
+            Log.Sync.error("Active-session cleanup subscription error", error: error)
+            syncStatus = .error
+            isFullySynced = false
+        }
+    }
+
     // MARK: - Manual Sync
 
     /// Prepare this signed-in device for paid cross-device sync.
@@ -170,21 +201,66 @@ final class SyncCoordinator: ObservableObject {
 
     /// Force refresh all synced data
     func refreshAll() async {
-        guard supabase.isAuthenticated, premium.isPremium else { return }
+        guard supabase.isAuthenticated, premium.canUsePremiumSync else { return }
 
-        // Refresh stats (calculated server-side)
-        await UserStatsSyncManager.shared.refresh()
-        try? await DeviceRegistryManager.shared.registerCurrentDevice()
-        // Replay offline mutations and pull latest cloud truth.
-        try? await WebsiteSyncManager.shared.retryPendingWebsiteMutations()
-        try? await WebsiteSyncManager.shared.fetchWebsites()
-        try? await FocusModeSyncManager.shared.retryPendingModeMutations()
-        try? await FocusModeSyncManager.shared.fetchModes()
-        try? await ScheduleSyncManager.shared.retryPendingScheduleMutations()
-        try? await ScheduleSyncManager.shared.fetchSchedules()
-        try? await TimerSyncManager.shared.fetchCurrentState()
-        try? await UserSettingsSyncManager.shared.fetchSettings()
-        await FocusSessionSyncManager.shared.fetchAllSessions()
+        for step in SyncRefreshPlanner.foregroundSteps {
+            switch step {
+            case .refreshStats:
+                await UserStatsSyncManager.shared.refresh()
+            case .registerDevice:
+                try? await DeviceRegistryManager.shared.registerCurrentDevice()
+            case .fetchWebsites:
+                try? await WebsiteSyncManager.shared.fetchWebsites()
+            case .retryWebsiteMutations:
+                try? await WebsiteSyncManager.shared.retryPendingWebsiteMutations()
+            case .fetchModes:
+                try? await FocusModeSyncManager.shared.fetchModes()
+            case .retryModeMutations:
+                try? await FocusModeSyncManager.shared.retryPendingModeMutations()
+            case .fetchSchedules:
+                try? await ScheduleSyncManager.shared.fetchSchedules()
+            case .retryScheduleMutations:
+                try? await ScheduleSyncManager.shared.retryPendingScheduleMutations()
+            case .fetchTimer:
+                try? await TimerSyncManager.shared.fetchCurrentState()
+            case .fetchSettings:
+                try? await UserSettingsSyncManager.shared.fetchSettings()
+            case .fetchSessions:
+                await FocusSessionSyncManager.shared.fetchAllSessions()
+            }
+        }
+    }
+
+    /// Reconcile after the app returns to the foreground.
+    ///
+    /// Pull and replay first, then ask each manager to ensure exactly one
+    /// account-scoped realtime subscription remains attached.
+    func recoverAfterForeground() async {
+        switch currentAccessScope {
+        case .activeSessionCleanup:
+            await subscribeForActiveSessionCleanup()
+            return
+        case .none:
+            await unsubscribeAll(cancelActiveTask: false)
+            return
+        case .paid:
+            break
+        }
+
+        do {
+            try reconcileCacheOwnership()
+            await refreshAll()
+            // Realtime transports can appear connected after a long suspend
+            // even though their socket no longer delivers changes. Tear down
+            // the old account-scoped set only after HTTP reconciliation, then
+            // rebuild exactly one fresh channel per manager.
+            await unsubscribeAll(cancelActiveTask: false)
+            try await subscribeAll()
+        } catch {
+            Log.Sync.error("Foreground sync recovery failed", error: error)
+            syncStatus = .error
+            isFullySynced = false
+        }
     }
 
     /// Push all local data to server (for initial sync)
@@ -233,12 +309,15 @@ final class SyncCoordinator: ObservableObject {
         defaults.set(userId.uuidString, forKey: Self.cacheOwnerKey)
     }
 
-    private func canSyncNow(authenticated isAuthenticated: Bool, premium isPremium: Bool) -> Bool {
-        isAuthenticated && isPremium
+    private var currentAccessScope: PremiumSyncAccessScope {
+        PremiumSyncAccessPolicy.scope(
+            authenticated: supabase.isAuthenticated,
+            hasAccountScopedPremium: premium.canUsePremiumSync
+        )
     }
 
     private func requirePremiumSyncEntitlement() throws {
-        guard premium.isPremium else {
+        guard premium.canUsePremiumSync else {
             syncStatus = .disconnected
             isFullySynced = false
             throw SyncCoordinatorError.premiumRequired

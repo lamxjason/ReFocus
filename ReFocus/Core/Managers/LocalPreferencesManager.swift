@@ -11,42 +11,17 @@ final class LocalPreferencesManager: ObservableObject {
 
     /// When enabled, hides optional progress details and keeps the app tool-like.
     /// Reward popups, level celebrations, and companion gameplay stay disabled in every mode.
+    /// When disabled, restores optional progress details without companion gameplay.
     @Published var isMinimalModeEnabled: Bool {
         didSet {
             UserDefaults.standard.set(isMinimalModeEnabled, forKey: Keys.minimalMode)
         }
     }
 
-    /// When enabled, shows streak warnings and at-risk indicators
-    /// When disabled (minimal mode default), streaks are tracked but not emphasized
-    @Published var showStreakWarnings: Bool {
-        didSet {
-            UserDefaults.standard.set(showStreakWarnings, forKey: Keys.showStreakWarnings)
-        }
-    }
-
-    /// When enabled, shows daily reminder notifications
-    @Published var showDailyReminders: Bool {
-        didSet {
-            UserDefaults.standard.set(showDailyReminders, forKey: Keys.showDailyReminders)
-        }
-    }
-
-    // MARK: - Computed Properties
-
-    /// Should show reward popups.
-    /// Variable rewards are disabled for every experience mode because random drops
-    /// undermine the calm, tool-like focus promise.
-    var shouldShowRewardPopups: Bool {
-        return false
-    }
-
     // MARK: - Private
 
     private enum Keys {
         static let minimalMode = "localPrefs.minimalMode"
-        static let showStreakWarnings = "localPrefs.showStreakWarnings"
-        static let showDailyReminders = "localPrefs.showDailyReminders"
     }
 
     // MARK: - Initialization
@@ -62,33 +37,5 @@ final class LocalPreferencesManager: ObservableObject {
             // Existing user - respect their saved preference
             self.isMinimalModeEnabled = UserDefaults.standard.bool(forKey: Keys.minimalMode)
         }
-
-        // Default to NOT showing streak warnings (aligns with minimal mode default)
-        if UserDefaults.standard.object(forKey: Keys.showStreakWarnings) == nil {
-            self.showStreakWarnings = false
-        } else {
-            self.showStreakWarnings = UserDefaults.standard.bool(forKey: Keys.showStreakWarnings)
-        }
-
-        // Default to showing daily reminders (helpful, not gamified)
-        if UserDefaults.standard.object(forKey: Keys.showDailyReminders) == nil {
-            self.showDailyReminders = true
-        } else {
-            self.showDailyReminders = UserDefaults.standard.bool(forKey: Keys.showDailyReminders)
-        }
-    }
-
-    // MARK: - Methods
-
-    /// Enable minimal mode - provides a calm, tool-like experience
-    func enableMinimalMode() {
-        isMinimalModeEnabled = true
-        showStreakWarnings = false
-    }
-
-    /// Disable minimal mode - restores optional progress details without companion gameplay
-    func disableMinimalMode() {
-        isMinimalModeEnabled = false
-        showStreakWarnings = true
     }
 }

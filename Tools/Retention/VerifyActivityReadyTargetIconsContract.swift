@@ -74,13 +74,14 @@ do {
     let progressFreshnessPill = try section(
         statsView,
         from: "private var progressFreshnessPill: some View",
-        to: "private var crossDeviceReadinessTitle"
+        to: "private var statsCommandHeader"
     )
     let readyIconStack = try section(
         statsView,
         from: "private var activityReadyTargetsIconStack: some View",
-        to: "#if os(macOS)"
+        to: "private var activitySyncReceiptSourceRow"
     )
+    let design = try source("DESIGN.md")
     let weeklyDomains = try section(
         statsView,
         from: "if !weeklyProtectionDomains.isEmpty",
@@ -127,6 +128,9 @@ do {
             readyIconStack.contains("apps: macAppBlocker.blockedApps") &&
             readyIconStack.contains("ReFocusTargetSummaryMark(") &&
             readyIconStack.contains("count: readyActivityTargetCount") &&
+            websiteFavicon.contains("struct MacAppIcon: View") &&
+            !statsView.contains("activityMacAppIcon") &&
+            !readyIconStack.contains("activityMacAppIcon") &&
             !readyIconStack.contains("ScreenTimeTargetIconStack(") &&
             !readyRow.contains("strokeBorder") &&
             !readyRow.contains("DesignSystem.Colors.backgroundElevated") &&
@@ -153,6 +157,12 @@ do {
             contentView.contains("prepareSavedSitesPreviewForQA()") &&
             contentView.contains("\"activity-saved-sites\", \"stats-saved-sites\", \"activity-ready-targets\""),
         "QA routing must expose an Activity saved-target state for screenshot proof."
+    )
+
+    try require(
+        design.contains("Leftover unused `activityMacAppIcon` stays deleted") &&
+            design.contains("Live Activity session rows stay"),
+        "DESIGN.md must lock leftover unused activityMacAppIcon stays deleted. Live Activity session rows stay."
     )
 
     for ledger in [designQA, developmentStatus, mobbinReferences, physicalQA] {

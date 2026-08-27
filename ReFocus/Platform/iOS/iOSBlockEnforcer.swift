@@ -17,6 +17,10 @@ extension ManagedSettingsStore.Name {
     nonisolated(unsafe) static let hardMode = Self("hardMode")
     /// Accountability partner blocking (requires partner approval to unlock)
     nonisolated(unsafe) static let accountability = Self("accountability")
+    /// Family plan lock — must survive timer teardown
+    nonisolated(unsafe) static let familyLock = Self("familyLock")
+    /// Focus Filter "blocking only" — must survive timer teardown
+    nonisolated(unsafe) static let focusFilter = Self("focusFilter")
 }
 
 /// Manages Screen Time API enforcement on iOS
@@ -27,6 +31,7 @@ final class iOSBlockEnforcer: ObservableObject {
     // MARK: - Published State
 
     @Published private(set) var isAuthorized: Bool = false
+    @Published private(set) var authorizationStatus: AuthorizationStatus = .notDetermined
     @Published private(set) var authorizationError: Error?
     @Published private(set) var activeStores: Set<ManagedSettingsStore.Name> = []
 
@@ -50,6 +55,12 @@ final class iOSBlockEnforcer: ObservableObject {
     /// Accountability partner store
     private let accountabilityStore = ManagedSettingsStore(named: .accountability)
 
+    /// Family lock store
+    private let familyLockStore = ManagedSettingsStore(named: .familyLock)
+
+    /// Focus Filter blocking-only store
+    private let focusFilterStore = ManagedSettingsStore(named: .focusFilter)
+
     init() {
         checkAuthorizationStatus()
     }
@@ -58,18 +69,21 @@ final class iOSBlockEnforcer: ObservableObject {
 
     /// Check current authorization status
     func checkAuthorizationStatus() {
-        isAuthorized = AuthorizationCenter.shared.authorizationStatus == .approved
+        authorizationStatus = AuthorizationCenter.shared.authorizationStatus
+        isAuthorized = authorizationStatus == .approved
     }
 
     /// Request Screen Time authorization
     func requestAuthorization() async throws {
         do {
             try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
-            isAuthorized = AuthorizationCenter.shared.authorizationStatus == .approved
+            authorizationStatus = AuthorizationCenter.shared.authorizationStatus
+            isAuthorized = authorizationStatus == .approved
             authorizationError = nil
         } catch {
             authorizationError = error
-            isAuthorized = false
+            authorizationStatus = AuthorizationCenter.shared.authorizationStatus
+            isAuthorized = authorizationStatus == .approved
             throw error
         }
     }
@@ -84,18 +98,6 @@ final class iOSBlockEnforcer: ObservableObject {
     /// Remove all blocks from default store
     func removeAllBlocks() {
         removeBlocks(from: .timer)
-    }
-
-    /// Remove specific app blocks from default store
-    func removeAppBlocks() {
-        timerStore.shield.applications = nil
-        timerStore.shield.applicationCategories = nil
-        activeStores.remove(.timer)
-    }
-
-    /// Remove specific website blocks from default store
-    func removeWebsiteBlocks() {
-        timerStore.shield.webDomains = nil
     }
 
     // MARK: - Context-Specific Blocking
@@ -131,7 +133,14 @@ final class iOSBlockEnforcer: ObservableObject {
             store.shield.webDomains = nil
         }
 
-        activeStores.insert(storeName)
+        let hasTokens = !apps.applicationTokens.isEmpty
+            || !apps.categoryTokens.isEmpty
+            || !apps.webDomainTokens.isEmpty
+        if hasTokens {
+            activeStores.insert(storeName)
+        } else {
+            activeStores.remove(storeName)
+        }
     }
 
     /// Remove blocks from a specific named store
@@ -163,16 +172,6 @@ final class iOSBlockEnforcer: ObservableObject {
         removeBlocks(from: .regretPrevention)
     }
 
-    /// Apply hard mode blocks (most restrictive)
-    func applyHardModeBlocks(apps: FamilyActivitySelection) throws {
-        try applyBlocks(apps: apps, websites: [], to: .hardMode)
-    }
-
-    /// Remove hard mode blocks
-    func removeHardModeBlocks() {
-        removeBlocks(from: .hardMode)
-    }
-
     // MARK: - Accountability Partner Blocking
 
     /// Apply accountability blocks (requires partner approval to remove)
@@ -185,26 +184,69 @@ final class iOSBlockEnforcer: ObservableObject {
         removeBlocks(from: .accountability)
     }
 
-    /// Remove all blocks from all stores
-    func removeAllBlocksFromAllStores() {
-        [timerStore, scheduleStore, regretPreventionStore, hardModeStore, accountabilityStore, defaultStore].forEach { store in
-            store.shield.applications = nil
-            store.shield.applicationCategories = nil
-            store.shield.webDomains = nil
-        }
-        activeStores.removeAll()
+    func applyFamilyLockBlocks(apps: FamilyActivitySelection) throws {
+        try applyBlocks(apps: apps, websites: [], to: .familyLock)
     }
 
-    // MARK: - Website Sync (via Safari Content Blocker)
+    func removeFamilyLockBlocks() {
+        removeBlocks(from: .familyLock)
+    }
 
-    /// Update website blocks (from synced list)
-    /// - Note: This method is intentionally a no-op. Synced domain strings from Supabase
-    ///   cannot be blocked via Screen Time API (which requires opaque FamilyActivitySelection tokens).
-    ///   Instead, synced domains are blocked via the Safari Content Blocker extension.
-    ///   See `SafariContentBlockerManager` for the actual implementation.
-    func updateWebsites(_ domains: Set<String>) {
-        // No-op: Safari Content Blocker extension handles synced domain blocking.
-        // Screen Time API only works with device-specific FamilyActivitySelection tokens.
+    func applyFocusFilterBlocks(apps: FamilyActivitySelection) throws {
+        try applyBlocks(apps: apps, websites: [], to: .focusFilter)
+    }
+
+    func removeFocusFilterBlocks() {
+        removeBlocks(from: .focusFilter)
+    }
+
+    // MARK: - Privacy-Safe Enforcement Reporting
+
+    /// Reports only how many local app/category selections were requested and
+    /// whether the timer store accepted them. Opaque Screen Time tokens never
+    /// leave this manager.
+    func timerEnforcementOutcome(
+        for apps: FamilyActivitySelection
+    ) -> LocalEnforcementLayerOutcome {
+        checkAuthorizationStatus()
+        let targetCount = apps.applicationTokens.count + apps.categoryTokens.count
+
+        guard targetCount > 0 else {
+            return .inactive()
+        }
+        guard isAuthorized else {
+            return LocalEnforcementLayerOutcome(
+                targetCount: targetCount,
+                state: .failed,
+                reasonCode: .screenTimeDenied
+            )
+        }
+        guard activeStores.contains(.timer) else {
+            return LocalEnforcementLayerOutcome(
+                targetCount: targetCount,
+                state: .failed,
+                reasonCode: .internalError
+            )
+        }
+
+        return LocalEnforcementLayerOutcome(
+            targetCount: targetCount,
+            state: .active,
+            reasonCode: .none
+        )
+    }
+
+    func timerClearOutcome(
+        previousTargetCount: Int
+    ) -> LocalEnforcementLayerOutcome {
+        guard !activeStores.contains(.timer) else {
+            return LocalEnforcementLayerOutcome(
+                targetCount: previousTargetCount,
+                state: .failed,
+                reasonCode: .internalError
+            )
+        }
+        return .inactive(previousTargetCount: previousTargetCount)
     }
 
     // MARK: - Helper Methods
@@ -221,6 +263,10 @@ final class iOSBlockEnforcer: ObservableObject {
             return hardModeStore
         case .accountability:
             return accountabilityStore
+        case .familyLock:
+            return familyLockStore
+        case .focusFilter:
+            return focusFilterStore
         default:
             return defaultStore
         }
@@ -230,20 +276,21 @@ final class iOSBlockEnforcer: ObservableObject {
     var isAnyStoreActive: Bool {
         !activeStores.isEmpty
     }
+
+    func isStoreActive(_ name: ManagedSettingsStore.Name) -> Bool {
+        activeStores.contains(name)
+    }
 }
 
 // MARK: - Errors
 
 enum iOSBlockEnforcerError: LocalizedError {
     case notAuthorized
-    case tokenConversionFailed
 
     var errorDescription: String? {
         switch self {
         case .notAuthorized:
             return "Screen Time authorization is required to block apps and websites."
-        case .tokenConversionFailed:
-            return "Failed to convert website domains to block tokens."
         }
     }
 }

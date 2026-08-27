@@ -68,50 +68,30 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let sharedScope = try section(
-        sharedWebsites,
-        from: "private var websiteBlockingScopeDetail: String",
-        to: "private var websiteBlockingScopeValue: String"
-    )
-    try requireOrder(
-        sharedScope,
-        [
-            "if macBlockingNeedsSignedBuild { return macSignedBuildFixDetail }",
-            "return networkManager.isEnabled ? \"Chrome blocks during Focus.\" : \"Turn on Mac before testing.\""
-        ],
-        "Shared Websites must explain the impossible Mac runtime before normal setup."
+    try require(
+        !sharedWebsites.contains("websiteBlockingScopeDetail") &&
+            !macWebsites.contains("websiteBlockingScopeDetail") &&
+            !sharedWebsites.contains("websiteLinkedDevicesStrip") &&
+            !macWebsites.contains("websiteLinkedDevicesStrip"),
+        "Sites must not remount leftover linked-device scope chrome."
     )
     try requireContains(
         sharedWebsites,
         "return \"Chrome still opens.\"",
         "Shared Websites signed-runtime helper must preserve the plain Chrome outcome before Fix Mac is copied."
     )
-    try requireNotContains(
-        sharedScope,
-        "Turn on Mac website blocking.",
-        "Shared Websites scope detail must not imply a normal toggle exists when signing may be missing."
-    )
-
-    let macScope = try section(
-        macWebsites,
-        from: "private var websiteBlockingScopeDetail: String",
-        to: "private var websiteBlockingScopeValue: String"
-    )
-    try requireOrder(
-        macScope,
-        [
-            "if macBlockingNeedsSignedBuild { return macSignedBuildFixDetail }",
-            "return networkManager.isEnabled ? \"Chrome blocks during Focus.\" : \"Turn on Mac before testing.\""
-        ],
-        "Native Mac Websites must put signed-runtime failure before normal setup."
-    )
     try requireContains(
         macWebsites,
         "return \"Chrome still opens.\"",
         "Native Mac Websites signed-runtime helper must preserve the plain Chrome outcome before Fix Mac is copied."
     )
+    try requireContains(
+        macWebsites,
+        "if macBlockingNeedsSignedBuild { return macSignedBuildFixDetail }",
+        "Native Mac Websites must still name signed-runtime failure before leftover upgrade copy."
+    )
     try requireNotContains(
-        macScope,
+        macWebsites,
         "Mac filter here. Safari on iPhone.",
         "Native Mac Websites must not use vague filter/sync wording for local blocking state."
     )

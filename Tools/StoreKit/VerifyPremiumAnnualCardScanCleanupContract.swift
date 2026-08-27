@@ -74,7 +74,7 @@ do {
             "Text(annualPlanSummaryText)",
             "Text(\"$99/year\")",
             "private var annualPlanSummaryText: String",
-            "struct PaywallSyncValueStrip: View"
+            "struct PaywallValueStepList: View"
         ],
         "The fallback purchase card must read as a plan choice first, with device nuance demoted into one quiet value line."
     )
@@ -99,7 +99,8 @@ do {
 
     try require(
             oneListContract.contains("ReFocusSharedListObject(size: 84, tone: .synced") &&
-            oneListContract.contains("PaywallSyncValueStrip") &&
+            !oneListContract.contains("PaywallSyncValueStrip") &&
+            oneListContract.contains("PaywallValueStepList") &&
             oneListContract.contains("return \\\"Block sites on Mac and iPhone\\\"") &&
             oneListContract.contains("return \\\"Add sites once. Use them on Mac and iPhone.\\\"") &&
             oneListContract.contains("\\\"Sites\\\", \\\"Add the pages you keep reopening.\\\"") &&

@@ -56,35 +56,15 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let focusMode = try section(focus, from: "enum FocusViewMode: String, CaseIterable", to: "struct FocusSessionView: View")
-    try requireContains(focusMode, "var displayTitle: String", "Focus mode storage can stay stable, but visible labels must be product language.")
-    try requireContains(focusMode, "return \"Now\"", "The timer segment must read as the immediate action, not a technical timer mode.")
-    try requireContains(focusMode, "return \"Schedule\"", "The scheduled segment must stay plain and recognizable.")
-    try requireContains(focus, "Text(mode.displayTitle)", "The segment control must render the friendly display title.")
-    try requireContains(focus, "Image(systemName: mode.iconName)", "The segment control must keep icon vocabulary in one place.")
-
-    let heroCard = try section(focus, from: "private var focusSessionHeroCard: some View", to: "private var focusSetupHeroCard: some View")
-    try requireNotContains(heroCard, "focusReadyVisual", "Prepared Focus must not show a second selected-blocker hero before the timer.")
-    try requireContains(heroCard, "Text(remainingTimeString)", "Prepared Focus must stay timer-led.")
-    try requireContains(heroCard, "if shouldShowFocusHeroLine", "Prepared Focus must be able to hide repeated selected-count copy.")
-    try requireContains(heroCard, "focusProtectionSummaryRow", "Prepared Focus must keep one editable selected-blocker row.")
-    try requireContains(heroCard, "actionButton", "Prepared Focus must end with one primary action.")
-    let heroLineGate = try section(focus, from: "private var shouldShowFocusHeroLine: Bool", to: "private var focusActiveProtectionLine: String")
-    try requireContains(heroLineGate, "isTimerActive || !hasFocusProtectionTargets", "Selected prepared Focus must not repeat the blocker count above the icon-led row.")
-
-    let iconGate = try section(focus, from: "private var shouldShowFocusProtectionSummaryIcons: Bool", to: "    @ViewBuilder\n    private var focusProtectionIconStack")
-    try requireContains(iconGate, "hasFocusProtectionTargets", "Selected blockers must show real app/site icons before the session starts.")
-    try requireNotContains(iconGate, "isTimerActive &&", "Selected blockers must not hide real icons until after Focus starts.")
-
-    let lowerContent = try section(
-        focus,
-        from: "private var timerBelowRingContent: some View",
-        to: "    // MARK: - Schedule Below Ring Content"
-    )
-    try requireContains(lowerContent, "if isTimerActive", "Inactive Focus must not render a second control surface below the hero.")
-    try requireContains(lowerContent, "blockingPreview", "Active Focus still needs a compact on-state target preview.")
-    try requireNotContains(lowerContent, "modeSelector", "Inactive prepared Focus must not show the old mode grid.")
-    try requireNotContains(lowerContent, "shouldShowAddBlockersPrimary", "The lower area must not repeat empty-state setup logic already handled by the hero.")
+    try requireContains(focus, "FocusIdleView(", "Idle Focus must stay one instrument.")
+    try requireContains(focus, "FocusActiveView(", "Active Focus must stay one instrument.")
+    try requireContains(focus, "focusProtectionIconStack", "Selected blockers must show real app/site icons before the session starts.")
+    try requireNotContains(focus, "private var focusSessionHeroCard: some View", "Leftover dashboard hero cards stay deleted.")
+    try requireNotContains(focus, "private var focusSetupHeroCard: some View", "Leftover setup hero cards stay deleted.")
+    try requireNotContains(focus, "private var timerBelowRingContent: some View", "Inactive Focus must not remount leftover lower dashboards.")
+    try requireNotContains(focus, "private var modeSelector: some View", "Inactive prepared Focus must not show the old mode grid.")
+    try requireNotContains(focus, "Text(mode.displayTitle)", "Leftover Now/Schedule toggle labels stay deleted.")
+    try requireNotContains(focus, "Image(systemName: mode.iconName)", "Leftover Now/Schedule toggle icons stay deleted.")
 
     let ledgers = [designQA, developmentStatus, mobbinReferences, physicalQA]
     for ledger in ledgers {

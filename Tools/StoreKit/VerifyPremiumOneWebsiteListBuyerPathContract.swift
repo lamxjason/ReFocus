@@ -65,17 +65,17 @@ do {
     )
 
     try require(
-        designSystem.contains("static let signalBlue") &&
-            designSystem.contains("static let signalCoral") &&
-            designSystem.contains("static let signalAqua") &&
-            designSystem.contains("static let signalLilac") &&
+        !designSystem.contains("static let signalBlue") &&
+            !designSystem.contains("static let signalCoral") &&
+            !designSystem.contains("static let signalAqua") &&
+            !designSystem.contains("static let signalLilac") &&
             brandIcon.contains("struct ReFocusSharedListObject") &&
-            brandIcon.contains("struct ReFocusSharedListGlyph") &&
+            !brandIcon.contains("struct ReFocusSharedListGlyph") &&
             brandIcon.contains("struct ReFocusLinkMark") &&
             brandIcon.contains("deviceSymbol(\"iphone\")") &&
             brandIcon.contains("deviceSymbol(\"laptopcomputer\")") &&
             brandIcon.contains("symbolRenderingMode(.monochrome)"),
-        "The paid buyer path must keep its restrained shared-list/device visual signature without returning to the older colorful thread illustration."
+        "The paid buyer path must keep its restrained shared-list/device visual signature. Leftover unused signal aliases and ReFocusSharedListGlyph stay deleted."
     )
 
     try require(
@@ -95,7 +95,8 @@ do {
             paywall.contains("return \"Block sites on Mac and iPhone\"") &&
             paywall.contains("return \"Add sites once. Start Focus on Mac or iPhone.\"") &&
             paywall.contains("return \"Add sites once. Use them on Mac and iPhone.\"") &&
-            paywall.contains("premiumBackgroundWash") &&
+            !paywall.contains("premiumBackgroundWash") &&
+            paywall.contains("DesignSystem.Colors.background") &&
             paywall.contains("if premiumManager.isPremium {\n            ReFocusSharedListObject(size: 84, tone: .synced)") &&
             !paywall.contains("ReFocusSharedListObject(size: premiumManager.isPremium ? 84 : 98") &&
             paywall.contains("premiumPrimaryActionFill") &&
@@ -103,8 +104,9 @@ do {
             !paywall.contains("annualPlanBadgeText") &&
             paywall.contains("Text(annualPlanSummaryText)") &&
             paywall.contains("Text(isLoading ? \"Loading yearly plan\" : \"See yearly plan\")") &&
-            paywall.contains("PaywallSyncValueStrip") &&
-            paywall.contains("Add sites once. They appear on Mac and iPhone.") &&
+            !paywall.contains("PaywallSyncValueStrip") &&
+            !paywall.contains("Add sites once. They appear on Mac and iPhone.") &&
+            paywall.contains("PaywallValueStepList") &&
             paywall.contains("\"Sites\", \"Add the pages you keep reopening.\"") &&
             paywall.contains("\"Devices\", \"Use them on Mac and iPhone.\"") &&
             paywall.contains("\"Focus\", \"Start Focus where you are.\"") &&

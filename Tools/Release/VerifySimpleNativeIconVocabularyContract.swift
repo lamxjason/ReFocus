@@ -67,7 +67,6 @@ do {
         "ReFocus/Core/Models/RegretWindow.swift",
         "ReFocus/Core/Models/SessionReview.swift",
         "ReFocus/DesignSystem/RichGradients.swift",
-        "ReFocus/Features/RegretPrevention/RegretPreventionView.swift",
         "ReFocus/Features/RegretPrevention/RegretWindowsSettingsView.swift",
         "ReFocus/Features/Settings/SettingsView.swift",
         "ReFocus/Features/Social/FamilyPlanView.swift",
@@ -75,7 +74,6 @@ do {
         "ReFocus/Features/Timer/ScheduleEditorView.swift",
         "ReFocus/Features/Timer/ScheduleListView.swift",
         "ReFocus/Features/Timer/SessionReviewView.swift",
-        "ReFocus/Features/Timer/SmartSchedulingView.swift",
         "ReFocus/Platform/macOS/MacFocusView.swift"
     ]
     let developmentStatus = try source("DEVELOPMENT_STATUS.md")
@@ -85,15 +83,15 @@ do {
 
     let brandGlyph = try section(brandIcon, from: "private var brandGlyph: some View", to: "    private var symbolName")
     let linkMark = try section(brandIcon, from: "struct ReFocusLinkMark: View", to: "struct ReFocusTargetMark: View")
-    let targetMark = try section(brandIcon, from: "struct ReFocusTargetMark: View", to: "struct ReFocusPresetPackMark: View")
+    let targetMark = try section(brandIcon, from: "struct ReFocusTargetMark: View", to: "struct ReFocusTabMark: View")
     let tabMark = try sectionFrom(brandIcon, from: "struct ReFocusTabMark: View")
 
     try requireContains(iconography, "static let blocks = \"shield\"", "Blocks must use the plain shield symbol.")
     try requireContains(iconography, "static let websitePolicy = \"globe\"", "Website setup must use the familiar website symbol.")
     try requireContains(iconography, "static let localApps = \"square.grid.2x2\"", "Apps must use the plain native app-grid symbol.")
-    try requireContains(iconography, "static let paidSync = \"macbook.and.iphone\"", "Mac+iPhone setup must use the native Mac+iPhone symbol.")
+    try requireContains(iconography, "static let devicePair = \"macbook.and.iphone\"", "Mac+iPhone setup must use the native Mac+iPhone symbol.")
     try requireContains(iconography, "static let deviceSync = \"macbook.and.iphone\"", "Premium sync must use the native Mac+iPhone symbol.")
-    try requireContains(iconography, "static let platformProtection = \"checkmark.shield\"", "Prepared protection must use a checked-shield symbol.")
+    try require(!iconography.contains("static let platformProtection = \"checkmark.shield\""), "Leftover unused platform-protection setup symbol stays deleted.")
 
     try requireContains(brandGlyph, "Image(systemName: symbolName)", "Brand glyphs must render the centralized SF Symbol vocabulary.")
     try requireContains(brandGlyph, ".symbolRenderingMode(.monochrome)", "Brand glyphs must stay monochrome.")
@@ -101,7 +99,9 @@ do {
     try require(!brandGlyph.contains("ReFocusDevicePairGlyph("), "Brand glyphs must not render the awkward old device-pair glyph.")
 
     try requireContains(linkMark, "return \"globe\"", "Website-list marks must use the familiar website symbol.")
-    try requireContains(linkMark, "return \"macbook.and.iphone\"", "Device marks must use the native Mac+iPhone symbol.")
+    try require(!linkMark.contains("return \"macbook.and.iphone\""), "Leftover unused devices pair glyph stays deleted.")
+    try requireContains(linkMark, "return \"iphone\"", "iPhone marks must use the native iPhone symbol.")
+    try requireContains(linkMark, "return \"laptopcomputer\"", "Mac marks must use the native Mac symbol.")
     try require(!linkMark.contains("ReFocusBlockedListGlyph("), "Small link marks must not use the awkward old website-list glyph.")
     try require(!linkMark.contains("ReFocusDevicePairGlyph("), "Small link marks must not use the awkward old device-pair glyph.")
 

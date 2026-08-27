@@ -9,7 +9,7 @@ ReFocus is a cross-platform iOS/macOS productivity app that blocks distracting a
 - **Screen Time API** (FamilyControls, ManagedSettings, DeviceActivity) for iOS enforcement
 - **Network Extension** for macOS website blocking (requires Apple approval)
 - **Safari Content Blocker** for synced website domain blocking
-- **Gamification** with XP, streaks, achievements, and variable rewards
+- Streaks with graceful recovery and simple progress only. No XP, achievements, or variable rewards.
 
 ## Architecture
 
@@ -33,8 +33,11 @@ ReFocus is a cross-platform iOS/macOS productivity app that blocks distracting a
 > FocusHero/companion RPG, and competitive social are **retired at the source
 > level** — `FocusHeroManager`, `DeepWorkCompanionManager`, and `RewardManager`
 > are deleted. Streaks (graceful recovery) and simple progress are the only
-> retained "gamification." Design references are **Opal and Calm only**; the paid
-> tier is **Premium**, never "PRO".
+> retained "gamification." **Opal is the main design reference.** Also use the
+> best iOS apps on Mobbin (Linear, OpenAI, and any stronger match). Calm remains
+> useful for account, plan, settings, and quiet support. Paid tier is
+> **Premium**, never "PRO". Paper is prior intent to mine, not a locked look.
+> Use workflow subagents aggressively when they raise quality or speed.
 
 | Category | Managers |
 |----------|----------|

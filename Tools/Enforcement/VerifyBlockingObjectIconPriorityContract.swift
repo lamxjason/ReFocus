@@ -72,14 +72,9 @@ do {
         from: "private var protectionHeaderCard: some View",
         to: "private var hasProtectionTargets: Bool"
     )
-    let focusSetupWebsiteRow = try section(
-        focusSession,
-        from: "private var focusSetupWebsiteListRow: some View",
-        to: "private var focusSetupWebsiteListDetail: String"
-    )
     let statsBlockedSites = try section(
         statsView,
-        from: "Text(\"Blocked sites\")",
+        from: "if !session.blockedWebsites.isEmpty",
         to: "if session.blockedWebsites.count > 6"
     )
     let focusModesScreenTimeStack = try section(
@@ -154,14 +149,11 @@ do {
             macApps.contains("Image(nsImage: icon)") &&
             !macApps.contains("background(Color.white.opacity") &&
             macApps.contains("MacAppInitialTile(\n                name: app.name") &&
-            macFocus.contains("private var macHeroBlockIcon: some View") &&
-            macFocus.contains("private var macMetricBlockIcon: some View") &&
-            macFocus.contains("activeBlockListWebsiteDomains") &&
-            macFocus.contains("MacAppIconStack(") &&
-            macFocus.contains("apps: appBlocker.blockedApps") &&
-            macFocus.contains("MacAppIcon(app: app, size: 32") &&
+            !macFocus.contains("private var macHeroBlockIcon: some View") &&
+            !macFocus.contains("private var macMetricBlockIcon: some View") &&
+            macFocus.contains("FocusIdleView(") &&
             premiumPaywall.contains("MacAppIcon(app: app, size: 26"),
-        "Saved Mac app rows, picker rows, focus hero/metrics, and premium setup must share real Mac app icons before the app-specific fallback tile."
+        "Saved Mac app rows and picker rows keep real Mac app icons. Leftover unused Mac Focus hero/metrics stay deleted."
     )
 
     try require(
@@ -196,12 +188,12 @@ do {
     )
 
     try require(
-        focusSetupWebsiteRow.contains("if activeSessionWebsiteDomains.isEmpty") &&
-            focusSetupWebsiteRow.contains("ReFocusTargetMark(kind: .websites") &&
-            focusSetupWebsiteRow.contains("WebsiteFavicon(domain: domain, size: 30, style: .bare)") &&
-            focusSetupWebsiteRow.contains("focusPreviewOverflowBadge(") &&
-            focusSetupWebsiteRow.range(of: "WebsiteFavicon(domain: domain")!.lowerBound < focusSetupWebsiteRow.range(of: "Text(\"Websites\")")!.lowerBound,
-        "Focus setup must use clean saved-site favicons before the Websites row text once sites exist."
+        focusSession.contains("private var focusProtectionIconStack: some View") &&
+            focusSession.contains("WebsiteFavicon(domain: domain, size: focusSummaryIconSize, style: .compact)") &&
+            !focusSession.contains("private var focusSetupWebsiteListRow: some View") &&
+            !focusSession.contains("focusPreviewOverflowBadge(") &&
+            !focusSession.contains("focusTargetIdentityPreview("),
+        "Live Start uses the live icon stack for saved-site identity. Leftover unused dashboard website rows stay deleted."
     )
 
     try require(

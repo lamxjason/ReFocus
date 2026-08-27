@@ -158,6 +158,7 @@ final class WebsiteSyncManager: ObservableObject {
     private var realtimeChannel: RealtimeChannelV2?
     private var realtimeTask: Task<Void, Never>?
     private var subscriptionID = UUID()
+    private var subscribedUserID: UUID?
     private let supabase = SupabaseManager.shared
     private let premium = PremiumManager.shared
     private static let localStorageKey = "localBlockedWebsites"
@@ -165,9 +166,14 @@ final class WebsiteSyncManager: ObservableObject {
     private static let previouslySyncedDomainsKey = "previouslySyncedWebsiteDomains"
     private static let websitePolicySnapshotHistoryKey = "websitePolicySnapshotHistory"
     private static let websiteSyncReceiptHistoryKey = "websiteSyncReceiptHistory"
+    private static let pendingWebsiteMutationsKey = "pendingWebsiteMutations"
+    private static let pendingDeletedWebsiteRecordsKey = "pendingDeletedWebsiteRecords"
     /// Domains that have successfully lived in Supabase. Used so a remote
     /// delete is not resurrected by offline local caches on the next fetch/push.
     private var previouslySyncedDomains: Set<String> = []
+    private var recordRevisions: [String: Int64] = [:]
+    private var pendingWebsiteMutations: [String: SyncMutationDescriptor] = [:]
+    private var pendingDeletedWebsiteRecords: [String: BlockedWebsite] = [:]
     private static let websitePolicySnapshotHistoryLimit = 8
     private static let websiteSyncReceiptHistoryLimit = 8
     #if DEBUG
@@ -181,6 +187,8 @@ final class WebsiteSyncManager: ObservableObject {
         loadPreviouslySyncedDomains()
         loadWebsitePolicySnapshotHistory()
         loadWebsiteSyncReceiptHistory()
+        loadPendingWebsiteMutations()
+        loadPendingDeletedWebsiteRecords()
     }
 
     #if DEBUG
@@ -289,24 +297,10 @@ final class WebsiteSyncManager: ObservableObject {
         return "Website changes"
     }
 
-    var websiteSyncUserFacingErrorDetail: String? {
-        guard syncError != nil else { return nil }
-        return "Sync could not finish. Refresh your account. Try again."
-    }
-
-    var websiteSyncTechnicalErrorDetail: String? {
-        guard let syncError else { return nil }
-
-        let detail = String(describing: syncError)
-        return detail.isEmpty ? nil : detail
-    }
-
     // MARK: - Subscription
 
     /// Subscribe to website list changes for the current user
     func subscribe() async throws {
-        await unsubscribe()
-
         #if DEBUG
         if isUsingPreviewWebsitesForSyncRecoveryQA {
             isConnected = true
@@ -315,16 +309,17 @@ final class WebsiteSyncManager: ObservableObject {
         }
         #endif
 
+        try requirePremiumSyncEntitlement()
+        let userId = try supabase.requireUserId()
+        if isConnected, subscribedUserID == userId {
+            await fetchWebsites(userId: userId)
+            return
+        }
+
+        await unsubscribe()
         let subscriptionID = UUID()
         self.subscriptionID = subscriptionID
 
-        try requirePremiumSyncEntitlement()
-        let userId = try supabase.requireUserId()
-
-        // First, fetch current websites
-        await fetchWebsites(userId: userId)
-
-        // Then subscribe to realtime changes
         let channel = supabase.client.realtimeV2.channel("websites-\(userId.uuidString)")
 
         let changes = channel.postgresChange(
@@ -348,7 +343,10 @@ final class WebsiteSyncManager: ObservableObject {
         }
 
         realtimeChannel = channel
+        subscribedUserID = userId
         isConnected = true
+
+        await fetchWebsites(userId: userId)
     }
 
     /// Unsubscribe from realtime updates
@@ -358,6 +356,7 @@ final class WebsiteSyncManager: ObservableObject {
         realtimeTask = nil
         await realtimeChannel?.unsubscribe()
         realtimeChannel = nil
+        subscribedUserID = nil
         isConnected = false
     }
 
@@ -366,6 +365,21 @@ final class WebsiteSyncManager: ObservableObject {
     /// Add a website to the blocked list
     @discardableResult
     func addWebsite(_ domain: String) async throws -> BlockedWebsite? {
+        let toPersist = BlockerIdentityExpansionPlanner.domainsToPersist(
+            adding: domain,
+            existing: domains
+        )
+        var firstAdded: BlockedWebsite?
+        for item in toPersist {
+            if let website = try await persistAddedWebsite(item) {
+                firstAdded = firstAdded ?? website
+            }
+        }
+        return firstAdded
+    }
+
+    @discardableResult
+    private func persistAddedWebsite(_ domain: String) async throws -> BlockedWebsite? {
         let normalizedDomain = BlockedWebsite.normalizeDomain(domain)
         let canSync = canUsePremiumSync
         let intent = WebsiteSyncMutationPlanner.addIntent(
@@ -396,59 +410,82 @@ final class WebsiteSyncManager: ObservableObject {
         return website
     }
 
-    /// Add website without throwing (for convenience)
-    @discardableResult
-    func addWebsiteLocal(_ domain: String) -> BlockedWebsite? {
-        let normalizedDomain = BlockedWebsite.normalizeDomain(domain)
-
-        guard !normalizedDomain.isEmpty else {
-            return nil
-        }
-
-        guard !blockedWebsites.contains(where: { $0.domain == normalizedDomain }) else {
-            return nil
-        }
-
-        let website = BlockedWebsite(userId: supabase.currentUserId ?? UUID(), domain: normalizedDomain)
-        blockedWebsites.insert(website, at: 0) // Insert at top for better UX
-        saveLocalWebsites()
-        recordWebsitePolicySnapshot(reason: .localChange)
-        notifyWebsitesChanged()
-        return website
-    }
-
     /// Remove a website from the blocked list
     func removeWebsite(_ website: BlockedWebsite) async throws {
-        // Try to delete from Supabase
-        if canUsePremiumSync, let userId = supabase.currentUserId {
+        try await removeWebsite(website, expandIdentity: true)
+    }
+
+    func removeWebsite(_ website: BlockedWebsite, expandIdentity: Bool) async throws {
+        let siblings = expandIdentity
+            ? BlockerIdentityExpansionPlanner.siblingDomains(
+                matching: website.domain,
+                existing: domains
+            )
+            : []
+        try await removeWebsiteRecord(website)
+        for sibling in siblings {
+            guard let match = blockedWebsites.first(where: { $0.domain == sibling }) else {
+                continue
+            }
+            try await removeWebsite(match, expandIdentity: false)
+        }
+    }
+
+    private func removeWebsiteRecord(_ website: BlockedWebsite) async throws {
+        let normalizedDomain = BlockedWebsite.normalizeDomain(website.domain)
+        let shouldQueue = PremiumOfflineMutationPolicy.shouldQueueRemoteMutation(
+            previouslySynced: previouslySyncedDomains.contains(normalizedDomain),
+            canAttemptPremiumSync: canUsePremiumSync
+        )
+
+        if shouldQueue, let userId = mutationUserId {
             let target = WebsiteSyncMutationPlanner.deleteTarget(
                 for: website,
                 currentUserId: userId
             )
 
             pendingRemoteDeleteDomains.insert(target.domain)
+            pendingDeletedWebsiteRecords[target.domain] = BlockedWebsite(
+                id: website.id,
+                userId: userId,
+                domain: target.domain,
+                createdAt: website.createdAt,
+                revision: website.revision,
+                modifiedAt: website.modifiedAt,
+                modifiedByDeviceID: website.modifiedByDeviceID,
+                lastMutationID: website.lastMutationID,
+                deletedAt: website.deletedAt
+            )
             savePendingRemoteDeleteDomains()
+            savePendingDeletedWebsiteRecords()
             recordPendingWebsiteSync(target.domain)
 
-            do {
-                try await deleteWebsiteRemote(userId: target.userId, domain: target.domain)
-                pendingRemoteDeleteDomains.remove(target.domain)
-                savePendingRemoteDeleteDomains()
-                recordSuccessfulWebsiteSync(target.domain)
-                syncError = nil
-            } catch {
-                // Continue with local removal even if sync fails
-                recordFailedWebsiteSync(target.domain, error: error)
+            if PremiumOfflineMutationPolicy.shouldAttemptNetwork(canUsePremiumSync) {
+                do {
+                    try await deleteWebsiteRemote(userId: target.userId, domain: target.domain)
+                    pendingRemoteDeleteDomains.remove(target.domain)
+                    savePendingRemoteDeleteDomains()
+                    recordSuccessfulWebsiteSync(target.domain)
+                    syncError = nil
+                } catch {
+                    recordFailedWebsiteSync(target.domain, error: error)
+                }
             }
         }
 
-        // Local update
         removeLocalWebsite(id: website.id, domain: website.domain)
     }
 
     /// Remove website without throwing
     func removeWebsiteLocal(_ website: BlockedWebsite) {
+        let siblings = BlockerIdentityExpansionPlanner.siblingDomains(
+            matching: website.domain,
+            existing: domains
+        )
         removeLocalWebsite(id: website.id, domain: website.domain)
+        for sibling in siblings {
+            removeLocalWebsite(id: nil, domain: sibling)
+        }
     }
 
     /// Remove a website by domain string
@@ -560,30 +597,6 @@ final class WebsiteSyncManager: ObservableObject {
         recordWebsitePolicySnapshot(reason: .reconciled)
     }
 
-    /// Restore a previous local website policy and sync the resulting change when Premium sync is available.
-    func restoreWebsitePolicySnapshot(_ snapshot: WebsitePolicySnapshotRecord) async throws {
-        let targetDomains = Set(snapshot.domains.map(BlockedWebsite.normalizeDomain).filter { !$0.isEmpty })
-        let currentDomains = domains
-        let websitesToRemove = blockedWebsites.filter { !targetDomains.contains($0.domain) }
-        let domainsToAdd = targetDomains.subtracting(currentDomains).sorted()
-
-        for website in websitesToRemove {
-            try await removeWebsite(website)
-        }
-
-        for domain in domainsToAdd {
-            _ = try await addWebsite(domain)
-        }
-
-        recordWebsitePolicySnapshot(reason: .restoredSnapshot)
-
-        guard canUsePremiumSync else { return }
-        try await retryPendingWebsiteMutations()
-        await DeviceRegistryManager.shared.updateCurrentDeviceWebsitePolicy(domains: domains)
-        try await DeviceRegistryManager.shared.fetchDevices()
-        lastPolicyReconciledAt = Date()
-    }
-
     /// Load the account's current cloud website policy as a privacy-preserving snapshot.
     @discardableResult
     func compareCloudWebsitePolicy() async throws -> WebsitePolicySnapshot {
@@ -647,10 +660,18 @@ final class WebsiteSyncManager: ObservableObject {
         recentPairedDevice: Bool,
         matchedPairedPolicy: Bool
     ) {
+        let honestTitle = BlockerIdentityHonestyPlanner.leftoverReceiptStatusTitle(
+            claimedTitle: statusTitle,
+            domains: Array(domains)
+        )
+        let honestDetail = BlockerIdentityHonestyPlanner.leftoverReceiptStatusDetail(
+            claimedDetail: statusDetail,
+            domains: Array(domains)
+        )
         let receipt = WebsiteSyncReceiptRecord(
             action: action,
-            statusTitle: statusTitle,
-            statusDetail: statusDetail,
+            statusTitle: honestTitle,
+            statusDetail: honestDetail,
             domains: domains,
             lastSyncedAt: lastSyncedAt,
             realtimeConnected: isConnected,
@@ -677,6 +698,10 @@ final class WebsiteSyncManager: ObservableObject {
         failedWebsiteSyncDomains = []
         pendingRemoteDeleteDomains = []
         previouslySyncedDomains = []
+        recordRevisions = [:]
+        pendingWebsiteMutations = [:]
+        pendingDeletedWebsiteRecords = [:]
+        subscribedUserID = nil
         lastSyncedAt = nil
         lastPolicyReconciledAt = nil
         websitePolicySnapshotHistory = []
@@ -692,8 +717,49 @@ final class WebsiteSyncManager: ObservableObject {
         defaults.removeObject(forKey: Self.previouslySyncedDomainsKey)
         defaults.removeObject(forKey: Self.websitePolicySnapshotHistoryKey)
         defaults.removeObject(forKey: Self.websiteSyncReceiptHistoryKey)
+        defaults.removeObject(forKey: Self.pendingWebsiteMutationsKey)
+        defaults.removeObject(forKey: Self.pendingDeletedWebsiteRecordsKey)
 
         notifyWebsitesChanged()
+    }
+
+    private func savePendingWebsiteMutations() {
+        guard let data = try? JSONEncoder().encode(pendingWebsiteMutations) else { return }
+        UserDefaults.standard.set(data, forKey: Self.pendingWebsiteMutationsKey)
+    }
+
+    private func loadPendingWebsiteMutations() {
+        guard let data = UserDefaults.standard.data(forKey: Self.pendingWebsiteMutationsKey),
+              let mutations = try? JSONDecoder().decode(
+                [String: SyncMutationDescriptor].self,
+                from: data
+              ) else {
+            return
+        }
+        pendingWebsiteMutations = mutations
+        pendingWebsiteSyncDomains.formUnion(mutations.keys)
+    }
+
+    private func savePendingDeletedWebsiteRecords() {
+        guard let data = try? JSONEncoder().encode(
+            pendingDeletedWebsiteRecords
+        ) else {
+            return
+        }
+        UserDefaults.standard.set(data, forKey: Self.pendingDeletedWebsiteRecordsKey)
+    }
+
+    private func loadPendingDeletedWebsiteRecords() {
+        guard let data = UserDefaults.standard.data(
+            forKey: Self.pendingDeletedWebsiteRecordsKey
+        ),
+        let records = try? JSONDecoder().decode(
+            [String: BlockedWebsite].self,
+            from: data
+        ) else {
+            return
+        }
+        pendingDeletedWebsiteRecords = records
     }
 
     private func saveLocalWebsites() {
@@ -777,9 +843,37 @@ final class WebsiteSyncManager: ObservableObject {
             }
 
             let localSnapshot = blockedWebsites
-            let response = try await fetchRemoteWebsites(userId: userId)
-                .filter { !pendingRemoteDeleteDomains.contains($0.domain) }
-            rememberSyncedDomains(response.map(\.domain))
+            let remoteRecords = try await fetchRemoteWebsites(userId: userId)
+            rememberSyncedDomains(remoteRecords.map(\.domain))
+
+            var response: [BlockedWebsite] = []
+            for website in remoteRecords {
+                recordRevisions[website.domain] = website.revision ?? 0
+
+                if website.deletedAt != nil {
+                    pendingRemoteDeleteDomains.remove(website.domain)
+                    recordSuccessfulWebsiteSync(website.domain)
+                    removeLocalWebsite(id: website.id, domain: website.domain)
+                    continue
+                }
+
+                if let pending = pendingWebsiteMutations[website.domain] {
+                    if website.lastMutationID == pending.mutationID {
+                        recordSuccessfulWebsiteSync(website.domain)
+                        response.append(website)
+                    }
+                    continue
+                }
+
+                guard !pendingRemoteDeleteDomains.contains(website.domain) else {
+                    continue
+                }
+                response.append(website)
+            }
+            savePendingRemoteDeleteDomains()
+            savePendingWebsiteMutations()
+            savePendingDeletedWebsiteRecords()
+
             let localOnlyWebsites = WebsiteSyncMutationPlanner.localOnlyWebsitesForPush(
                 localWebsites: localSnapshot,
                 remoteWebsites: response,
@@ -824,9 +918,8 @@ final class WebsiteSyncManager: ObservableObject {
     private func handleRealtimeChange(_ change: AnyAction, userId: UUID) async {
         switch change {
         case .insert(let action):
-            if let website = try? action.decodeRecord(as: BlockedWebsite.self, decoder: JSONDecoder()) {
-                guard !pendingRemoteDeleteDomains.contains(website.domain) else { return }
-                upsertLocalWebsite(website, preferRemoteRecord: true)
+            if let website = try? action.decodeRecord(as: BlockedWebsite.self, decoder: RealtimeJSONDecoder.decoder) {
+                await reconcileRealtimeWebsite(website, userId: userId)
             }
         case .delete(let action):
             let oldRecord = action.oldRecord
@@ -834,10 +927,65 @@ final class WebsiteSyncManager: ObservableObject {
             let domain = oldRecord["domain"]?.stringValue
             removeLocalWebsite(id: id, domain: domain)
         case .update(let action):
-            if let website = try? action.decodeRecord(as: BlockedWebsite.self, decoder: JSONDecoder()) {
-                guard !pendingRemoteDeleteDomains.contains(website.domain) else { return }
-                upsertLocalWebsite(website, preferRemoteRecord: true)
+            if let website = try? action.decodeRecord(as: BlockedWebsite.self, decoder: RealtimeJSONDecoder.decoder) {
+                await reconcileRealtimeWebsite(website, userId: userId)
             }
+        }
+    }
+
+    private func reconcileRealtimeWebsite(
+        _ website: BlockedWebsite,
+        userId: UUID
+    ) async {
+        let domain = website.domain
+        rememberSyncedDomains([domain])
+        recordRevisions[domain] = website.revision ?? 0
+
+        if website.deletedAt != nil {
+            pendingRemoteDeleteDomains.remove(domain)
+            recordSuccessfulWebsiteSync(domain)
+            removeLocalWebsite(id: website.id, domain: domain)
+            savePendingRemoteDeleteDomains()
+            return
+        }
+
+        guard let pending = pendingWebsiteMutations[domain] else {
+            guard !pendingRemoteDeleteDomains.contains(domain) else { return }
+            upsertLocalWebsite(website, preferRemoteRecord: true)
+            return
+        }
+
+        if website.lastMutationID == pending.mutationID {
+            recordSuccessfulWebsiteSync(domain)
+            upsertLocalWebsite(website, preferRemoteRecord: true)
+            return
+        }
+
+        let payload: BlockedWebsite?
+        if pending.kind == .delete {
+            payload = pendingDeletedWebsiteRecords[domain]
+        } else {
+            payload = blockedWebsites.first(where: { $0.domain == domain }).map {
+                BlockedWebsite(
+                    id: $0.id,
+                    userId: userId,
+                    domain: $0.domain,
+                    createdAt: $0.createdAt,
+                    revision: $0.revision,
+                    modifiedAt: $0.modifiedAt,
+                    modifiedByDeviceID: $0.modifiedByDeviceID,
+                    lastMutationID: $0.lastMutationID,
+                    deletedAt: $0.deletedAt
+                )
+            }
+        }
+
+        guard let payload else { return }
+        do {
+            try await mutateWebsiteRemote(payload, kind: pending.kind)
+            recordSuccessfulWebsiteSync(domain)
+        } catch {
+            recordFailedWebsiteSync(domain, error: error)
         }
     }
 
@@ -934,22 +1082,121 @@ final class WebsiteSyncManager: ObservableObject {
     }
 
     private func insertWebsiteRemote(_ website: BlockedWebsite) async throws {
-        try await supabase.client.from("blocked_websites")
-            .upsert(
-                website,
-                onConflict: "user_id,domain",
-                returning: .minimal,
-                ignoreDuplicates: true
-            )
-            .execute()
+        try await mutateWebsiteRemote(website, kind: .upsert)
     }
 
     private func deleteWebsiteRemote(userId: UUID, domain: String) async throws {
-        try await supabase.client.from("blocked_websites")
-            .delete()
-            .eq("user_id", value: userId.uuidString)
-            .eq("domain", value: BlockedWebsite.normalizeDomain(domain))
-            .execute()
+        let normalizedDomain = BlockedWebsite.normalizeDomain(domain)
+        var website = pendingDeletedWebsiteRecords[normalizedDomain]
+
+        if website == nil {
+            let matches: [BlockedWebsite] = try await supabase.client
+                .from("blocked_websites")
+                .select()
+                .eq("user_id", value: userId.uuidString)
+                .eq("domain", value: normalizedDomain)
+                .order("revision", ascending: false)
+                .limit(1)
+                .execute()
+                .value
+            website = matches.first
+        }
+
+        let payload = website ?? BlockedWebsite(
+            userId: userId,
+            domain: normalizedDomain
+        )
+        try await mutateWebsiteRemote(payload, kind: .delete)
+    }
+
+    private func mutateWebsiteRemote(
+        _ payload: BlockedWebsite,
+        kind: SyncMutationKind
+    ) async throws {
+        let domain = payload.domain
+        let existingDescriptor = pendingWebsiteMutations[domain]
+        let wasAlreadyPending = existingDescriptor != nil
+        var descriptor = existingDescriptor
+        if descriptor?.kind != kind {
+            descriptor = SyncMutationDescriptor(
+                recordID: payload.id,
+                mutationID: UUID(),
+                baseRevision: recordRevisions[domain] ?? payload.revision ?? 0,
+                modifiedByDeviceID: DeviceInfo.currentSyncDeviceUUID,
+                kind: kind
+            )
+        }
+
+        guard var descriptor else { return }
+        pendingWebsiteMutations[domain] = descriptor
+        savePendingWebsiteMutations()
+
+        for _ in 0..<3 {
+            let result: SharedSyncMutationResult<BlockedWebsite> =
+                try await SharedRecordMutationClient.mutate(
+                    using: supabase,
+                    rpc: "mutate_blocked_website",
+                    descriptor: descriptor,
+                    payload: payload
+                )
+
+            guard let authoritative = result.authoritativeRecord else {
+                if result.outcome == .staleRevision {
+                    throw SharedRecordMutationClientError.unresolvedConflict
+                }
+                pendingWebsiteMutations.removeValue(forKey: domain)
+                savePendingWebsiteMutations()
+                return
+            }
+
+            recordRevisions[authoritative.domain] = authoritative.revision ?? 0
+
+            switch result.outcome {
+            case .applied, .alreadyApplied:
+                pendingWebsiteMutations.removeValue(forKey: domain)
+                pendingDeletedWebsiteRecords.removeValue(forKey: domain)
+                savePendingWebsiteMutations()
+                savePendingDeletedWebsiteRecords()
+                reconcileAuthoritativeWebsite(authoritative)
+                return
+
+            case .staleRevision:
+                if StaleRevisionPolicy.shouldAcceptRemote(
+                    isLocallyDirty: wasAlreadyPending,
+                    remoteIsDeleted: authoritative.deletedAt != nil
+                ) {
+                    pendingWebsiteMutations.removeValue(forKey: domain)
+                    pendingDeletedWebsiteRecords.removeValue(forKey: domain)
+                    savePendingWebsiteMutations()
+                    savePendingDeletedWebsiteRecords()
+                    if authoritative.deletedAt != nil {
+                        removeLocalWebsite(
+                            id: authoritative.id,
+                            domain: authoritative.domain
+                        )
+                    } else {
+                        reconcileAuthoritativeWebsite(authoritative)
+                    }
+                    return
+                }
+
+                descriptor = descriptor.rebased(
+                    on: authoritative.revision ?? 0
+                )
+                pendingWebsiteMutations[domain] = descriptor
+                savePendingWebsiteMutations()
+            }
+        }
+
+        throw SharedRecordMutationClientError.unresolvedConflict
+    }
+
+    private func reconcileAuthoritativeWebsite(_ website: BlockedWebsite) {
+        if website.deletedAt != nil {
+            removeLocalWebsite(id: website.id, domain: website.domain)
+        } else {
+            upsertLocalWebsite(website, preferRemoteRecord: true)
+        }
     }
 
     private func processPendingRemoteDeletes(userId: UUID) async throws {
@@ -986,6 +1233,10 @@ final class WebsiteSyncManager: ObservableObject {
         let normalizedDomain = BlockedWebsite.normalizeDomain(domain)
         pendingWebsiteSyncDomains.remove(normalizedDomain)
         failedWebsiteSyncDomains.remove(normalizedDomain)
+        pendingWebsiteMutations.removeValue(forKey: normalizedDomain)
+        pendingDeletedWebsiteRecords.removeValue(forKey: normalizedDomain)
+        savePendingWebsiteMutations()
+        savePendingDeletedWebsiteRecords()
         rememberSyncedDomains([normalizedDomain])
 
         if failedWebsiteSyncDomains.isEmpty {
@@ -1025,7 +1276,7 @@ final class WebsiteSyncManager: ObservableObject {
         #endif
 
         let normalizedDomain = BlockedWebsite.normalizeDomain(domain)
-        pendingWebsiteSyncDomains.remove(normalizedDomain)
+        pendingWebsiteSyncDomains.insert(normalizedDomain)
         failedWebsiteSyncDomains.insert(normalizedDomain)
         syncError = error
     }
@@ -1060,7 +1311,11 @@ final class WebsiteSyncManager: ObservableObject {
     }
 
     private var canUsePremiumSync: Bool {
-        supabase.isAuthenticated && premium.isPremium
+        supabase.isAuthenticated && premium.canUsePremiumSync
+    }
+
+    private var mutationUserId: UUID? {
+        supabase.currentUserId ?? PremiumEntitlementCacheStore.load()?.userId
     }
 
     private func requirePremiumSyncEntitlement() throws {

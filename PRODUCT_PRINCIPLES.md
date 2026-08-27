@@ -2,6 +2,29 @@
 
 > **North Star:** Restore human attention, reduce compulsive app and website usage, and help people focus on meaningful work, relationships, and purpose.
 
+> **Experience bar:** Comparable to Opal or better — not on feature count, but
+> on how it looks, how little it asks, and how it feels to start and stay
+> protected. Beautiful, easy, native. The whole experience, not a settings
+> app with a blocker attached.
+>
+> **Cross-device law:** A block is one decision. If Instagram is blocked on
+> iPhone, Instagram and instagram.com must be blocked on Mac. The same in
+> reverse. App and site are one identity across devices. Sync is not a
+> nicety; if the other device can still open it, the product failed.
+
+
+## How we build (question → delete → simplify → speed → automate last)
+
+1. **Question every requirement.** A requirement needs a person and a user outcome. “Paper first for a planner boolean,” “critic after every leftover,” “keep unmounted UI so a string contract still matches,” “three duration chips because a leftover said so,” and “a wordmark on the start screen” are dumb. The only product requirements are: pick what to block, start, it stays blocked, never claim protection the platform did not enforce.
+2. **Delete.** Unused views, superseded Paper artboards, mint that is not the product, first-viewport chrome (wordmark, status chips, Now/Schedule, glass cards), ledgers that exist only to satisfy `contains()`, and process that does not change a user outcome. If we are not adding ~10% back, we did not delete enough.
+3. **Simplify** only what survived deletion. One start surface: time, duration, blockers, Start. One honesty rule. One test of the shipped function. Paper that is not the current journey is deleted, not archived next to it.
+4. **Accelerate** only the remaining loop. Do not go faster on leftover-rank theater.
+5. **Automate last.** Do not add a gate that pins chips, glass, or dead UI. A contract that freezes a deleted design is a bug.
+
+**Critic is not a gate.** Tests of shipped functions, a real launch, and honest non-claim are the bar. An independent critic is for a wave that changes a user-visible journey or an enforcement claim — not for leftover flags, unused `#else` paths, or contract retargets. A critic leftover that names a surface the platform never shows is discarded.
+
+---
+
 ## Core Philosophy
 
 ReFocus exists to give people their time back. It should feel like a **tool**, not another app competing for attention. Every feature must pass this test:
@@ -56,11 +79,12 @@ The app should feel:
 - **Effortless to use** - minimal decisions required
 - **Emotionally grounding** - no anxiety, urgency, or competition
 
-Design wording and design language should use **Opal and Calm only** as current
-reference products. Opal is the reference for focus/blocking object language:
-selected blockers, saved sites, focused states, and one clear action. Calm is the
-reference for account, plan, settings, and quiet support rows. Do not introduce
-new product-language references from non-Opal/Calm apps.
+Design wording and design language use **Opal as the main reference**. Also
+use Mobbin to find the best iOS apps for the surface at hand — Linear,
+OpenAI, and any other app that actually wins the dimension being judged.
+Calm remains useful for account, plan, settings, and quiet support rows.
+Steal principles, hierarchy, and restraint. Do not copy screens. A reference
+changes the system once in DESIGN.md, never one-off on a single screen.
 
 ### 5. Apple-Level Polish
 
@@ -68,6 +92,10 @@ new product-language references from non-Opal/Calm apps.
 - No visual clutter or busy interfaces
 - Animations should be subtle and purposeful
 - Dark mode as the primary (and possibly only) appearance
+- **Paper is not a locked visual system.** Any color, type, chrome, or layout
+  decoration in Paper must be questioned and re-audited against this document
+  and native Apple-quality references before it ships. Journey structure in
+  Paper can lead; the look does not ship just because it is on the canvas.
 
 ### 6. Recognizable Blockers
 
@@ -171,7 +199,7 @@ Guard Times should read as a simple list of moments the user recognizes: Late ni
 
 ### Critical: Remove Variable Rewards System ✅ REMOVED
 
-**Status:** Variable rewards are removed from focus completion on iOS and macOS. `RewardManager.swift` and `RewardPopupView.swift` have been deleted, `StatsManager` no longer consumes double-XP reward bonuses, and `LocalPreferencesManager.shouldShowRewardPopups` returns false in every mode.
+**Status:** Variable rewards are removed from focus completion on iOS and macOS. `RewardManager.swift` and `RewardPopupView.swift` have been deleted, `StatsManager` no longer consumes double-XP reward bonuses, and leftover unused `shouldShowRewardPopups` stays deleted. Live `isMinimalModeEnabled` stays.
 
 The deleted reward system used gambling-style mechanics that do not fit a trusted blocker:
 - Random session reward rolls

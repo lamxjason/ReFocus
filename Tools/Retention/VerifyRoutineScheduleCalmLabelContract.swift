@@ -49,22 +49,25 @@ do {
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
     for label in [
-        #"Text("Saved")"#,
-        #"Text("Starter routines")"#,
-        #"Text("Routine ready")"#,
         #"Text("Name")"#,
         #"Text("Duration")"#,
         #"Text("Apps")"#,
-        #"Text("Websites")"#,
-        #"Text("Preview")"#,
-        #"Text("Schedule name")"#,
         #"Text("Time")"#,
-        #"Text("Active days")"#,
-        #"Text("Rule")"#,
-        #"Text("Ready check")"#
+        #"Text("Websites")"#,
     ] {
         try requireContains(combined, label, "Routine and schedule setup must use calm sentence-case labels.")
     }
+
+    try requireNotContains(
+        focusModes,
+        #"Text("Starter routines")"#,
+        "Routines must not keep a starter-pack gallery."
+    )
+    try requireNotContains(
+        focusModes,
+        #"Text("Routine ready")"#,
+        "Routines must not keep a starter-kit handoff card."
+    )
 
     for label in [
         #"Text("SAVED")"#,

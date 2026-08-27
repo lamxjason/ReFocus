@@ -36,7 +36,7 @@
           "codeOffers" : [
           ],
           "displayPrice" : "99.00",
-          "familyShareable" : true,
+          "familyShareable" : false,
           "groupNumber" : 1,
           "internalID" : "refocus-premium-yearly",
           "introductoryOffer" : null,
@@ -59,7 +59,7 @@
           "codeOffers" : [
           ],
           "displayPrice" : "12.99",
-          "familyShareable" : true,
+          "familyShareable" : false,
           "groupNumber" : 2,
           "internalID" : "refocus-premium-monthly",
           "introductoryOffer" : null,

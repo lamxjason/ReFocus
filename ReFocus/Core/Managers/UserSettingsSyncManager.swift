@@ -37,29 +37,36 @@ final class UserSettingsSyncManager: ObservableObject {
     private var realtimeChannel: RealtimeChannelV2?
     private var realtimeTask: Task<Void, Never>?
     private var subscriptionID = UUID()
+    private var subscribedUserID: UUID?
     private let supabase = SupabaseManager.shared
     private let premium = PremiumManager.shared
     private static let localStorageKey = "localUserSettings"
+    private static let pendingMutationKey = "pendingUserSettingsMutation"
+    private static let authoritativeSnapshotKey = "authoritativeUserSettingsSnapshot"
+    private var pendingSettingsMutation: SyncMutationDescriptor?
+    private var lastAuthoritativeSnapshot: UserSettingsPreferenceSnapshot?
 
     private init() {
         loadLocalSettings()
+        loadPendingMutation()
+        loadAuthoritativeSnapshot()
     }
 
     // MARK: - Subscription
 
     /// Subscribe to settings changes for the current user
     func subscribe() async throws {
+        try requirePremiumSyncEntitlement()
+        let userId = try supabase.requireUserId()
+        if isConnected, subscribedUserID == userId {
+            await syncFromServer(userId: userId)
+            return
+        }
+
         await unsubscribe()
         let subscriptionID = UUID()
         self.subscriptionID = subscriptionID
 
-        try requirePremiumSyncEntitlement()
-        let userId = try supabase.requireUserId()
-
-        // First, sync settings from server
-        await syncFromServer(userId: userId)
-
-        // Then subscribe to realtime changes
         let channel = supabase.client.realtimeV2.channel("user-settings-\(userId.uuidString)")
 
         let changes = channel.postgresChange(
@@ -83,7 +90,10 @@ final class UserSettingsSyncManager: ObservableObject {
         }
 
         realtimeChannel = channel
+        subscribedUserID = userId
         isConnected = true
+
+        await syncFromServer(userId: userId)
     }
 
     /// Unsubscribe from realtime updates
@@ -93,6 +103,7 @@ final class UserSettingsSyncManager: ObservableObject {
         realtimeTask = nil
         await realtimeChannel?.unsubscribe()
         realtimeChannel = nil
+        subscribedUserID = nil
         isConnected = false
     }
 
@@ -107,55 +118,14 @@ final class UserSettingsSyncManager: ObservableObject {
     /// a different signed-in account neither sees nor writes against them.
     func clearLocalStateForAccountChange() {
         settings = nil
+        pendingSettingsMutation = nil
+        lastAuthoritativeSnapshot = nil
+        subscribedUserID = nil
         lastSyncedAt = nil
         syncError = nil
         UserDefaults.standard.removeObject(forKey: Self.localStorageKey)
-    }
-
-    // MARK: - Settings Updates
-
-    /// Toggle strict mode
-    func setStrictModeEnabled(_ enabled: Bool) async throws {
-        guard var currentSettings = settings else {
-            // Create new settings if none exist
-            try await createInitialSettings(strictModeEnabled: enabled)
-            return
-        }
-
-        currentSettings.isStrictModeEnabled = enabled
-        try await pushSettings(currentSettings)
-    }
-
-    /// Update minimum commitment
-    func setMinimumCommitmentMinutes(_ minutes: Int) async throws {
-        guard var currentSettings = settings else { return }
-
-        currentSettings.minimumCommitmentMinutes = minutes
-        try await pushSettings(currentSettings)
-    }
-
-    /// Increment exit counter (when user uses emergency exit)
-    func recordExit() async throws {
-        guard var currentSettings = settings else { return }
-
-        // Reset counter if new month
-        let now = Date()
-        let calendar = Calendar.current
-        if !calendar.isDate(currentSettings.monthStartDate, equalTo: now, toGranularity: .month) {
-            currentSettings.monthStartDate = calendar.startOfMonth(for: now) ?? now
-            currentSettings.exitsUsedThisMonth = 0
-        }
-
-        currentSettings.exitsUsedThisMonth += 1
-        try await pushSettings(currentSettings)
-    }
-
-    /// Update weekly goal
-    func setWeeklyGoalHours(_ hours: Double) async throws {
-        guard var currentSettings = settings else { return }
-
-        currentSettings.weeklyGoalHours = hours
-        try await pushSettings(currentSettings)
+        UserDefaults.standard.removeObject(forKey: Self.pendingMutationKey)
+        UserDefaults.standard.removeObject(forKey: Self.authoritativeSnapshotKey)
     }
 
     // MARK: - Private Methods
@@ -176,12 +146,11 @@ final class UserSettingsSyncManager: ObservableObject {
             updatedAt: Date()
         )
 
-        try await supabase.client.from("user_settings")
-            .insert(newSettings)
-            .execute()
-
+        // Optimistic local state remains usable offline; the stable mutation
+        // descriptor below is replayed until the server acknowledges it.
         settings = newSettings
         saveLocalSettings()
+        try await mutateSettingsRemote(newSettings)
         lastSyncedAt = Date()
     }
 
@@ -190,14 +159,83 @@ final class UserSettingsSyncManager: ObservableObject {
         var settingsToSave = updatedSettings
         settingsToSave.updatedAt = Date()
 
-        try await supabase.client.from("user_settings")
-            .update(settingsToSave)
-            .eq("user_id", value: settingsToSave.userId.uuidString)
-            .execute()
-
         settings = settingsToSave
         saveLocalSettings()
+        try await mutateSettingsRemote(settingsToSave)
         lastSyncedAt = Date()
+    }
+
+    private func mutateSettingsRemote(_ payload: UserSettings) async throws {
+        var descriptor = pendingSettingsMutation
+        if descriptor?.recordID != payload.id || descriptor?.kind != .upsert {
+            descriptor = SyncMutationDescriptor(
+                recordID: payload.id,
+                mutationID: UUID(),
+                baseRevision: payload.revision ?? settings?.revision ?? 0,
+                modifiedByDeviceID: DeviceInfo.currentSyncDeviceUUID,
+                kind: .upsert
+            )
+        }
+
+        guard var descriptor else { return }
+        pendingSettingsMutation = descriptor
+        savePendingMutation()
+
+        for _ in 0..<3 {
+            let result: SharedSyncMutationResult<UserSettings> =
+                try await SharedRecordMutationClient.mutate(
+                    using: supabase,
+                    rpc: "mutate_user_settings",
+                    descriptor: descriptor,
+                    payload: UserSettingsMutationPayloadPlanner.patch(
+                        from: lastAuthoritativeSnapshot,
+                        to: payload.preferenceSnapshot
+                    )
+                )
+
+            guard let authoritative = result.authoritativeRecord else {
+                if result.outcome == .staleRevision {
+                    throw SharedRecordMutationClientError.unresolvedConflict
+                }
+                pendingSettingsMutation = nil
+                savePendingMutation()
+                return
+            }
+
+            switch result.outcome {
+            case .applied, .alreadyApplied:
+                pendingSettingsMutation = nil
+                savePendingMutation()
+                if authoritative.deletedAt == nil {
+                    adoptAuthoritative(authoritative)
+                } else {
+                    settings = nil
+                    lastAuthoritativeSnapshot = nil
+                    saveAuthoritativeSnapshot()
+                    saveLocalSettings()
+                }
+                syncError = nil
+                lastSyncedAt = Date()
+                return
+
+            case .staleRevision:
+                guard authoritative.deletedAt == nil else {
+                    pendingSettingsMutation = nil
+                    savePendingMutation()
+                    settings = nil
+                    saveLocalSettings()
+                    return
+                }
+
+                descriptor = descriptor.rebased(
+                    on: authoritative.revision ?? 0
+                )
+                pendingSettingsMutation = descriptor
+                savePendingMutation()
+            }
+        }
+
+        throw SharedRecordMutationClientError.unresolvedConflict
     }
 
     private func syncFromServer(userId: UUID) async {
@@ -216,11 +254,31 @@ final class UserSettingsSyncManager: ObservableObject {
                 .value
 
             if let serverSettings = response.first {
-                settings = serverSettings
-                saveLocalSettings()
+                if serverSettings.deletedAt != nil {
+                    pendingSettingsMutation = nil
+                    settings = nil
+                    lastAuthoritativeSnapshot = nil
+                    savePendingMutation()
+                    saveAuthoritativeSnapshot()
+                    saveLocalSettings()
+                } else if let pendingSettingsMutation {
+                    if serverSettings.lastMutationID == pendingSettingsMutation.mutationID {
+                        self.pendingSettingsMutation = nil
+                        adoptAuthoritative(serverSettings)
+                        savePendingMutation()
+                    } else if let localSettings = settings {
+                        try await mutateSettingsRemote(localSettings)
+                    }
+                } else {
+                    adoptAuthoritative(serverSettings)
+                }
             } else {
-                // Create default settings if none exist on server
-                try? await createInitialSettings()
+                if let localSettings = settings {
+                    try await mutateSettingsRemote(localSettings)
+                } else {
+                    // Create default settings if none exist on server.
+                    try await createInitialSettings()
+                }
             }
 
             lastSyncedAt = Date()
@@ -234,26 +292,67 @@ final class UserSettingsSyncManager: ObservableObject {
     private func handleRealtimeChange(_ change: AnyAction) async {
         switch change {
         case .insert(let action):
-            if let newSettings = try? action.decodeRecord(as: UserSettings.self, decoder: JSONDecoder()) {
-                settings = newSettings
-                saveLocalSettings()
+            if let newSettings = try? action.decodeRecord(as: UserSettings.self, decoder: RealtimeJSONDecoder.decoder) {
+                await reconcileRealtimeSettings(newSettings)
             }
 
         case .update(let action):
-            if let newSettings = try? action.decodeRecord(as: UserSettings.self, decoder: JSONDecoder()) {
-                settings = newSettings
-                saveLocalSettings()
+            if let newSettings = try? action.decodeRecord(as: UserSettings.self, decoder: RealtimeJSONDecoder.decoder) {
+                await reconcileRealtimeSettings(newSettings)
             }
 
         case .delete:
-            // Settings deleted - create new defaults
-            try? await createInitialSettings()
+            pendingSettingsMutation = nil
+            settings = nil
+            lastAuthoritativeSnapshot = nil
+            savePendingMutation()
+            saveAuthoritativeSnapshot()
+            saveLocalSettings()
+        }
+    }
+
+    private func reconcileRealtimeSettings(_ remote: UserSettings) async {
+        if remote.deletedAt != nil {
+            pendingSettingsMutation = nil
+            settings = nil
+            lastAuthoritativeSnapshot = nil
+            savePendingMutation()
+            saveAuthoritativeSnapshot()
+            saveLocalSettings()
+            return
+        }
+
+        guard let pending = pendingSettingsMutation else {
+            adoptAuthoritative(remote)
+            lastSyncedAt = Date()
+            syncError = nil
+            return
+        }
+
+        if remote.lastMutationID == pending.mutationID {
+            pendingSettingsMutation = nil
+            adoptAuthoritative(remote)
+            savePendingMutation()
+            lastSyncedAt = Date()
+            syncError = nil
+            return
+        }
+
+        guard let localSettings = settings else { return }
+        do {
+            try await mutateSettingsRemote(localSettings)
+        } catch {
+            syncError = error
         }
     }
 
     // MARK: - Local Storage
 
     private func saveLocalSettings() {
+        guard let settings else {
+            UserDefaults.standard.removeObject(forKey: Self.localStorageKey)
+            return
+        }
         guard let data = try? JSONEncoder().encode(settings) else { return }
         UserDefaults.standard.set(data, forKey: Self.localStorageKey)
     }
@@ -266,8 +365,55 @@ final class UserSettingsSyncManager: ObservableObject {
         settings = localSettings
     }
 
+    private func savePendingMutation() {
+        if let pendingSettingsMutation,
+           let data = try? JSONEncoder().encode(pendingSettingsMutation) {
+            UserDefaults.standard.set(data, forKey: Self.pendingMutationKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.pendingMutationKey)
+        }
+    }
+
+    private func saveAuthoritativeSnapshot() {
+        if let lastAuthoritativeSnapshot,
+           let data = try? JSONEncoder().encode(lastAuthoritativeSnapshot) {
+            UserDefaults.standard.set(data, forKey: Self.authoritativeSnapshotKey)
+        } else {
+            UserDefaults.standard.removeObject(forKey: Self.authoritativeSnapshotKey)
+        }
+    }
+
+    private func loadAuthoritativeSnapshot() {
+        guard let data = UserDefaults.standard.data(forKey: Self.authoritativeSnapshotKey),
+              let snapshot = try? JSONDecoder().decode(
+                UserSettingsPreferenceSnapshot.self,
+                from: data
+              ) else {
+            return
+        }
+        lastAuthoritativeSnapshot = snapshot
+    }
+
+    private func loadPendingMutation() {
+        guard let data = UserDefaults.standard.data(forKey: Self.pendingMutationKey),
+              let mutation = try? JSONDecoder().decode(
+                SyncMutationDescriptor.self,
+                from: data
+              ) else {
+            return
+        }
+        pendingSettingsMutation = mutation
+    }
+
     private var canUsePremiumSync: Bool {
-        supabase.isAuthenticated && premium.isPremium
+        supabase.isAuthenticated && premium.canUsePremiumSync
+    }
+
+    private func adoptAuthoritative(_ remote: UserSettings) {
+        settings = remote
+        lastAuthoritativeSnapshot = remote.preferenceSnapshot
+        saveAuthoritativeSnapshot()
+        saveLocalSettings()
     }
 
     private func requirePremiumSyncEntitlement() throws {
@@ -280,7 +426,7 @@ final class UserSettingsSyncManager: ObservableObject {
 
 // MARK: - User Settings Model
 
-struct UserSettings: Codable, Identifiable {
+struct UserSettings: Codable, Identifiable, Sendable {
     var id: UUID
     var userId: UUID
     var isStrictModeEnabled: Bool
@@ -290,6 +436,11 @@ struct UserSettings: Codable, Identifiable {
     var weeklyGoalHours: Double
     var createdAt: Date
     var updatedAt: Date
+    var revision: Int64? = nil
+    var modifiedAt: Date? = nil
+    var modifiedByDeviceID: UUID? = nil
+    var lastMutationID: UUID? = nil
+    var deletedAt: Date? = nil
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -301,6 +452,35 @@ struct UserSettings: Codable, Identifiable {
         case weeklyGoalHours = "weekly_goal_hours"
         case createdAt = "created_at"
         case updatedAt = "updated_at"
+        case revision
+        case modifiedAt = "modified_at"
+        case modifiedByDeviceID = "modified_by_device_id"
+        case lastMutationID = "last_mutation_id"
+        case deletedAt = "deleted_at"
+    }
+
+    var preferenceSnapshot: UserSettingsPreferenceSnapshot {
+        UserSettingsPreferenceSnapshot(
+            isStrictModeEnabled: isStrictModeEnabled,
+            minimumCommitmentMinutes: minimumCommitmentMinutes,
+            exitsUsedThisMonth: exitsUsedThisMonth,
+            monthStartDate: monthStartDate,
+            weeklyGoalHours: weeklyGoalHours
+        )
+    }
+
+    var syncVersion: SyncRecordVersion? {
+        guard let revision,
+              let modifiedAt,
+              let modifiedByDeviceID else {
+            return nil
+        }
+        return SyncRecordVersion(
+            revision: revision,
+            modifiedAt: modifiedAt,
+            modifiedByDeviceID: modifiedByDeviceID,
+            deletedAt: deletedAt
+        )
     }
 }
 

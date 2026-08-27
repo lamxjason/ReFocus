@@ -60,11 +60,11 @@ func run() throws {
     try require(
             scheduleManager.contains("activeScheduleProofTestStartedAt = Date()") &&
             scheduleManager.contains("recordScheduleProofTestReceipt(status: \"Test completed\")") &&
-            scheduleManager.contains("recordScheduleProofTestReceipt(status: \"Stopped early\")") &&
+            !scheduleManager.contains("recordScheduleProofTestReceipt(status: \"Stopped early\")") &&
             scheduleManager.contains("let receipt = ScheduleProofTestReceipt(") &&
             scheduleManager.contains("lastScheduleProofTestReceipt = receipt") &&
             scheduleManager.contains("activeScheduleProofTestStartedAt = nil"),
-        "Schedule proof tests must record a receipt on natural completion and early stop, then clear active proof state."
+        "Schedule proof tests must record a receipt on natural completion, then clear active proof state. Leftover unused early-stop write stays deleted."
     )
 
     try require(

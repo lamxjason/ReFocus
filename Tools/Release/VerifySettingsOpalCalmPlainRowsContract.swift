@@ -61,7 +61,9 @@ try requireContains(settings, #"Text("Devices")"#, "Settings device row must nam
 try requireContains(settings, #"Text("Saved sites on Mac and iPhone.")"#, "Settings device row must attach the plain saved-site outcome.")
 try requireContains(settings, #"Text(syncHealthDetailsExpanded ? "Hide" : "Open")"#, "Settings device row collapsed action must say Open, not Show.")
 try requireContains(settings, #"Text(dataPrivacyDetailsExpanded ? "Hide" : "Open")"#, "Privacy details collapsed action must say Open, not a copied/not-copied status.")
-try requireContains(settings, #"return "Export data""#, "Privacy helper text must not default to a failure-looking status.")
+try requireContains(settings, #"Text("Export data or reset local picks")"#, "Privacy helper text must not default to a failure-looking status.")
+try requireContains(settings, #"Text(dataPrivacyExportCopiedAt == nil ? "Copy" : "Copied")"#, "Privacy export action stays Copy/Copied. Leftover unused dataPrivacyExportCopiedText stays deleted.")
+try requireNotContains(settings, "dataPrivacyExportCopiedText", "Leftover unused dataPrivacyExportCopiedText stays deleted.")
 
 for forbidden in [
     #"""

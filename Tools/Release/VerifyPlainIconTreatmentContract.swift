@@ -55,32 +55,20 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let heroObject = try section(brandIcon, from: "struct ReFocusHeroObject: View", to: "struct ReFocusLinkMark: View")
     let linkMark = try section(brandIcon, from: "struct ReFocusLinkMark: View", to: "struct ReFocusSharedListObject: View")
-    let targetMark = try section(brandIcon, from: "struct ReFocusTargetMark: View", to: "struct ReFocusPresetPackMark: View")
-    let presetMark = try section(brandIcon, from: "struct ReFocusPresetPackMark: View", to: "struct ReFocusTabMark: View")
+    let targetMark = try section(brandIcon, from: "struct ReFocusTargetMark: View", to: "struct ReFocusTabMark: View")
     let tabMark = try section(brandIcon, from: "struct ReFocusTabMark: View", to: "    private var symbolScale")
-    let focusGlyph = try section(focus, from: "private struct ReFocusFocusGlyph: View", to: "private struct SessionPreflightRow")
-    let focusSessionHero = try section(focus, from: "private var focusSessionHeroCard: some View", to: "private var focusSetupHeroCard: some View")
-    let focusSetupHero = try section(focus, from: "private var focusSetupHeroCard: some View", to: "private var scheduleSetupHeroCard: some View")
+    let idle = try source("ReFocus/Features/Timer/FocusIdleView.swift")
 
     try require(
-        heroObject.contains("Image(systemName: \"timer\")") &&
-            !heroObject.contains("RadialGradient(") &&
-            !heroObject.contains("\"shield.fill\"") &&
-            !heroObject.contains("RoundedRectangle(") &&
-            !heroObject.contains("strokeBorder") &&
-            !heroObject.contains("stageFill"),
-        "The Focus hero object must render the branded focus mark directly, without the old shield tile, rounded shell, border, or decorative glow."
-    )
-
-    try require(
-        !focusSessionHero.contains("ReFocusHeroObject(") &&
-            !focusSetupHero.contains("ReFocusHeroObject(") &&
-            focusSessionHero.contains("Text(remainingTimeString)") &&
-            focusSetupHero.contains("Text(remainingTimeString)") &&
-            focusSetupHero.contains("actionButton"),
-        "Normal Focus timer heroes must lead with the timer/action and avoid a decorative center icon."
+        !brandIcon.contains("struct ReFocusHeroObject") &&
+            focus.contains("FocusIdleView(") &&
+            idle.contains("Text(state.durationText)") &&
+            idle.contains("Text(state.startActionTitle)") &&
+            !focus.contains("private var focusSessionHeroCard: some View") &&
+            !focus.contains("private struct ReFocusFocusGlyph") &&
+            !idle.contains("ReFocusHeroObject("),
+        "Live Start must lead with time and the start verb, not leftover hero cards or custom glyphs."
     )
 
     try require(
@@ -91,17 +79,16 @@ do {
             targetMark.contains(".frame(width: size, height: size)") &&
             !targetMark.contains("shouldUseShell") &&
             !targetMark.contains("RoundedRectangle(") &&
-            presetMark.contains("Image(systemName: symbolName)") &&
-            !presetMark.contains("shouldUseShell") &&
-            !presetMark.contains("RoundedRectangle(") &&
             linkMark.contains("return \"globe\"") &&
-            linkMark.contains("return \"macbook.and.iphone\"") &&
+            !linkMark.contains("return \"macbook.and.iphone\"") &&
+            linkMark.contains("return \"iphone\"") &&
+            linkMark.contains("return \"laptopcomputer\"") &&
             targetMark.contains("return \"square.grid.2x2\"") &&
             targetMark.contains("return \"globe\"") &&
             targetMark.contains("return \"shield\"") &&
-            !focusGlyph.contains("RoundedRectangle(") &&
-            focusGlyph.contains(".symbolRenderingMode(.monochrome)"),
-        "Ordinary link, target, preset, and focus-status marks must render as one quiet branded family instead of boxed novelty icons."
+            brandIcon.contains(".symbolRenderingMode(.monochrome)") &&
+            !brandIcon.contains("struct ReFocusPresetPackMark"),
+        "Ordinary link, target, and focus-status marks must render as one quiet branded family. Starter-pack marks stay deleted."
     )
 
     try require(

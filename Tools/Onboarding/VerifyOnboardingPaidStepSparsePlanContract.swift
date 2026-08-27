@@ -38,66 +38,39 @@ func requireNotContains(_ text: String, _ token: String, _ message: String) thro
     try require(!text.contains(token), "\(message) Unexpected: \(token)")
 }
 
-func section(_ text: String, from start: String, to end: String) throws -> String {
-    guard let startRange = text.range(of: start) else {
-        throw OnboardingPaidStepSparsePlanContractError.violation("Missing section start: \(start)")
-    }
-    guard let endRange = text.range(of: end, range: startRange.upperBound..<text.endIndex) else {
-        throw OnboardingPaidStepSparsePlanContractError.violation("Missing section end after \(start): \(end)")
-    }
-    return String(text[startRange.lowerBound..<endRange.lowerBound])
-}
-
-let contentView = try source("ReFocus/App/ContentView.swift")
+let ios = try source("ReFocus/Features/Onboarding/OnboardingFlowView.swift")
+let mac = try source("ReFocus/Features/Onboarding/MacOnboardingView.swift")
+let model = try source("ReFocus/Features/Onboarding/OnboardingModel.swift")
+let design = try source("DESIGN.md")
 let developmentStatus = try source("DEVELOPMENT_STATUS.md")
 let designQA = try source("DESIGN_QA.md")
 let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-let iosOnboarding = try section(
-    contentView,
-    from: "struct OnboardingFlowView: View",
-    to: "struct MacContentView: View"
-)
-let macOnboarding = try section(
-    contentView,
-    from: "struct MacOnboardingView: View",
-    to: "private extension View"
-)
-let iosSyncStep = try section(
-    iosOnboarding,
-    from: "// MARK: - Sync Step",
-    to: "private func setupRow("
-)
-let macSyncStep = try section(
-    macOnboarding,
-    from: "private var syncStep: some View",
-    to: "private var macOnboardingWebsitePresetPacksSection: some View"
-)
+try requireContains(model, "initialStep: OnboardingStep = .blockers", "Live first-run must default to blockers.")
+try requireContains(design, "Premium stays in Settings.", "DESIGN.md must keep Premium off the live first-run walk.")
 
-for (name, syncStep, localAppBoundary) in [
-    ("iOS", iosSyncStep, "Text(\"Apps stay on each device.\")"),
-    ("macOS", macSyncStep, "Text(\"Apps stay on Mac.\")")
-] {
-    try requireContains(syncStep, "eyebrow: \"Yearly plan\"", "\(name) onboarding paid step must still frame the purchase as a yearly plan.")
-    try requireContains(syncStep, "title: premiumManager.isPremium ? \"Sign in once\" : \"Saved sites\"", "\(name) onboarding paid step must lead with the saved object, not repeat the device pair.")
-    try requireContains(syncStep, "subtitle: premiumManager.isPremium ? \"Saved sites on Mac and iPhone.\" : \"$99/year. Add sites once.\"", "\(name) onboarding paid step must keep the price/value line short.")
-    try requireContains(syncStep, "Text(\"Annual\")", "\(name) onboarding paid card must preserve the plan row.")
-    try requireContains(syncStep, "Text(premiumManager.isPremium ? \"Use one account.\" : \"$99/year. Sites on Mac and iPhone.\")", "\(name) onboarding paid card must carry the Mac/iPhone promise once.")
-    try requireContains(syncStep, localAppBoundary, "\(name) onboarding paid step must keep app selections local.")
-    try requireContains(syncStep, "See yearly plan", "\(name) onboarding paid step must use the yearly-plan action.")
+try requireContains(design, "Leftover promise, proof, result, Premium, and leftover ready extra first-run steps stay deleted.", "DESIGN.md must lock leftover first-run tour, account, and leftover ready extra steps gone.")
 
-    let rejected = [
-        "title: \"Mac and iPhone\"",
-        "subtitle: \"Saved sites on Mac and iPhone.\"",
-        "Text(premiumManager.isPremium ? \"Sign in once.\" : \"$99/year. Mac and iPhone.\")",
-        "$99/year for Mac and iPhone.",
-        "Sign in once on Mac and iPhone."
-    ]
-
-    for token in rejected {
-        try requireNotContains(syncStep, token, "\(name) onboarding paid step must not return to repeated device/setup copy.")
-    }
+for (name, text) in [("iOS", ios), ("macOS", mac)] {
+    try requireContains(text, "continueFromBlockers()", "\(name) live first-run must stay blockers, then permission or Focus.")
+    try requireContains(text, "finishFirstRun()", "\(name) live first-run must finish to Focus.")
+    try requireNotContains(text, "private var promiseStep", "\(name) leftover promise tour step stays deleted.")
+    try requireNotContains(text, "private var proofFocusStep", "\(name) leftover proof step stays deleted.")
+    try requireNotContains(text, "private var resultStep", "\(name) leftover result step stays deleted.")
+    try requireNotContains(text, "private var premiumStep", "\(name) leftover Premium first-run step stays deleted.")
+    try requireNotContains(text, "private var premiumSetupStep", "\(name) leftover account-setup first-run step stays deleted.")
+    try requireNotContains(text, "See ReFocus work before you decide", "\(name) leftover tour title stays deleted.")
+    try requireNotContains(text, "Keep the same sites on Mac and iPhone", "\(name) leftover first-run account wall stays deleted.")
+    try requireNotContains(text, "Use one account on your devices", "\(name) leftover first-run sign-in wall stays deleted.")
+    try requireContains(text, "finishPermissionIfReady()", "\(name) leftover ready extra step must finish when the pipe comes on.")
+    try requireNotContains(text, "You're ready to start", "\(name) leftover ready extra title stays deleted.")
+    try requireNotContains(text, "Start Focus when you want the first session.", "\(name) leftover ready extra subtitle stays deleted.")
+    try requireNotContains(text, "Sign in once", "\(name) leftover first-run account wall stays deleted.")
+    try requireNotContains(text, "ProofFocusResultView", "\(name) leftover proof result view stays deleted.")
+    try requireNotContains(text, "PRO", "\(name) must never say PRO.")
+    try requireNotContains(text, "WebsitePresetPack", "\(name) must not remount leftover starter packs.")
+    try requireNotContains(text, "macOnboardingWebsitePresetPacksSection", "\(name) must not remount leftover pack helpers.")
 }
 
 let opalURL = "https://mobbin.com/screens/ed54bc76-1c39-44cb-8e42-76c2ae9c64fe"
@@ -114,4 +87,4 @@ try requireContains(physicalQA, "does **not** prove StoreKit sandbox purchase", 
 try requireContains(physicalQA, "signed physical iPhone Screen Time/Safari blocking", "Physical QA must keep this design/copy pass separate from iPhone blocking proof.")
 try requireContains(physicalQA, "live Mac/iPhone runtime sync", "Physical QA must keep this design/copy pass separate from live sync proof.")
 
-print("Onboarding paid step sparse plan verified: iOS and macOS paid onboarding now use one saved-sites page, one yearly price line, one Mac/iPhone plan detail, and no repeated device row.")
+print("Onboarding paid step sparse plan verified: live first-run is blockers; leftover promise/proof/result/Premium/ready first-run steps stay deleted.")

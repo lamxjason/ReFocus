@@ -46,11 +46,11 @@ try require(
     settings.contains("private var settingsCommandHeader: some View") &&
         settings.contains("runSyncHealthPrimaryAction()") &&
         settings.contains("syncHealthPrimaryActionTitle") &&
-        settings.contains("syncHealthPrimaryActionIcon") &&
+        !settings.contains("syncHealthPrimaryActionIcon") &&
         settings.contains("syncHealthReadyCount") &&
         settings.contains("syncHealthTotalCount") &&
         !settings.contains("syncHealthControlRoom"),
-    "Settings must expose one visible Mac/iPhone setup card with a single primary action, not the old duplicate control-room card."
+    "Settings must expose one visible Mac/iPhone setup card with a single primary action, not the old duplicate control-room card. Leftover unused syncHealthPrimaryActionIcon stays deleted."
 )
 
 try require(
@@ -90,12 +90,12 @@ try require(
 
 try require(
     settings.contains("syncHealthPrimaryActionTitle") &&
-        settings.contains("syncHealthPrimaryActionIcon") &&
+        !settings.contains("syncHealthPrimaryActionIcon") &&
         settings.contains("runSyncHealthPrimaryAction()") &&
         settings.contains("refreshSyncHealth()") &&
         settings.contains("await focusSessionSyncManager.fetchAllSessions()") &&
         settings.contains("await userStatsSyncManager.refresh()"),
-    "Sync Health must provide one next-best repair action and refresh settings/Activity/session sync proof."
+    "Sync Health must provide one next-best repair action and refresh settings/Activity/session sync proof. Leftover unused syncHealthPrimaryActionIcon stays deleted. Live syncHealthPrimaryActionTitle stays."
 )
 
 try require(

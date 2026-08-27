@@ -54,11 +54,11 @@ func section(_ text: String, from startToken: String, to endToken: String) throw
     return String(text[start.lowerBound..<end.lowerBound])
 }
 
-func verifyTrySiteFlow(_ source: String, name: String, openToken: String) throws {
+func verifyTrySiteFlow(_ source: String, name: String, openToken: String, receiptGuard: String) throws {
     let openProtectionTest = try section(
         source,
         from: "private func openProtectionTest(for domain: String)",
-        to: "private var websiteBlockingTestRow"
+        to: "private var savedWebsiteRowStatus"
     )
 
     try requireContains(
@@ -75,7 +75,7 @@ func verifyTrySiteFlow(_ source: String, name: String, openToken: String) throws
             "guard !macBlockingNeedsSignedBuild else",
             "guard networkManager.isEnabled else",
             "await turnOnMacWebsiteBlocking(startFocusAfterSetup: true)",
-            "guard blockEnforcementManager.isEnforcing else",
+            receiptGuard,
             "startFocusFromWebsiteSyncStatus()",
             openToken
         ],
@@ -91,8 +91,18 @@ do {
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 
-    try verifyTrySiteFlow(sharedWebsites, name: "Shared Websites", openToken: "NSWorkspace.shared.open(url)")
-    try verifyTrySiteFlow(macWebsites, name: "Mac Websites", openToken: "NSWorkspace.shared.open(url)")
+    try verifyTrySiteFlow(
+        sharedWebsites,
+        name: "Shared Websites",
+        openToken: "NSWorkspace.shared.open(url)",
+        receiptGuard: "guard isCurrentWebsiteProtectionVerified else"
+    )
+    try verifyTrySiteFlow(
+        macWebsites,
+        name: "Mac Websites",
+        openToken: "NSWorkspace.shared.open(url)",
+        receiptGuard: "guard macWebsiteTrySiteMayOpen else"
+    )
 
     for ledger in [developmentStatus, designQA, physicalQA, mobbinReferences] {
         try requireContains(

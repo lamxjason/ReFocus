@@ -103,7 +103,7 @@ do {
     try require(
         timerSync.contains("@Published private(set) var lastFinalizedSession: FocusSession?") &&
             timerSync.contains("lastFinalizedSession = session") &&
-            timerSync.contains("await FocusSessionSyncManager.shared.saveSession(session)"),
+            timerSync.contains("await FocusSessionSyncManager.shared.fetchSession(id: sessionId)"),
         "TimerSyncManager must publish finalized synced sessions after recording and syncing them."
     )
 

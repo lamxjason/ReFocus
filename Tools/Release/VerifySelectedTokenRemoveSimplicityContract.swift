@@ -68,9 +68,9 @@ do {
     )
 
     try require(
-        iconography.contains("static let clearTargets = \"xmark\"") &&
-            iconography.contains("static let removeTarget = \"minus.circle.fill\""),
-        "Selected-token removal must use a clear shared deselect vocabulary."
+        iconography.contains("static let removeTarget = \"minus.circle.fill\"") &&
+            !iconography.contains("static let clearTargets = \"xmark\""),
+        "Selected-token removal uses the live remove mark; leftover unused clear token stays deleted."
     )
 
     try require(

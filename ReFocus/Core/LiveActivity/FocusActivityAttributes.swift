@@ -16,6 +16,8 @@ struct FocusActivityAttributes: ActivityAttributes {
         var modeName: String
         /// End time for timer display
         var endTime: Date
+        /// Strict sessions must not expose a remote stop.
+        var isStrict: Bool
     }
 
     /// Static data set when activity starts

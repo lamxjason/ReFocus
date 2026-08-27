@@ -188,26 +188,23 @@ for (name, text) in [
     ("BlocksOverviewView", blocksOverview),
     ("MacWebsitesView", macWebsites)
 ] {
-    let hasSharedCardPaywallPrimaryAction =
-        text.contains("ReFocusTogetherSetupCard(") &&
-            text.contains("if !premiumManager.isPremium { return \"See plan\" }") &&
-            text.contains("if !premiumManager.isPremium {\n            showingPaywall = true")
-
-    let hasLegacySyncStatusPaywallButton =
-            text.contains("if !premiumManager.isPremium") &&
-            text.contains("showingPaywall = true") &&
-            text.contains("Text(\"See plan\")")
-
-    let hasCompactSharedListPaywallPrimaryAction =
-            (text.contains("Text(websiteTogetherTitle)") || text.contains("Text(\"Mac and iPhone\")")) &&
-            text.contains("Text(websiteTogetherPrimaryActionTitle)") &&
-            text.contains("if !premiumManager.isPremium { return \"See plan\" }") &&
-            text.contains("if !premiumManager.isPremium {\n            showingPaywall = true")
-
-    try require(
-        hasSharedCardPaywallPrimaryAction || hasLegacySyncStatusPaywallButton || hasCompactSharedListPaywallPrimaryAction,
-        "\(name) sync status CTA must route non-premium users to the plan before considering authenticated retry state."
-    )
+    if name == "BlocksOverviewView" {
+        try require(
+            !text.contains("ReFocusTogetherSetupCard(") &&
+                text.contains("if !premiumManager.isPremium") &&
+                text.contains("showingPaywall = true") &&
+                text.contains("Text(\"See plan\")"),
+            "\(name) must not remount leftover together setup card. Sync status CTA must route non-premium users to the plan."
+        )
+    } else {
+        try require(
+            !text.contains("websiteTogetherTitle") &&
+                !text.contains("websiteTogetherSubtitle") &&
+                !text.contains("websiteTogetherPrimaryActionTitle") &&
+                !text.contains("openWebsiteTogetherPrimaryAction"),
+            "\(name) must not remount leftover together copy that sold Mac and iPhone from Premium."
+        )
+    }
     try require(
         text.contains("guard premiumManager.isPremium else {\n            showingPaywall = true\n            return\n        }"),
         "\(name) manual sync retry must fail closed to the paywall when premium is inactive."

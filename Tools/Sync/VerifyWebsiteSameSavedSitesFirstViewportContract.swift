@@ -50,48 +50,18 @@ do {
     for (name, file) in [("iOS Websites", websiteList), ("macOS Websites", macWebsites)] {
         try requireContains(
             file,
-            "return \"Add sites to block.\"",
-            "\(name) empty header subtitle must name the user's object before paid sync details."
+            "WebsiteInteriorHonestyPlanner.title",
+            "\(name) header must use the honesty planner."
+        )
+        try requireAbsent(
+            file,
+            "savedWebsiteListSubtitle",
+            "\(name) leftover list subtitle stays gone. The live list has no leftover sign-in, Premium, or other-device line."
         )
         try requireContains(
             file,
-            "Text(\"Mac and iPhone\")",
-            "\(name) empty paid row must name the cross-device value."
-        )
-        try requireContains(
-            file,
-            "Text(\"Add sites once. They appear on Mac and iPhone.\")",
-            "\(name) empty paid row must describe the cross-device outcome in user language."
-        )
-        try requireContains(
-            file,
-            "Text(\"See plan\")",
-            "\(name) empty paid row must use a calm plan action instead of upgrade jargon."
-        )
-        try requireContains(
-            file,
-            "private var savedWebsiteListSubtitle: String",
-            "\(name) saved-sites list must use state-derived copy instead of a hardcoded cross-device claim."
-        )
-        try requireContains(
-            file,
-            "Text(savedWebsiteListSubtitle)",
-            "\(name) saved-sites list must render the state-derived subtitle."
-        )
-        try requireContains(
-            file,
-            "return \"Saved on Mac and iPhone.\"",
-            "\(name) may only use the cross-device saved claim from the proof-aware subtitle branch."
-        )
-        try requireContains(
-            file,
-            "if websitePolicyProofIsReady { return \"Start Focus\" }",
-            "\(name) ready shared-sites CTA must use the full Start Focus action."
-        )
-        try requireContains(
-            file,
-            "return \"Start Focus\"",
-            "\(name) must not collapse the start action to a vague one-word button."
+            "Text(\"Sites\")",
+            "\(name) saved-sites list must keep the object label."
         )
         try requireAbsent(
             file,
@@ -115,15 +85,15 @@ do {
         )
     }
 
-    try requireContains(
+    try requireAbsent(
         websiteList,
-        "return \"\"",
-        "iOS Websites must hide the local saved-site subtitle when the ready state is already clear."
+        "savedWebsiteListSubtitle",
+        "iOS leftover list subtitle stays gone."
     )
-    try requireContains(
+    try requireAbsent(
         macWebsites,
-        "return \"\"",
-        "macOS Websites must hide the local saved-site subtitle when the ready state is already clear."
+        "savedWebsiteListSubtitle",
+        "macOS leftover list subtitle stays gone."
     )
 
     try requireContains(

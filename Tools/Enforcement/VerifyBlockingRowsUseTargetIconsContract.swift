@@ -53,61 +53,18 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let websiteRow = try section(
-        websiteList,
-        from: "private var websiteBlockingTestRow: some View",
-        to: "@ViewBuilder\n    private var websiteBlockingTestLeadingIcon"
-    )
-    let websiteLeadingIcon = try section(
-        websiteList,
-        from: "@ViewBuilder\n    private var websiteBlockingTestLeadingIcon",
-        to: "private var websiteBlockingTestIcon: String"
-    )
-    let macWebsiteRow = try section(
-        macWebsites,
-        from: "private var websiteBlockingTestRow: some View",
-        to: "@ViewBuilder\n    private var websiteBlockingTestLeadingIcon"
-    )
-    let macWebsiteLeadingIcon = try section(
-        macWebsites,
-        from: "@ViewBuilder\n    private var websiteBlockingTestLeadingIcon",
-        to: "private var websiteBlockingTestIcon: String"
+    try require(
+        !websiteList.contains("websiteBlockingTestRow") &&
+            !macWebsites.contains("websiteBlockingTestRow") &&
+            !websiteList.contains("websiteBlockingTestLeadingIcon") &&
+            !macWebsites.contains("websiteBlockingTestLeadingIcon"),
+        "Sites must not remount leftover blocking-test icons."
     )
     let focusProtectionStack = try section(
         focusSession,
         from: "private var focusProtectionIconStack: some View",
         to: "private var focusSummaryIconSize: CGFloat"
     )
-    try require(
-        websiteRow.contains("websiteBlockingTestLeadingIcon") &&
-            !websiteRow.contains("Image(systemName: websiteBlockingTestIcon)"),
-        "The shared Websites blocking action row must delegate icon treatment to the compact leading-icon helper."
-    )
-
-    try require(
-        !websiteLeadingIcon.contains("if let domain = firstTestDomain") &&
-            !websiteLeadingIcon.contains("WebsiteFavicon(domain: domain, size: 24, style: .compact)") &&
-            websiteLeadingIcon.contains("Image(systemName: websiteBlockingTestIcon)") &&
-            websiteLeadingIcon.contains("Circle().fill(websiteBlockingTestColor.opacity(0.12))") &&
-            websiteLeadingIcon.contains(".accessibilityHidden(true)"),
-        "The shared Websites prompt icon must show setup/test state instead of repeating the saved-site favicon above the saved row."
-    )
-
-    try require(
-        macWebsiteRow.contains("websiteBlockingTestLeadingIcon") &&
-            !macWebsiteRow.contains("Image(systemName: websiteBlockingTestIcon)"),
-        "The macOS Websites blocking action row must delegate icon treatment to the compact leading-icon helper."
-    )
-
-    try require(
-        !macWebsiteLeadingIcon.contains("if let domain = firstTestDomain") &&
-            !macWebsiteLeadingIcon.contains("WebsiteFavicon(domain: domain, size: 24, style: .compact)") &&
-            macWebsiteLeadingIcon.contains("Image(systemName: websiteBlockingTestIcon)") &&
-            macWebsiteLeadingIcon.contains("Circle().fill(websiteBlockingTestColor.opacity(0.12))") &&
-            macWebsiteLeadingIcon.contains(".accessibilityHidden(true)"),
-        "The macOS Websites prompt icon must show setup/test state instead of repeating the saved-site favicon above the saved row."
-    )
-
     try require(
         focusProtectionStack.contains("ReFocusScreenTimeTargetIcon(") &&
             focusProtectionStack.contains("HStack(spacing: 6)") &&

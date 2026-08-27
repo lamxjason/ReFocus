@@ -59,10 +59,10 @@ func run() throws {
     let iconography = try source("ReFocus/DesignSystem/ReFocusIconography.swift")
     try require(
         iconography.contains("enum AppSelection") &&
-        iconography.contains("static let editTargets = \"slider.horizontal.3\"") &&
-        iconography.contains("static let clearTargets = \"xmark\"") &&
-        iconography.contains("static let removeTarget = \"minus.circle.fill\""),
-        "App-selection edit and deselect controls must use a named icon vocabulary instead of one-off SF Symbol literals."
+        iconography.contains("static let removeTarget = \"minus.circle.fill\"") &&
+        !iconography.contains("static let editTargets = \"slider.horizontal.3\"") &&
+        !iconography.contains("static let clearTargets = \"xmark\""),
+        "App-selection deselect uses the live remove mark; leftover unused tokens stay deleted."
     )
 
     let removalRail = try source("ReFocus/Features/Apps/AppSelectionRemovalRail.swift")
@@ -113,20 +113,8 @@ func run() throws {
     try requireAppearsBefore(
         focusModeEditorBody,
         "Text(\"Apps\")",
-        "routineStyleSection",
-        "Focus-mode editing must show Apps before optional style controls."
-    )
-    try requireAppearsBefore(
-        focusModeEditorBody,
         "Text(\"Websites\")",
-        "routineStyleSection",
-        "Focus-mode editing must show Websites before optional style controls."
-    )
-    try requireAppearsBefore(
-        focusModeEditorBody,
-        "Text(\"Websites\")",
-        "strictModeSection",
-        "Focus-mode editing must put advanced Strict Mode after the blocking targets."
+        "Focus-mode editing must show Apps before Websites."
     )
     try require(
         focusModes.contains("private var localScreenTimeTargetCount: Int") &&
@@ -139,16 +127,17 @@ func run() throws {
             focusModes.contains("Text(hasAppSelection ? \"\\(localScreenTimeTargetCount) selected. Deselect below.\" : \"Only iPhone.\")") &&
             focusModes.contains("ReFocusTargetMark(kind: .apps, size: 34, tint: modeColor)") &&
             focusModes.contains(".accessibilityLabel(hasAppSelection ? \"Change \\(localScreenTimeTargetCount) selected blockers. Deselect items below.\" : \"Choose apps for this routine\")") &&
-            focusModes.contains("private var routineStyleSection: some View") &&
-            focusModes.contains("DisclosureGroup(isExpanded: $showingStyleControls)") &&
-            focusModes.contains("private var strictModeSection: some View") &&
+            !focusModes.contains("private var routineStyleSection: some View") &&
+            !focusModes.contains("private var previewCard: some View") &&
+            !focusModes.contains("private var strictModeSection: some View") &&
+            !focusModes.contains("Add sites for Mac and iPhone.") &&
             !focusModes.contains("Text(\"BLOCK APPS\")") &&
             !focusModes.contains("Text(hasAppSelection ? \"Change blockers\" : \"Select blockers\")") &&
             !focusModes.contains("No blockers selected") &&
             !focusModeEditorBody.contains("previewCard") &&
             !focusModeEditorBody.contains("Text(\"ICON\")") &&
             !focusModes.contains("Image(systemName: \"app.badge\")"),
-        "Focus-mode editing must count apps, categories, and web-domain tokens while using plain Apps / Choose apps / Only iPhone copy and clean app icons."
+        "Focus-mode editing is name, duration, and blocks. No style gallery, preview card, or leftover lock section."
     )
 
     let quickBlockEditor = try source("ReFocus/Features/Timer/FocusSessionView.swift")
@@ -224,10 +213,21 @@ func run() throws {
     )
 
     let contentView = try source("ReFocus/App/ContentView.swift")
+    let designSystem = try source("ReFocus/DesignSystem/DesignSystem.swift")
     let sidebarButton = try section(
         contentView,
         from: "struct SidebarButton: View",
         to: "#endif"
+    )
+    try require(
+        !designSystem.contains("borderFocused") &&
+            designSystem.contains("static let textMuted") &&
+            designSystem.contains("static let textTertiary") &&
+            designSystem.contains("static let background") &&
+            designSystem.contains("static let backgroundElevated") &&
+            designSystem.contains("static let backgroundCard") &&
+            !designSystem.contains("static let accentGradient"),
+        "Leftover unused borderFocused stays deleted. Live DesignSystem textMuted / textTertiary / background / elevated / card stay."
     )
     try require(
         sidebarButton.contains("ReFocusTabMark(kind: .focus") &&
@@ -236,8 +236,8 @@ func run() throws {
             !sidebarButton.contains("private func sidebarSystemMark") &&
             !sidebarButton.contains("RoundedRectangle(cornerRadius: 7, style: .continuous)") &&
             !sidebarButton.contains("strokeBorder(tint.opacity") &&
-            !sidebarButton.contains("strokeBorder(isSelected ? DesignSystem.Colors.borderFocused"),
-        "The macOS sidebar must use the same bare navigation marks as the product instead of bordered mini app-icon tiles."
+            !sidebarButton.contains("borderFocused"),
+        "The macOS sidebar must use the same bare navigation marks as the product instead of bordered mini app-icon tiles. Leftover unused borderFocused stays deleted."
     )
 
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")

@@ -46,7 +46,7 @@ do {
             !brandIcon.contains("private struct ReFocusDevicePairGlyph") &&
             brandIcon.contains("Image(systemName: \"globe\")") &&
             brandIcon.contains("return \"globe\"") &&
-            brandIcon.contains("return \"macbook.and.iphone\"") &&
+            !brandIcon.contains("return \"macbook.and.iphone\"") &&
             brandIcon.contains("return \"square.grid.2x2\"") &&
             brandIcon.contains("return \"shield\""),
         "Brand/link/target/preset marks should render as one quiet familiar system-symbol family in first-scan UI without custom mini-list art."

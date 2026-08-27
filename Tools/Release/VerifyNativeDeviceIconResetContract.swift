@@ -59,11 +59,13 @@ let connectedSummary = try section(settings, from: "private func connectedDevice
 
 try requireContains(iconography, "static let websitePolicy = \"globe\"", "Website setup must use the familiar website cue.")
 try requireContains(iconography, "static let policy = \"globe\"", "Website rows must use the familiar website cue.")
-try requireContains(iconography, "static let paidSync = \"macbook.and.iphone\"", "Paid Mac/iPhone setup must use the native Mac+iPhone cue.")
+try requireContains(iconography, "static let devicePair = \"macbook.and.iphone\"", "Paid Mac/iPhone setup must use the native Mac+iPhone cue.")
 try requireContains(iconography, "static let macPolicy = \"laptopcomputer\"", "Mac website policy proof must use a laptop cue.")
 try requireContains(iconography, "static let iosPolicy = \"iphone\"", "iOS website policy proof must use an iPhone cue.")
-try requireContains(iconography, "static let macDevice = \"laptopcomputer\"", "Premium Mac device icon must use a laptop cue.")
-try requireContains(iconography, "static let iosDevice = \"iphone\"", "Premium iOS device icon must use an iPhone cue.")
+try requireContains(iconography, "static let macPolicy = \"laptopcomputer\"", "Mac device icon must use a laptop cue.")
+try requireContains(iconography, "static let iosPolicy = \"iphone\"", "iOS device icon must use an iPhone cue.")
+try require(!iconography.contains("static let macDevice = \"laptopcomputer\""), "Leftover unused Premium macDevice token stays deleted.")
+try require(!iconography.contains("static let iosDevice = \"iphone\""), "Leftover unused Premium iosDevice token stays deleted.")
 
 try requireContains(brandIcon, "return \"globe\"", "Shared website-list and website target marks must use the coherent website mark, not the old fussy drawn list badge.")
 try requireContains(brandIcon, "return \"square.grid.2x2\"", "App target marks must use the coherent app-grid mark.")

@@ -64,9 +64,10 @@ func run() throws {
 
     try require(
         iconography.contains("enum AppSelection") &&
-            iconography.contains("static let permission = \"lock\"") &&
-            iconography.contains("static let editTargets = \"slider.horizontal.3\""),
-        "App permission and edit actions must use named plain ReFocus iconography."
+            iconography.contains("static let removeTarget = \"minus.circle.fill\"") &&
+            !iconography.contains("static let permission = \"lock\"") &&
+            !iconography.contains("static let editTargets = \"slider.horizontal.3\""),
+        "App-selection iconography keeps the live remove mark and leftover unused tokens stay deleted."
     )
 
     try require(

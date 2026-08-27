@@ -62,14 +62,12 @@ func run() throws {
         "FocusSchedule.swift",
         "HardModeConfig.swift",
         "LocalAppSelection.swift",
-        "MotivationalQuotes.swift",
         "RegretWindow.swift",
         "SessionReview.swift",
         "SharedScheduleData.swift",
         "SharedTimerState.swift",
         "SocialModels.swift",
-        "UnlockRequest.swift",
-        "WebsitePresetPack.swift"
+        "UnlockRequest.swift"
     ]
 
     for file in excludedModelFiles {

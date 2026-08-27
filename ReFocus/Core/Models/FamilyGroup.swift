@@ -13,7 +13,6 @@ struct FamilyGroup: Identifiable, Codable, Equatable {
 
     var memberCount: Int { members.count }
     var availableSlots: Int { max(0, 5 - memberCount) }
-    var isFull: Bool { memberCount >= 5 }
 
     static let maxMembers = 5
 }

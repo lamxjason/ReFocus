@@ -55,9 +55,10 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let commandHeader = try section(settings, from: "private var settingsCommandHeader: some View", to: "private func settingsStatusChip")
+    let commandHeader = try section(settings, from: "private var settingsCommandHeader: some View", to: "private var setupAccentColor")
     let setupDetails = try section(settings, from: "private var syncHealthDetailsSection: some View", to: "private func syncHealthMetric(icon:")
-    let premiumSection = try section(settings, from: "private var premiumSection: some View", to: "private var premiumAccountRouteSection: some View")
+    let planAction = try section(settings, from: "private var calmAccountEssentialsStack: some View", to: "private var calmAccountIdentityTitle: String")
+    let aboutSection = try section(settings, from: "private var aboutSection: some View", to: "private var aboutSupportNeedsAttention: Bool")
 
     try requireContains(commandHeader, "\"Saved sites\"", "Settings command header must use the same direct saved-sites promise as the paywall.")
     try requireContains(commandHeader, "Saved sites on Mac and iPhone.", "Settings command header must explain the paid saved-sites value without overclaiming active blocking.")
@@ -100,9 +101,18 @@ do {
         try requireContains(setupDetails, token, "Settings setup details must preserve rows, history, help, and report actions below the next-step card.")
     }
 
-    try requireNotContains(premiumSection, "premiumProtectionSetupPanel", "Settings first viewport must avoid repeating setup asks after the command card.")
-    try requireContains(premiumSection, "premiumSubscriptionControlPanel", "Settings first viewport must keep the subscription control reachable.")
-    try requireNotContains(premiumSection, "premiumUpgradePromptCard", "Settings first viewport must avoid duplicate upgrade prompt cards.")
+    try requireNotContains(settings, "private var premiumSection", "Leftover unused premiumSection wrapper stays deleted.")
+    try requireNotContains(settings, "settingsStatusChip", "Leftover unused settingsStatusChip stays deleted.")
+    try requireNotContains(settings, "syncProofStrip", "Leftover unused syncProofStrip stays deleted.")
+    try requireNotContains(settings, "syncHealthOverallIcon", "Leftover unused syncHealthOverallIcon stays deleted.")
+    try requireNotContains(settings, "syncHealthOverallColor", "Leftover unused syncHealthOverallColor stays deleted.")
+    try requireNotContains(settings, "latestSyncProofText", "Leftover unused latestSyncProofText stays deleted.")
+    try requireContains(planAction, "Text(\"See plan\")", "Settings first viewport must keep the live See plan action.")
+    try requireContains(planAction, "Text(\"Manage subscription\")", "Settings first viewport must keep the live Manage subscription action.")
+    try requireNotContains(planAction, "premiumSubscriptionControlPanel", "Settings first viewport must not remount leftover billing panel after the plan action.")
+    try requireNotContains(planAction, "premiumProtectionSetupPanel", "Settings first viewport must avoid repeating setup asks after the command card.")
+    try requireNotContains(planAction, "premiumUpgradePromptCard", "Settings first viewport must avoid duplicate upgrade prompt cards.")
+    try requireContains(aboutSection, "premiumSubscriptionControlPanel", "Settings first viewport must keep the subscription control reachable in About.")
 
     for token in ["Settings Quiet List First Viewport", "Settings Single Upgrade First Viewport", "Settings Next Step First Viewport", "VerifySettingsNextStepFirstViewportContract.swift"] {
         try requireContains(developmentStatus + designQA, token, "Status and design QA ledgers must record the Settings first-viewport passes.")

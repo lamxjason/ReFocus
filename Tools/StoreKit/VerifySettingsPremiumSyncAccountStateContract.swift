@@ -61,7 +61,7 @@ do {
     let commandHeader = try section(
         settings,
         from: "private var settingsCommandHeader: some View",
-        to: "private func settingsStatusChip"
+        to: "private var setupAccentColor"
     )
 
     try requireFile(screenshotPath)

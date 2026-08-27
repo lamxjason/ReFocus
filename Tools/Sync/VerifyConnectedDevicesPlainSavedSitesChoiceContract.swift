@@ -57,7 +57,7 @@ do {
 
     let panel = try section(settings, from: "private var connectedDevicesPanel: some View", to: "private var connectedDevicesFirstViewportDeviceRows: some View")
     let firstViewport = try section(settings, from: "private var connectedDevicesFirstViewportDeviceRows: some View", to: "private var connectedDevicesLinkedRows")
-    let summaryCopy = try section(settings, from: "private var connectedDevicesPanelSubtitle: String", to: "private var connectedDevicesLinkTone: ReFocusLinkMark.Tone")
+    let summaryCopy = try section(settings, from: "private var connectedDevicesFriendlyTitle: String", to: "private var connectedDevicesLinkTone: ReFocusLinkMark.Tone")
     let deviceDetails = try section(settings, from: "private var connectedDevicesThisDeviceFriendlyDetail: String", to: "private var connectedDevicesWebsiteFriendlyStatus: String")
     let websiteDetails = try section(settings, from: "private var connectedDevicesWebsiteFriendlyDetail: String", to: "private var connectedDevicePairingProofCopiedText")
 
@@ -65,7 +65,10 @@ do {
     try requireContains(summaryCopy, #"return "Block sites on Mac and iPhone""#, "Unpaid connected-device route should keep the concrete paid outcome.")
     try requireContains(summaryCopy, #"return "Saved sites""#, "Paid connected-device route should use a stable object title instead of a device-pair headline.")
     try requireContains(summaryCopy, #"return "$99/year. Add sites once.""#, "Plan subtitle should stay as sparse as Calm yearly-plan rows.")
-    try requireContains(summaryCopy, #"return "Ready on Mac and iPhone.""#, "Ready subtitle should say what is true without explaining sync internals.")
+    try requireNotContains(settings, "connectedDevicesPanelSubtitle", "Leftover unused connectedDevicesPanelSubtitle stays deleted. Live Settings mounts connectedDevicesFriendlyTitle / connectedDevicesFriendlySubtitle.")
+    try requireNotContains(settings, "websiteSyncPairingDetail", "Leftover unused websiteSyncPairingDetail stays deleted. Live Settings pairing detail stays otherDevicePairingDetail.")
+    try requireContains(settings, "Text(connectedDevicesFriendlyTitle)", "Live Settings still mounts connectedDevicesFriendlyTitle.")
+    try requireContains(settings, "Text(connectedDevicesFriendlySubtitle)", "Live Settings still mounts connectedDevicesFriendlySubtitle.")
     try requireContains(summaryCopy, #"return "Check \(connectedDevicesOtherDeviceLabel).""#, "Missing-device subtitle should use the short visible action.")
     try requireContains(summaryCopy, #"if !connectedDevicesHasRecentExpectedOtherDevice { return "Check \(connectedDevicesOtherDeviceLabel)" }"#, "Primary action should name the device to check, not a generic retry.")
 
@@ -88,6 +91,9 @@ do {
     }
 
     try requireNotContains(deviceDetails + websiteDetails, #"return "Open ReFocus on \(connectedDevicesOtherDeviceLabel).""#, "Expanded device details should keep short action copy too.")
+
+    let design = try source("DESIGN.md")
+    try requireContains(design, "Leftover unused Settings pairing helpers `connectedDevicesPanelSubtitle` / `websiteSyncPairingDetail` stay deleted", "DESIGN.md must lock leftover unused Settings pairing helpers stay deleted.")
 
     let ledgerNeedles = [
         "Connected Devices Plain Saved Sites Choice",

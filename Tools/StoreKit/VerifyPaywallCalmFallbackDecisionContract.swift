@@ -51,8 +51,9 @@ func run() throws {
             paywall.contains("Text(\"$99/year\")") &&
             paywall.contains("Text(annualPlanSummaryText)") &&
             paywall.contains("Text(isLoading ? \"Loading yearly plan\" : \"See yearly plan\")") &&
-            paywall.contains("PaywallSyncValueStrip") &&
-            paywall.contains("Add sites once. They appear on Mac and iPhone.") &&
+            !paywall.contains("PaywallSyncValueStrip") &&
+            !paywall.contains("Add sites once. They appear on Mac and iPhone.") &&
+            paywall.contains("PaywallValueStepList") &&
             paywall.contains("\"Sites\", \"Add the pages you keep reopening.\"") &&
             paywall.contains("\"Devices\", \"Use them on Mac and iPhone.\"") &&
             paywall.contains("\"Focus\", \"Start Focus where you are.\"") &&

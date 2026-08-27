@@ -68,168 +68,76 @@ func run() throws {
     let designQA = try source("DESIGN_QA.md")
     let developmentStatus = try source("DEVELOPMENT_STATUS.md")
     let macFocusBody = try section(macFocus, from: "var body: some View", to: ".sheet(isPresented: $showingPaywall)")
-    let heroPanel = try section(macFocus, from: "private var macHeroPanel: some View", to: "private var macHeroTitleRow: some View")
-    let modeSelector = try section(macFocus, from: "private var modeSelector: some View", to: "private func macModeTile")
-    let timerBelowRingContent = try section(macFocus, from: "private var timerBelowRingContent: some View", to: "// MARK: - Schedule Below Ring Content")
-    let scheduleBelowRingContent = try section(macFocus, from: "private var scheduleBelowRingContent: some View", to: "private var schedulePlanPanel: some View")
-    let schedulePlanPanel = try section(macFocus, from: "private var schedulePlanPanel: some View", to: "private var schedulePlanSubtitle: String")
-    let scheduleSummaryRow = try section(macFocus, from: "private var scheduleSummaryRow: some View", to: "private var selectedScheduleSummary: String")
-    let macPreflightPanel = try section(macFocus, from: "private var macProtectionPreflightPanel: some View", to: "private func macPreflightRow")
-    let modeToggle = try section(macFocus, from: "private var viewModeToggle: some View", to: "private var timerRingArea: some View")
-    let macWebsitesBody = try section(macWebsites, from: "var body: some View", to: ".navigationTitle(\"Distracting sites\")")
-    let macWebsitesSyncNotice = try section(macWebsites, from: "private var syncStatusNotice: some View", to: "private var websiteTogetherSubtitle: String")
+    let macWebsitesBody = try section(macWebsites, from: "var body: some View", to: ".navigationTitle(\"Saved sites\")")
     let referenceSection = try markdownSection(mobbinReferences, header: "## 2026-06-26: Blocking Readiness Opal Calm Setup Truth")
 
     try require(
-        designSystem.contains("static let background = Color(hex: \"F6F7FB\")") &&
-            designSystem.contains("static let brand = Color(hex: \"101114\")") &&
-            designSystem.contains("static let backgroundCard = Color(hex: \"FFFFFF\")") &&
-            designSystem.contains("static let backgroundCardHover = Color(hex: \"EEF1F6\")") &&
-            designSystem.contains("static let backgroundSubtle = Color(hex: \"ECEFF5\")") &&
-            designSystem.contains("static let accent = Color(hex: \"101114\")") &&
-            designSystem.contains("static let info = Color(hex: \"626874\")") &&
-            designSystem.contains("static let focusSurfaceGradient = LinearGradient") &&
-            designSystem.contains("static let linkedDeviceGradient = LinearGradient") &&
+        designSystem.contains("static let background = Color(hex: \"0B0C0F\")") &&
+            designSystem.contains("static let brand = Color(hex: \"F2F3F7\")") &&
+            designSystem.contains("static let backgroundCard = Color(hex: \"1C1D22\")") &&
+            designSystem.contains("static let backgroundCardHover = Color(hex: \"262830\")") &&
+            designSystem.contains("static let backgroundSubtle = Color(hex: \"121318\")") &&
+            designSystem.contains("static let accent = Color(hex: \"F2F3F7\")") &&
+            designSystem.contains("static let info = Color(hex: \"8B919E\")") &&
             brandIcon.contains("case .idle:\n            return DesignSystem.Colors.textSecondary") &&
             brandIcon.contains("Image(systemName: symbolName)") &&
-            brandIcon.contains("return \"macbook.and.iphone\"") &&
+            !brandIcon.contains("return \"macbook.and.iphone\"") &&
             !brandIcon.contains("Image(systemName: \"laptopcomputer\")") &&
             !brandIcon.contains("Image(systemName: \"safari\")"),
-        "Brand tokens and idle marks must use paper + ink, with one plain native Mac+iPhone symbol reserved for sync/proof marks."
+        "Brand tokens and idle marks must use the dark calm shell and light actions, with one plain native Mac+iPhone symbol reserved for sync/proof marks."
     )
 
     try require(
-        macFocus.contains("ScrollView(showsIndicators: false)") &&
-            macFocus.contains("private var macDashboardColumns: some View") &&
-            !macFocus.contains("if isTimerActive || scheduleManager.isScheduleActive || scheduleManager.isOnBreak {\n                blockTogetherStatusStrip") &&
-            macFocus.contains("macHeroPanel") &&
-            macFocus.contains(".frame(maxWidth: 1040, alignment: .topLeading)") &&
-            macFocus.contains("if hasMacControlRailContent") &&
-            macFocus.contains("macControlRail") &&
-            macFocus.contains(".frame(maxWidth: .infinity, alignment: .topLeading)") &&
-            !macFocus.contains("ScrollView(showsIndicators: false) {\n                        macControlRail") &&
-            !macFocusBody.contains("blockTogetherCard"),
-        "Mac Focus must use one scroll-safe dashboard and avoid adding a second tutorial/setup card under the main focus remote."
+        !designSystem.contains("static let subtleGradient") &&
+            !designSystem.contains("static let focusSurfaceGradient") &&
+            !designSystem.contains("static let linkedDeviceGradient"),
+        "Leftover unused subtleGradient / focusSurfaceGradient / linkedDeviceGradient stay deleted."
     )
 
     try require(
-        heroPanel.contains("VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg)") &&
-            heroPanel.contains("HStack(alignment: .center, spacing: DesignSystem.Spacing.xl)") &&
-            heroPanel.contains(".font(.system(size: 68") &&
-            heroPanel.contains("macHeroAction") &&
-            heroPanel.contains("macHeroSyncSummary") &&
-            heroPanel.contains("if shouldShowMacHeroSyncSummary") &&
-            heroPanel.contains(".frame(width: 270, alignment: .center)") &&
-            heroPanel.contains("macMetricStrip") &&
-            heroPanel.contains("Text(macHeroTimeString)") &&
-            heroPanel.contains("Text(macHeroStateTitle)") &&
-            heroPanel.contains("Text(macHeroStateDetail)") &&
-            macFocus.contains("return activeBlockedAppCount > 0 ? \"Apps blocking\" : \"Timer running\"") &&
-            macFocus.contains("return activeBlockedAppCount + activeBlockedSiteCount > 0 ? \"Blocking now\" : \"Timer only\"") &&
-            macFocus.contains("return hasTimerProtectionTargets ? \"Start Focus\" : \"Choose what to block\"") &&
-            macFocus.contains("if macWebsiteBlockingNeedsSetupForActiveSites { return \"Sites selected\" }") &&
-            macFocus.contains("Chrome still opens until Mac is set up.") &&
-            macFocus.contains("private var macHeroProtectionTargetText: String") &&
-            macFocus.contains("return hasTimerProtectionTargets ? \"Start Focus\" : \"Choose what to block\"") &&
-            !macFocus.contains("return isTimerActive ? \"Blocking now\" : \"Ready\"") &&
-            macFocus.contains("private var macHeroSyncSummary: some View") &&
-            macFocus.contains("Text(macHeroSyncSummaryDetail)") &&
-            macFocus.contains("private var shouldShowMacHeroSyncSummary: Bool") &&
-            macFocus.contains("let shouldShowDeviceMetric = premiumManager.isPremium && supabaseManager.isAuthenticated") &&
-            macFocus.contains("macStatusRow(") &&
-            !macFocus.contains("macSyncStatusButton\n        }") &&
-            !heroPanel.contains("ReFocusHeroObject(size: 112") &&
-            !heroPanel.contains(".frame(width: 315, alignment: .topLeading)") &&
-            !heroPanel.contains("maxHeight: .infinity") &&
-            !heroPanel.contains("macProtectionPreflightPanel"),
-        "Mac hero panel must be wide, readable, timer-led, and use a plain action/sync summary instead of the old decorative right-side status stack."
+        macFocus.contains("FocusIdleView(") &&
+            macFocus.contains("FocusActiveView(") &&
+            macFocusBody.contains("macInstrumentIdleCanvas") &&
+            !macFocusBody.contains("macDashboardColumns") &&
+            !macFocus.contains("private var blockTogetherCard: some View") &&
+            !macFocus.contains("private var blockTogetherStatusStrip: some View") &&
+            !macFocus.contains("private var macProtectionPreflightPanel: some View"),
+        "Mac Focus start must stay on the live idle instrument and must not remount leftover together-card or preflight chrome.")
     )
 
     try require(
-        modeSelector.contains("title: \"Routine\"") &&
-            modeSelector.contains("title: \"Blocks\"") &&
-            modeSelector.contains("macSetupAttention") &&
-            modeSelector.contains("macSetupRow(") &&
-            !modeSelector.contains("LazyVGrid") &&
-            !modeSelector.contains("ForEach(modeManager.modes)") &&
-            !modeSelector.contains("Text(\"Blocklist for this session\")") &&
-            !modeSelector.contains("Apps block locally on Mac. Website domains can sync to iPhone."),
-        "Mac routine/blocklist card must be two editable rows plus one relevant attention row, not a mode grid or technical blocklist card."
+        macFocus.contains("FocusIdleView(") &&
+            macFocus.contains("FocusStartRoutePlanner.startTitle(for: macStartRoute)") &&
+            !macFocus.contains("private var macHeroPanel: some View") &&
+            !macFocus.contains("private var viewModeToggle: some View") &&
+            !macFocus.contains("private var modeSelector: some View") &&
+            !macFocus.contains("private var macMetricStrip: some View") &&
+            !macFocus.contains("return isTimerActive ? \"Blocking now\" : \"Ready\""),
+        "Mac Focus start must stay on the live idle instrument and must not remount leftover unused hero, Now/Schedule, or metric chrome."
     )
 
     try require(
-        timerBelowRingContent.contains("if isTimerActive") &&
-            timerBelowRingContent.contains("blockingPreview") &&
-            !timerBelowRingContent.contains("else if let attention = macSetupAttention") &&
-            !timerBelowRingContent.contains("macSetupAttentionStrip(attention)") &&
-            !timerBelowRingContent.contains("modeSelector") &&
-            !timerBelowRingContent.contains("macProtectionPreflightPanel") &&
-            scheduleBelowRingContent.contains("breakBelowRingContent") &&
-            !scheduleBelowRingContent.contains("schedulePlanPanel") &&
-            macFocus.contains("private var hasMacControlRailContent: Bool") &&
-            !macFocus.contains("return isTimerActive || macSetupAttention != nil || sessionIsStrict") &&
-            macFocus.contains("private func macSetupAttentionStrip(_ attention: MacSetupAttention) -> some View") &&
-            macFocus.contains("private var macSetupAttention: MacSetupAttention?") &&
-            macFocus.contains("title: \"Nothing to block yet\"") &&
-            macFocus.contains("title: macBlockingNeedsSignedBuild ? \"Set up Mac\" : \"Turn on Mac\"") &&
-            macFocus.contains("Chrome still opens.") &&
-            macFocus.contains("actionTitle: macBlockingNeedsSignedBuild ? \"Set up Mac\" : (isTurningOnMacBlocking ? \"Turning on\" : \"Turn on Mac\")") &&
-            !macFocus.contains("title: \"Mac websites need filter\""),
-        "Timer setup must keep duplicate Routine/Blocks cards, proof/preflight detail, and inactive duplicate setup strips out of the first viewport; the hero action owns setup until Focus is running and signed-build copy wins when needed."
+        macFocus.contains("showingScheduleList = true") &&
+            !macFocus.contains("private var schedulePlanPanel: some View") &&
+            !macFocus.contains("private var scheduleSelector: some View") &&
+            !macFocus.contains("private var timerRingArea: some View"),
+        "Mac Schedule must stay a sheet from Start, not leftover unused dashboard chrome."
     )
 
     try require(
-        schedulePlanPanel.contains("Text(selectedSchedule == nil ? \"Schedule\" : \"Next schedule\")") &&
-            schedulePlanPanel.contains("Text(\"Manage\")") &&
-            schedulePlanPanel.contains("scheduleSummaryRow") &&
-            schedulePlanPanel.contains("scheduleActionButtons") &&
-            !schedulePlanPanel.contains("scheduleSelector") &&
-            !schedulePlanPanel.contains("slider.horizontal.3") &&
-            !scheduleSummaryRow.contains("Capsule()") &&
-            occurrenceCount(macFocus, "scheduleSelector") == 1,
-        "Schedule support must stay one selected schedule row behind management; the first viewport must not render the old chip parade or duplicate lower card."
+        !macFocus.contains("private var macProtectionPreflightPanel: some View") &&
+            !macFocus.contains("Text(firstAction?.title ?? \"All set\")") &&
+            !macFocus.contains("Text(\"Help\")") &&
+            !macFocus.contains("readyMacPreflightCount"),
+        "Mac Focus start must not remount leftover preflight Help or readiness-score chrome.")
     )
 
     try require(
-        macPreflightPanel.contains("let firstAction = macPreflightRows.first { $0.status != .ready }") &&
-            macPreflightPanel.contains("Text(firstAction?.title ?? \"All set\")") &&
-            macPreflightPanel.contains("DisclosureGroup") &&
-            macPreflightPanel.contains("Text(\"Help\")") &&
-            !macPreflightPanel.contains("readyMacPreflightCount") &&
-            !macPreflightPanel.contains("/\\(macPreflightRows.count) ready"),
-        "Mac setup repair must show one next item with collapsed details, not a visible readiness score."
-    )
-
-    try require(
-        modeToggle.contains(".fill(DesignSystem.Colors.backgroundSubtle)") &&
-            modeToggle.contains(".fill(DesignSystem.Colors.accent)") &&
-            modeToggle.contains("viewMode == mode ? DesignSystem.Colors.background : DesignSystem.Colors.textSecondary") &&
-            !modeToggle.contains("LinearGradient("),
-        "Mac Timer/Schedule segmented control must use a neutral track with an ink selected segment, not the old pale brand pill or generic blue fill."
-    )
-
-    try require(
-            macFocus.contains("Text(\"Focus\")") &&
-            macFocus.contains("Text(macFocusHeaderSubtitle)") &&
-            macFocus.contains("if macWebsiteBlockingNeedsSetupForActiveSites { return \"Sites selected.\" }") &&
-            macFocus.contains("if !premiumManager.isPremium { return \"See plan\" }") &&
-            macFocus.contains("title: syncMetricTitle") &&
-            macFocus.contains("private var syncMetricTitle: String") &&
-            macFocus.contains("private var syncStatusHelperText: String") &&
-            macFocus.contains("private var macWebsiteBlockingNeedsSetupForActiveSites: Bool") &&
-            macFocus.contains("if macWebsiteBlockingNeedsSetupForActiveSites { return \"Saved sites\" }") &&
-            macFocus.contains("if macWebsiteBlockingNeedsSetupForActiveSites { return \"Mac\" }") &&
-            macFocus.contains("Chrome still opens.") &&
-            macFocus.contains("See plan for iPhone.") &&
-            macFocus.contains("return macBlockingNeedsSignedBuild ? \"Set up Mac\" : \"Turn on Mac\"") &&
-            macFocus.contains("if !premiumManager.isPremium { return \"iPhone\" }") &&
+            macFocus.contains("FocusIdleView(") &&
+            macFocus.contains("EmptyProtectionStartSheet(") &&
+            !macFocus.contains("private var syncStatusHelperText: String") &&
+            !macFocus.contains("Saved on Mac and iPhone.") &&
             !macFocus.contains("$99/year for one website list on Mac and iPhone.") &&
-            macFocus.contains("if !supabaseManager.isAuthenticated { return \"Account\" }") &&
-            !macFocus.contains("title: \"iPhone\",\n                value: syncStatusTitle") &&
-            macFocus.contains("ReFocusTargetMark(kind: .apps, size: iconSize") &&
-            macFocus.contains("ReFocusTargetMark(kind: .websites, size: iconSize") &&
-            macFocus.contains("private var macFocusBackdrop: some View") &&
-            macFocus.contains("LinearGradient(") &&
             !macFocus.contains("RadialGradient(") &&
             !macFocus.contains("title: \"Target policy\"") &&
             !macFocus.contains("title: \"Website filter\"") &&
@@ -238,17 +146,16 @@ func run() throws {
     )
 
     try require(
-        macWebsitesSyncNotice.contains("Text(websiteTogetherTitle)") &&
-            macWebsitesSyncNotice.contains("HStack(alignment: .center") &&
-            macWebsitesSyncNotice.contains("websiteTogetherPrimaryActionTitle") &&
-            macWebsitesBody.contains("websiteBlockingTestRow") &&
+        macWebsitesBody.contains("websiteCommandHeader") &&
+            macWebsitesBody.contains("addWebsiteSection") &&
             macWebsitesBody.contains(".frame(maxWidth: 760, alignment: .topLeading)") &&
-            !macWebsitesSyncNotice.contains("ReFocusTogetherSetupCard") &&
+            !macWebsites.contains("websiteTogetherNotice") &&
+            !macWebsites.contains("syncStatusNotice") &&
             !macWebsitesBody.contains("websiteSyncReceiptCard") &&
             !macWebsitesBody.contains("websitePolicyProofReportCard") &&
             !macWebsitesBody.contains("websitePolicySnapshotHistoryCard") &&
             !macWebsitesBody.contains("websiteProtectionTestCard"),
-        "Mac Websites must lead with add field + one next-action row; proof receipts, policy history, and test cards must not sit in the main path."
+        "Mac Sites must lead with header and add field. Leftover together chrome and proof cards must not sit in the main path."
     )
 
     try require(

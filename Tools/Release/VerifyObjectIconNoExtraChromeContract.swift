@@ -272,6 +272,21 @@ do {
         ".fill(isNew ? DesignSystem.Colors.accent",
         "macOS saved-site rows must not fill the whole row for new items; the icon stays clean with an adjacent dot only."
     )
+    try requireNotContains(
+        macWebsiteRow,
+        "createdAt.formatted",
+        "Leftover unused Mac Sites row added-date stays gone."
+    )
+    try requireContains(
+        macWebsiteRow,
+        "Text(website.domain)",
+        "Mac saved-site rows keep the live site host."
+    )
+    try requireContains(
+        macWebsiteRow,
+        "Text(statusText)",
+        "Mac saved-site rows keep the live block state."
+    )
 
     for ledger in [designQA, developmentStatus, mobbinReferences, physicalQA] {
         try requireContains(

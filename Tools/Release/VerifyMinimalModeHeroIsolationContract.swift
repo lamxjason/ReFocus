@@ -71,13 +71,13 @@ func run() throws {
     )
 
     try require(
-        stats.contains("FocusHero progression is deprecated") &&
-            !stats.contains("FocusHeroManager.shared.syncWithStats()"),
+        !stats.contains("FocusHeroManager") &&
+            !stats.contains("FocusHero progression"),
         "StatsManager must skip FocusHero sync entirely after deprecation."
     )
 
     try require(
-        settings.contains("Text(\"Experience\")") &&
+        settings.contains("title: \"Minimal mode\"") &&
             settings.contains("Calm by default") &&
             !settings.contains("Companion is deprecated") &&
             !settings.contains("companion, rewards, and celebration loops stay off") &&

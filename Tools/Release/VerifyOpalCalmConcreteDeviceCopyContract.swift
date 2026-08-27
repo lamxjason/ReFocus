@@ -102,11 +102,17 @@ do {
     try requireContains(premium, #"return "Saved""#, "Premium setup details should summarize the saved-sites state instead of showing a false action.")
     try requireContains(premium, #"return "Save on \(currentDeviceName)""#, "Premium setup title should name the current Mac/iPhone save action.")
     try requireContains(premium, #"return "Sites saved.""#, "Premium setup should use proof-honest saved-sites result copy.")
-    try requireContains(websites, #"return "Open \(otherDeviceShortTitle)""#, "Websites should route to Mac/iPhone by name.")
-    try requireContains(websites, #"return "Saved on \(currentDeviceShortTitle)""#, "Websites should describe local saved state with Mac/iPhone labels.")
+    try requireNotContains(websites, "otherDeviceShortTitle", "Leftover unused otherDeviceShortTitle stays deleted. Live currentDeviceShortTitle stays.")
+    try requireContains(websites, "private var currentDeviceShortTitle: String", "Live currentDeviceShortTitle stays.")
+    try requireContains(websites, "\\(currentDeviceShortTitle) sites:", "Websites should describe local saved state with Mac/iPhone labels.")
     try requireContains(macWebsites, #"return "Open iPhone""#, "Mac Websites should name iPhone directly.")
-    try requireContains(focus, #"private var pairedDeviceStatusTitle: String"#, "Focus should have a concrete paired-device label.")
-    try requireContains(focus, #"Apps stay on \(localDeviceStatusTitle)."#, "Focus setup detail should say Mac/iPhone instead of this device.")
+    try requireContains(focus, "FocusIdleView(", "Focus start must stay the live idle instrument.")
+    try require(
+        !focus.contains("private var pairedDeviceStatusTitle: String") &&
+            !focus.contains("Apps stay on \\(localDeviceStatusTitle).") &&
+            !focus.contains("Saved sites on Mac and iPhone."),
+        "Focus Start must not remount leftover paired-device preflight copy."
+    )
     try requireContains(blocks, #"return "device""#, "Blocks fallback should not restore other-device copy.")
 
     let designQA = try source("DESIGN_QA.md")

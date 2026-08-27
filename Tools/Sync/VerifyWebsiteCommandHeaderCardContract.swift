@@ -60,7 +60,7 @@ func verifyHeader(_ text: String, name: String, endToken: String) throws {
     )
     try requireContains(
         header,
-        "Text(\"Distracting sites\")",
+        "WebsiteInteriorHonestyPlanner.title",
         "\(name) command header must keep the saved website object visible."
     )
     try requireContains(
@@ -75,8 +75,8 @@ func verifyHeader(_ text: String, name: String, endToken: String) throws {
     )
     try requireContains(
         header,
-        "websiteListCountBadge",
-        "\(name) command header must keep the saved-site count visible in the first scan."
+        "websiteCommandSubtitle",
+        "\(name) command header must keep one plain subtitle in the first scan."
     )
     try require(
         !header.contains("websiteProtectionStateBadge") &&
@@ -116,12 +116,12 @@ do {
     try verifyHeader(
         sharedWebsites,
         name: "Shared Websites",
-        endToken: "private var websiteProtectionStateBadge: some View"
+        endToken: "private var shouldShowWebsitePolicyConflictResolutionCard: Bool"
     )
     try verifyHeader(
         macWebsites,
         name: "Mac Websites",
-        endToken: "private var websiteProtectionStateBadge: some View"
+        endToken: "private var macWebsiteTrySiteMayOpen: Bool"
     )
 
     for ledger in [developmentStatus, designQA, mobbinReferences, physicalQA] {

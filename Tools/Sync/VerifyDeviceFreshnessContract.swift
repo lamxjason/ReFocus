@@ -45,11 +45,11 @@ func run() throws {
     try require(
         deviceRegistry.contains("static let recentDeviceThreshold: TimeInterval = 36 * 60 * 60") &&
             deviceRegistry.contains("var recentOtherDevices: [DeviceInfo]") &&
-            deviceRegistry.contains("var staleOtherDevices: [DeviceInfo]") &&
+            !deviceRegistry.contains("staleOtherDevices") &&
             deviceRegistry.contains("var hasRecentlySeenOtherDevice: Bool") &&
             deviceRegistry.contains("var mostRecentOtherDevice: DeviceInfo?") &&
             deviceRegistry.contains("func isRecentlySeen(_ device: DeviceInfo, at date: Date = Date()) -> Bool"),
-        "Device registry must expose recent and stale paired-device state with a seven-day freshness window."
+        "Device registry must expose recent paired-device state with a 36-hour freshness window. Leftover unused staleOtherDevices stays deleted."
     )
 
     for (name, file) in [
@@ -75,11 +75,12 @@ func run() throws {
     )
 
     try require(
-        websiteList.contains("Open ReFocus on \\(otherDeviceShortTitle) to refresh.") &&
+        !websiteList.contains("otherDeviceShortTitle") &&
+            websiteList.contains("currentDeviceShortTitle") &&
             websiteList.contains("Open ReFocus on Mac.") &&
             !websiteList.contains("Other device is stale") &&
             !websiteList.contains("Open app"),
-        "iOS Websites must show stale paired-device state instead of green sync readiness."
+        "Leftover unused otherDeviceShortTitle stays deleted. Live currentDeviceShortTitle stays. iOS Websites must show stale paired-device state instead of green sync readiness."
     )
 
     try require(

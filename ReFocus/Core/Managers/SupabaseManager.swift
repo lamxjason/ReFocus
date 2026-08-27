@@ -69,9 +69,11 @@ final class SupabaseManager: ObservableObject {
         )
 
         // Check for existing session on launch only after sync was explicitly enabled.
-        if isConfigured && isSyncEnabled {
+        // An unexpired Premium cache also recovers a Keychain session that a
+        // previous transient disableSync left behind (isSyncEnabled false).
+        if isConfigured && (isSyncEnabled || Self.hasHonorablePremiumCache()) {
             Task {
-                await checkExistingSession()
+                await checkExistingSession(reenableSyncFromCache: !isSyncEnabled)
             }
         }
     }
@@ -195,13 +197,24 @@ final class SupabaseManager: ObservableObject {
     // MARK: - Session Management
 
     /// Check for existing session on app launch
-    private func checkExistingSession() async {
+    private func checkExistingSession(reenableSyncFromCache: Bool = false) async {
         isLoading = true
 
         do {
             let session = try await client.auth.session
             currentUserId = session.user.id
             isAuthenticated = true
+            if reenableSyncFromCache {
+                let cache = PremiumEntitlementCacheStore.load()
+                if let cache,
+                   PremiumEntitlementContinuityPolicy.shouldHonorCache(
+                    cache,
+                    currentUserId: session.user.id,
+                    now: Date()
+                   ) {
+                    setSyncEnabled(true)
+                }
+            }
         } catch {
             // No existing session, user needs to sign in
             isAuthenticated = false
@@ -209,6 +222,11 @@ final class SupabaseManager: ObservableObject {
         }
 
         isLoading = false
+    }
+
+    private static func hasHonorablePremiumCache() -> Bool {
+        guard let cache = PremiumEntitlementCacheStore.load() else { return false }
+        return PremiumEntitlementContinuityPolicy.isUnexpired(cache, now: Date())
     }
 
     /// Refresh the current session if needed

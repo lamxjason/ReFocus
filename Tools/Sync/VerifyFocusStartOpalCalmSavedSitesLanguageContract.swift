@@ -64,19 +64,16 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    try requireContains(focus, #"if !premiumManager.isPremium { return "Saved sites and apps." }"#, "Focus top bar must describe the object, not pitch the engine.")
-    try requireContains(focus, #"detail: "Add sites for Focus.""#, "iPhone Focus empty-site row must use a plain action.")
-    try requireContains(focus, #"detail: "Saved sites on Mac and iPhone.""#, "iPhone Focus premium row must use the paid promise.")
-    try requireContains(focus, #"actionTitle: "See plan""#, "iPhone Focus premium row must use plan language.")
+    try requireContains(focus, "FocusIdleView(", "iPhone Focus start must stay the live idle instrument.")
+    try requireContains(focus, "FocusBlockersRowPlanner.row(", "iPhone Focus start must use the live blockers row.")
+    try requireNotContains(focus, #"detail: "Saved sites on Mac and iPhone.""#, "iPhone Focus start must not claim Mac and iPhone from leftover preflight.")
+    try requireNotContains(focus, "actionTitle: \"See plan\"", "iPhone Focus start must not remount leftover Premium preflight rows.")
 
-    try requireContains(macFocus, #"subtitle: "Saved sites on Mac and iPhone.""#, "Mac Focus together card must use the paid promise.")
-    try requireContains(macFocus, #"if websiteSyncManager.blockedWebsites.isEmpty { return "Add sites for Focus." }"#, "Mac Focus empty-site row must use a plain action.")
-    try requireContains(macFocus, #"Add saved sites for Mac and iPhone."#, "Mac Focus no-site preflight must use saved-site language.")
-    try requireContains(macFocus, #"detail: "Saved sites on Mac and iPhone.""#, "Mac Focus unpaid iPhone row must avoid block-engine language.")
-    try requireContains(macFocus, #"title: "Mac and iPhone""#, "Mac Focus attention row must name the device value.")
-    try requireContains(macFocus, #"detail: "Saved sites on Mac and iPhone.""#, "Mac Focus attention row must use the paid promise.")
-    try requireContains(macFocus, #"actionTitle: "See plan""#, "Mac Focus premium rows must use plan language.")
-    try requireContains(macFocus, #"iPhone is set up. Add saved sites for Mac and iPhone."#, "Mac Focus empty shared-site state must avoid distracting-sites copy and vague there-copy.")
+    try requireContains(macFocus, "FocusIdleView(", "Mac Focus start must stay the live idle instrument.")
+    try requireContains(macFocus, "FocusBlockersRowPlanner.row(", "Mac Focus start must use the live blockers row.")
+    try requireNotContains(macFocus, #"subtitle: "Saved sites on Mac and iPhone.""#, "Mac Focus start must not remount leftover together-card Mac-and-iPhone claims.")
+    try requireNotContains(macFocus, "private var blockTogetherCard: some View", "Mac Focus start must not remount leftover together-card chrome.")
+    try requireNotContains(macFocus, "private var macProtectionPreflightPanel: some View", "Mac Focus start must not remount leftover preflight rows.")
 
     try requireContains(syncSignIn, #"Saved sites require the yearly plan."#, "Sync sign-in error must match the paid promise.")
 

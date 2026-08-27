@@ -66,15 +66,18 @@ func verifyWebsiteView(
     try requireOrder(
         body,
         [
+            "websiteCommandHeader",
             "addWebsiteSection",
             "if displayedWebsiteCount > 0",
-            "websiteBlockingTestRow",
-            "if displayedWebsiteCount == 0",
-            "emptyState",
-            "websiteList",
-            "websitePresetPacksSection"
+            "websiteList"
         ],
-        "\(name) must let users add first, then treat a recent manual website as real visible saved-site content before starter packs."
+        "\(name) must let users add first, then show counted saved sites as rows."
+    )
+    try require(
+        !body.contains("emptyState") &&
+            !body.contains("emptyPremiumSyncPrompt") &&
+            !body.contains("websitePresetPacksSection"),
+        "\(name) live Sites must not remount leftover empty Premium or starter packs."
     )
     try require(
         !body.contains("manualWebsiteAddedHandoffCard"),
@@ -130,7 +133,7 @@ func run() throws {
         macWebsites,
         name: "macOS Websites",
         bodyEndToken: "// MARK: - Network Extension Notice",
-        displayedWebsitesEndToken: "private var websiteListCountBadge",
+        displayedWebsitesEndToken: "// MARK: - Network Extension Notice",
         listForEachToken: "return displayedWebsites"
     )
 

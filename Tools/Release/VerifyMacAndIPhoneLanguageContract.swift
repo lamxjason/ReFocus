@@ -104,8 +104,10 @@ do {
             !blocks.contains("private var sharedWebsiteBoundaryRow: some View") &&
             stats.contains("Sync Mac and iPhone") &&
             stats.contains("Activity on Mac and iPhone.") &&
-            focus.contains("Saved for Mac and iPhone.") &&
-            focus.contains("localDeviceStatusTitle"),
+            focus.contains("FocusIdleView(") &&
+            !focus.contains("Saved for Mac and iPhone.") &&
+            !focus.contains("Saved sites on Mac and iPhone.") &&
+            !focus.contains("pairedDeviceStatusTitle"),
         "Primary Blocks, Activity, and Focus surfaces must use plain Mac and iPhone copy."
     )
 

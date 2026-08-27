@@ -1,13 +1,11 @@
 import Foundation
 
-// Contract: first-run onboarding can ALWAYS be completed.
+// Contract: first-run can always finish.
 //
-// The confirmed customer-journey audit found the worst possible first-run
-// defect: with saved sites and the Safari content blocker off, the final
-// step's only action bounced back to the Safari step, dismiss was disabled,
-// and force-quit re-presented the same trapped flow — onboarding could never
-// finish. The escape hatch, the honest Settings path copy, and the
-// return-from-Settings status refresh below keep that trap closed.
+// Live first-run is blockers, then permission only if a chosen pipe is
+// off, then Focus. Opening Settings to grant Safari or Screen Time must
+// not be the only action. Continue to Focus is not a receipt. Start
+// repairs the pipe.
 
 enum OnboardingNoTrapContractError: Error, CustomStringConvertible {
     case missingFile(String)
@@ -37,47 +35,86 @@ func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
     }
 }
 
+func requireContains(_ text: String, _ token: String, _ message: String) throws {
+    try require(text.contains(token), "\(message) Missing: \(token)")
+}
+
 do {
-    let contentView = try source("ReFocus/App/ContentView.swift")
+    let ios = try source("ReFocus/Features/Onboarding/OnboardingFlowView.swift")
+    let mac = try source("ReFocus/Features/Onboarding/MacOnboardingView.swift")
+    let planner = try source("ReFocus/Core/Models/OnboardingProofStartPlanner.swift")
+    let design = try source("DESIGN.md")
 
-    // 1. The final step offers an escape hatch in exactly the trapped state
-    //    (saved sites + Safari blocker off), and it finishes onboarding.
-    try require(
-        contentView.contains("if !websiteSyncManager.blockedWebsites.isEmpty && !contentBlocker.isEnabled {"),
-        "readyStep must detect the sites-saved-but-Safari-off state."
+    try requireContains(
+        planner,
+        "static let permissionContinueTitle = \"Continue to Focus\"",
+        "Permission continue copy must live on the planner."
     )
-    guard let hatchRange = contentView.range(of: "if !websiteSyncManager.blockedWebsites.isEmpty && !contentBlocker.isEnabled {") else {
-        throw OnboardingNoTrapContractError.missingContract("escape-hatch condition missing")
+    try requireContains(
+        planner,
+        "static func showsPermissionContinueToFocus(",
+        "Permission continue must be one planner decision."
+    )
+    try require(
+        !planner.contains("Skip for now"),
+        "Permission continue must not use leftover Skip for now copy."
+    )
+
+    for (path, text) in [("iOS", ios), ("Mac", mac)] {
+        try requireContains(
+            text,
+            "if showsPermissionContinueToFocus {",
+            "\(path) permission must mount the continue hatch."
+        )
+        try requireContains(
+            text,
+            "secondaryButton(OnboardingProofStartPlanner.permissionContinueTitle)",
+            "\(path) permission continue must use the planner title."
+        )
+        try requireContains(
+            text,
+            "finishFirstRun()",
+            "\(path) permission continue must finish first-run."
+        )
+        try require(
+            !text.contains("Text(\"Skip for now\")") &&
+                !text.contains("secondaryAction(\"Skip for now\")"),
+            "\(path) live first-run must not remount leftover Skip for now."
+        )
+        try requireContains(
+            text,
+            "continueFromBlockers()",
+            "\(path) blockers must be able to finish without a tour."
+        )
     }
-    let afterHatch = String(contentView[hatchRange.upperBound...].prefix(400))
-    try require(
-        afterHatch.contains("finishOnboarding("),
-        "The escape hatch must complete onboarding, not merely change steps."
+
+    try requireContains(
+        ios,
+        "if let settingsURL = URL(string: UIApplication.openSettingsURLString)",
+        "iOS Safari / Screen Time repair must use the public Settings URL."
     )
     try require(
-        afterHatch.contains("Text(\"Skip for now\")"),
-        "The escape hatch keeps the calm, consistent 'Skip for now' voice."
+        !ios.contains("App-Prefs:SAFARI"),
+        "The private App-Prefs scheme must not be used."
+    )
+    try requireContains(
+        ios,
+        "Settings > Apps > Safari > Extensions.",
+        "iOS permission must spell the real Safari path."
+    )
+    try requireContains(
+        ios,
+        ".onChange(of: scenePhase)",
+        "iOS first-run must refresh Safari status on return from Settings."
     )
 
-    // 2. No dead App-Prefs deep link: the Settings button must use the public
-    //    openSettingsURLString, and the row copy must spell out the real path.
-    try require(
-        !contentView.contains("App-Prefs:SAFARI"),
-        "The private App-Prefs scheme must not be used (always false via canOpenURL; App Store risk)."
-    )
-    try require(
-        contentView.contains("Settings > Apps > Safari > Extensions."),
-        "The Safari step must spell out the real Settings path for the toggle."
+    try requireContains(
+        design,
+        "Permission can continue to Focus without the pipe.",
+        "DESIGN.md must lock that permission continue is not a receipt."
     )
 
-    // 3. Returning from Settings refreshes the blocker status so the flow
-    //    notices the toggle flipped.
-    try require(
-        contentView.contains(".onChange(of: scenePhase)"),
-        "Onboarding must observe scenePhase to refresh Safari status on return from Settings."
-    )
-
-    print("Onboarding no-trap contract verified: the final step always offers a way to finish, the Settings path is honest, and returning from Settings refreshes blocker status.")
+    print("Onboarding no-trap verified: live permission can continue to Focus; Start repairs the pipe.")
 } catch {
     print("Onboarding no-trap contract failed: \(error)")
     exit(1)

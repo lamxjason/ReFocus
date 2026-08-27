@@ -3,10 +3,7 @@ import SwiftUI
 /// Settings view for configuring Strict Mode with commitment-based emergency exit
 struct HardModeSettingsView: View {
     @StateObject private var hardModeManager = HardModeManager.shared
-    @StateObject private var premiumManager = PremiumManager.shared
     @Environment(\.dismiss) private var dismiss
-
-    @State private var showingPaywall = false
 
     var body: some View {
         NavigationStack {
@@ -15,27 +12,35 @@ struct HardModeSettingsView: View {
                     .ignoresSafeArea()
 
                 ScrollView {
-                    VStack(spacing: DesignSystem.Spacing.xl) {
-                        // Enable toggle
-                        enableSection
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text("Emergency exit")
+                            .font(DesignSystem.Typography.timerSmall)
+                            .foregroundStyle(DesignSystem.Colors.textPrimary)
+                            .lineLimit(1)
 
-                        if hardModeManager.config.isEnabled {
-                            // Commitment time selection
-                            commitmentTimeSection
+                        Text("Used when a Focus is locked.")
+                            .font(DesignSystem.Typography.callout)
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
+                            .padding(.top, DesignSystem.Spacing.sm)
 
-                            // Commitment receipt
-                            commitmentReceiptSection
+                        commitmentTimeSection
+                            .padding(.top, DesignSystem.Spacing.xl)
 
-                            // Exit history
-                            if !hardModeManager.exitHistory.isEmpty {
-                                historySection
-                            }
+                        commitmentReceiptSection
+                            .padding(.top, DesignSystem.Spacing.xl)
+
+                        if !hardModeManager.exitHistory.isEmpty {
+                            historySection
+                                .padding(.top, DesignSystem.Spacing.xl)
                         }
                     }
-                    .padding(DesignSystem.Spacing.lg)
+                    .padding(.horizontal, DesignSystem.Spacing.lg)
+                    .padding(.vertical, DesignSystem.Spacing.lg)
+                    .frame(maxWidth: DesignSystem.Sizes.iOSReadableMaxWidth)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .navigationTitle("Strict Mode")
+            .navigationTitle("")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -47,78 +52,28 @@ struct HardModeSettingsView: View {
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
                 }
             }
-            .sheet(isPresented: $showingPaywall) {
-                PremiumPaywallView()
-            }
+            #if os(iOS)
+            .presentationBackground(DesignSystem.Colors.background)
+            #endif
         }
-        .preferredColorScheme(.light)
-    }
-
-    // MARK: - Enable Section
-
-    private var enableSection: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            HStack {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
-                    HStack(spacing: DesignSystem.Spacing.xs) {
-                        Text("Strict Mode")
-                            .font(DesignSystem.Typography.bodyMedium)
-                            .foregroundStyle(DesignSystem.Colors.textPrimary)
-
-                        if !premiumManager.isPremium {
-                            Text("Plan")
-                                .font(.system(size: 9, weight: .bold))
-                                .foregroundStyle(DesignSystem.Colors.background)
-                                .padding(.horizontal, 4)
-                                .padding(.vertical, 2)
-                                .background {
-                                    Capsule()
-                                        .fill(DesignSystem.Colors.accent)
-                                }
-                        }
-                    }
-
-                    Text("Lock sessions with one fixed emergency exit")
-                        .font(DesignSystem.Typography.caption)
-                        .foregroundStyle(DesignSystem.Colors.textSecondary)
-                }
-
-                Spacer()
-
-                Toggle("", isOn: Binding(
-                    get: { hardModeManager.config.isEnabled },
-                    set: { newValue in
-                        if newValue && !premiumManager.isPremium {
-                            showingPaywall = true
-                        } else {
-                            hardModeManager.config.isEnabled = newValue
-                        }
-                    }
-                ))
-                .tint(DesignSystem.Colors.accent)
-                .labelsHidden()
-            }
-            .padding(DesignSystem.Spacing.lg)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(DesignSystem.Colors.backgroundCard)
-            }
-
-            // Description
-            Text("Sessions stay locked by default. After the commitment period, yearly plan members can use one fixed $1.99 emergency exit safety valve.")
-                .font(DesignSystem.Typography.caption)
-                .foregroundStyle(DesignSystem.Colors.textTertiary)
-        }
+        .preferredColorScheme(.dark)
     }
 
     // MARK: - Commitment Time Section
 
     private var commitmentTimeSection: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            Text("Focus lock")
-                .sectionHeader()
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
+                Text("Focus lock")
+                    .sectionHeader()
 
-            VStack(spacing: DesignSystem.Spacing.sm) {
+                Text("Choose when a fixed exit becomes available.")
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textTertiary)
+            }
+
+            // Focus-craft picker: one glass card per tier (selected elevates), not a flat divider stack.
+            VStack(spacing: DesignSystem.Spacing.md) {
                 ForEach(CommitmentTier.allCases) { tier in
                     commitmentTierRow(tier)
                 }
@@ -126,7 +81,8 @@ struct HardModeSettingsView: View {
 
             Text("How long you must focus before emergency exit becomes available. Choose 'Never' for fully locked sessions.")
                 .font(DesignSystem.Typography.caption)
-                .foregroundStyle(DesignSystem.Colors.textTertiary)
+                .foregroundStyle(DesignSystem.Colors.textMuted)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -138,53 +94,101 @@ struct HardModeSettingsView: View {
                 hardModeManager.config.minimumCommitmentMinutes = tier.rawValue
             }
         } label: {
-            HStack {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
-                    Text(tier.displayName)
-                        .font(DesignSystem.Typography.bodyMedium)
-                        .foregroundStyle(isSelected ? DesignSystem.Colors.textPrimary : DesignSystem.Colors.textSecondary)
-
-                    Text(tier.description)
-                        .font(DesignSystem.Typography.caption)
-                        .foregroundStyle(DesignSystem.Colors.textTertiary)
-                }
-
-                Spacer()
-
-                if isSelected {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 20))
-                        .foregroundStyle(DesignSystem.Colors.accent)
-                } else {
-                    Circle()
-                        .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-                        .frame(width: 20, height: 20)
-                }
-            }
-            .padding(DesignSystem.Spacing.md)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(isSelected ? DesignSystem.Colors.accentSoft : DesignSystem.Colors.backgroundCard)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .strokeBorder(
-                        isSelected ? DesignSystem.Colors.accent.opacity(0.5) : DesignSystem.Colors.border,
-                        lineWidth: 1
+            HStack(spacing: DesignSystem.Spacing.md) {
+                Image(systemName: commitmentTierIcon(tier))
+                    .font(.system(size: DesignSystem.Sizes.iconSizeSmall, weight: .semibold))
+                    .foregroundStyle(
+                        isSelected
+                            ? DesignSystem.Colors.accent.opacity(0.92)
+                            : DesignSystem.Colors.textTertiary
                     )
+                    .frame(width: 40, height: 40)
+                    .background {
+                        Circle()
+                            .fill(.ultraThinMaterial)
+                            .overlay {
+                                Circle()
+                                    .fill(DesignSystem.Colors.backgroundCard.opacity(0.78))
+                            }
+                    }
+                    .overlay {
+                        Circle()
+                            .strokeBorder(
+                                isSelected
+                                    ? DesignSystem.Colors.accent.opacity(0.35)
+                                    : DesignSystem.Colors.borderSubtle,
+                                lineWidth: 1
+                            )
+                    }
+
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
+                    HStack(spacing: DesignSystem.Spacing.xs) {
+                        Text(tier.displayName)
+                            .font(DesignSystem.Typography.bodyMedium)
+                            .foregroundStyle(DesignSystem.Colors.textPrimary)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.9)
+
+                        if isSelected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(DesignSystem.Colors.accent.opacity(0.92))
+                                .accessibilityHidden(true)
+                        }
+                    }
+
+                    Text(calmTierDescription(tier))
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: DesignSystem.Spacing.sm)
             }
+            .padding(.horizontal, DesignSystem.Spacing.lg)
+            .padding(.vertical, DesignSystem.Spacing.md)
+            .focusGlassCard(
+                cornerRadius: DesignSystem.Radius.lg,
+                elevated: isSelected,
+                selected: isSelected,
+                shadowRadius: isSelected ? 14 : 0
+            )
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("\(tier.displayName). \(calmTierDescription(tier))")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func commitmentTierIcon(_ tier: CommitmentTier) -> String {
+        switch tier {
+        case .fiveMinutes: return "timer"
+        case .tenMinutes: return "hourglass"
+        case .fifteenMinutes: return "clock.fill"
+        case .noExit: return "lock.fill"
+        }
+    }
+
+    private func calmTierDescription(_ tier: CommitmentTier) -> String {
+        switch tier {
+        case .fiveMinutes:
+            return "Exit available after 5 minutes of focus"
+        case .tenMinutes:
+            return "Exit available after 10 minutes of focus"
+        case .fifteenMinutes:
+            return "Exit available after 15 minutes of focus"
+        case .noExit:
+            return "Session completes on its own — no early exit"
+        }
     }
 
     // MARK: - Commitment Receipt Section
 
     private var commitmentReceiptSection: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             Text("Lock summary")
                 .sectionHeader()
 
-            VStack(spacing: DesignSystem.Spacing.sm) {
+            VStack(spacing: 0) {
                 receiptRow(
                     icon: "lock.fill",
                     title: "Minimum lock",
@@ -193,101 +197,134 @@ struct HardModeSettingsView: View {
                         : "\(hardModeManager.config.minimumCommitmentMinutes) minutes before exit is available.",
                     value: hardModeManager.config.minimumCommitmentMinutes == 0
                         ? "Full session"
-                        : "\(hardModeManager.config.minimumCommitmentMinutes)m"
+                        : "\(hardModeManager.config.minimumCommitmentMinutes)m",
+                    showsDivider: true
                 )
 
                 receiptRow(
                     icon: "creditcard",
                     title: "Fixed $1.99 exit",
                     detail: "Same purchase every time.",
-                    value: hardModeManager.config.currentExitPriceFormatted
+                    value: hardModeManager.config.currentExitPriceFormatted,
+                    showsDivider: true
                 )
 
                 receiptRow(
                     icon: "checkmark.shield",
                     title: "No price escalation",
                     detail: "Exits are recorded for reflection and support, not used to raise the price.",
-                    value: "\(hardModeManager.config.exitsUsedThisMonth) this month"
+                    value: "\(hardModeManager.config.exitsUsedThisMonth) this month",
+                    showsDivider: false
                 )
             }
+            .focusGlassCard(
+                cornerRadius: DesignSystem.Radius.xl,
+                elevated: true,
+                shadowRadius: 16
+            )
         }
     }
 
-    private func receiptRow(icon: String, title: String, detail: String, value: String) -> some View {
-        HStack(spacing: DesignSystem.Spacing.md) {
-            Image(systemName: icon)
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(DesignSystem.Colors.accent)
-                .frame(width: 28, height: 28)
-                .background {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.sm)
-                        .fill(DesignSystem.Colors.accentSoft)
+    private func receiptRow(
+        icon: String,
+        title: String,
+        detail: String,
+        value: String,
+        showsDivider: Bool
+    ) -> some View {
+        VStack(spacing: 0) {
+            HStack(alignment: .top, spacing: DesignSystem.Spacing.md) {
+                Image(systemName: icon)
+                    .font(.system(size: DesignSystem.Sizes.iconSizeSmall, weight: .semibold))
+                    .foregroundStyle(DesignSystem.Colors.accentMuted)
+                    .frame(width: 28, height: 28)
+                    .background {
+                        RoundedRectangle(cornerRadius: DesignSystem.Radius.sm, style: .continuous)
+                            .fill(DesignSystem.Colors.backgroundElevated.opacity(0.9))
+                    }
+
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
+                    Text(title)
+                        .font(DesignSystem.Typography.bodyMedium)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                    Text(detail)
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textTertiary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .font(DesignSystem.Typography.bodyMedium)
-                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+                Spacer(minLength: DesignSystem.Spacing.sm)
 
-                Text(detail)
-                    .font(DesignSystem.Typography.caption)
+                Text(value)
+                    .font(DesignSystem.Typography.captionMedium)
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.trailing)
             }
+            .padding(.horizontal, DesignSystem.Spacing.lg)
+            .padding(.vertical, DesignSystem.Spacing.md)
 
-            Spacer(minLength: DesignSystem.Spacing.sm)
-
-            Text(value)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(DesignSystem.Colors.textPrimary)
-                .multilineTextAlignment(.trailing)
-        }
-        .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
+            if showsDivider {
+                // Calm hairline — quiet, inset past the icon column.
+                Divider()
+                    .overlay(DesignSystem.Colors.borderSubtle.opacity(0.55))
+                    .padding(.leading, DesignSystem.Spacing.lg + 28 + DesignSystem.Spacing.md)
+            }
         }
     }
 
     // MARK: - History Section
 
+    private var recentExitHistory: [OverrideRecord] {
+        Array(
+            hardModeManager.exitHistory
+                .sorted { $0.overrideTime > $1.overrideTime }
+                .prefix(8)
+        )
+    }
+
     private var historySection: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            HStack {
-                Text("Exit history")
-                    .sectionHeader()
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            HStack(alignment: .firstTextBaseline) {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
+                    Text("Exit history")
+                        .sectionHeader()
 
-                Spacer()
+                    Text("Quiet record for reflection — not a scoreboard.")
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textTertiary)
+                }
 
-                if hardModeManager.exitHistory.count > 0 {
+                Spacer(minLength: DesignSystem.Spacing.sm)
+
+                if !hardModeManager.exitHistory.isEmpty {
                     Button("Clear") {
                         hardModeManager.clearHistory()
                     }
-                    .font(DesignSystem.Typography.caption)
-                    .foregroundStyle(DesignSystem.Colors.destructive)
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textTertiary)
+                    .buttonStyle(.plain)
                 }
             }
 
-            // Pattern insight
             if let warning = hardModeManager.patternWarning {
-                HStack(spacing: DesignSystem.Spacing.sm) {
+                HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
                     Image(systemName: "exclamationmark.triangle")
-                        .font(.system(size: 14))
+                        .font(.system(size: DesignSystem.Sizes.iconSizeSmall, weight: .medium))
+                        .foregroundStyle(DesignSystem.Colors.caution)
+                        .frame(width: 28, height: 28)
 
                     Text(warning)
                         .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .foregroundStyle(DesignSystem.Colors.caution)
-                .padding(DesignSystem.Spacing.md)
+                .padding(DesignSystem.Spacing.lg)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .background {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                        .fill(DesignSystem.Colors.caution.opacity(0.1))
-                }
+                .focusGlassCard(cornerRadius: DesignSystem.Radius.lg, elevated: true, shadowRadius: 12)
             }
 
-            // Stats summary
-            VStack(spacing: DesignSystem.Spacing.sm) {
+            VStack(spacing: DesignSystem.Spacing.md) {
                 historyStatRow(
                     label: "Total emergency exits",
                     value: "\(hardModeManager.exitHistory.count)"
@@ -307,10 +344,18 @@ struct HardModeSettingsView: View {
                     )
                 }
             }
-            .padding(DesignSystem.Spacing.md)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(DesignSystem.Colors.backgroundCard)
+            .padding(DesignSystem.Spacing.lg)
+            .focusGlassCard(
+                cornerRadius: DesignSystem.Radius.xl,
+                elevated: true,
+                shadowRadius: 16
+            )
+
+            // Per-exit rows — same Focus list craft as routines (individual glass cards).
+            VStack(spacing: DesignSystem.Spacing.md) {
+                ForEach(recentExitHistory) { record in
+                    historyExitRow(record)
+                }
             }
         }
     }
@@ -318,15 +363,84 @@ struct HardModeSettingsView: View {
     private func historyStatRow(label: String, value: String) -> some View {
         HStack {
             Text(label)
-                .font(DesignSystem.Typography.body)
-                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .font(DesignSystem.Typography.callout)
+                .foregroundStyle(DesignSystem.Colors.textTertiary)
 
             Spacer()
 
             Text(value)
                 .font(DesignSystem.Typography.bodyMedium)
-                .foregroundStyle(DesignSystem.Colors.textPrimary)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
         }
+    }
+
+    private func historyExitRow(_ record: OverrideRecord) -> some View {
+        HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
+            Image(systemName: "arrow.uturn.backward.circle.fill")
+                .font(.system(size: DesignSystem.Sizes.iconSizeSmall, weight: .semibold))
+                .foregroundStyle(DesignSystem.Colors.accent.opacity(0.88))
+                .frame(width: 40, height: 40)
+                .background {
+                    Circle()
+                        .fill(.ultraThinMaterial)
+                        .overlay {
+                            Circle()
+                                .fill(DesignSystem.Colors.backgroundCard.opacity(0.78))
+                        }
+                }
+                .overlay {
+                    Circle()
+                        .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
+                }
+
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxxs) {
+                Text(historyExitDateLabel(record.overrideTime))
+                    .font(DesignSystem.Typography.bodyMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+                    .lineLimit(1)
+
+                Text(historyExitDetailLabel(record))
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .lineLimit(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: DesignSystem.Spacing.sm)
+
+            Text(formattedExitPrice(record.purchaseAmount))
+                .font(DesignSystem.Typography.captionMedium)
+                .foregroundStyle(DesignSystem.Colors.textTertiary)
+        }
+        .padding(DesignSystem.Spacing.md)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(
+            "Exit on \(historyExitDateLabel(record.overrideTime)). \(historyExitDetailLabel(record)). \(formattedExitPrice(record.purchaseAmount))"
+        )
+    }
+
+    private func historyExitDateLabel(_ date: Date) -> String {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return formatter.localizedString(for: date, relativeTo: Date())
+    }
+
+    private func historyExitDetailLabel(_ record: OverrideRecord) -> String {
+        var parts = ["Focused \(record.focusedTimeFormatted)"]
+        if let rating = record.regretRating {
+            parts.append("Rated \(rating)/5")
+        } else if record.shouldPromptForFeedback {
+            parts.append("Reflection pending")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    private func formattedExitPrice(_ amount: Decimal) -> String {
+        let formatter = NumberFormatter()
+        formatter.numberStyle = .currency
+        formatter.currencyCode = "USD"
+        return formatter.string(from: amount as NSDecimalNumber) ?? "$\(amount)"
     }
 }
 

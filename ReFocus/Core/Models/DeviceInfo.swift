@@ -1,5 +1,9 @@
 import Foundation
 
+#if os(iOS)
+import UIKit
+#endif
+
 #if os(macOS)
 import IOKit
 import AppKit
@@ -73,6 +77,7 @@ struct DeviceInfo: Codable, Sendable, Identifiable {
     }
 
     /// Creates a DeviceInfo for the current device
+    @MainActor
     static func current(userId: UUID, websiteDomains: Set<String>? = nil) -> DeviceInfo {
         let policySnapshot = websiteDomains.map { WebsitePolicySnapshot(domains: $0) }
         return DeviceInfo(
@@ -99,10 +104,30 @@ struct DeviceInfo: Codable, Sendable, Identifiable {
         #endif
     }
 
+    /// Stable UUID used by revisioned shared-record mutations.
+    ///
+    /// The device registry identifier predates the convergence protocol and
+    /// can contain a platform prefix, while the database mutation columns are
+    /// intentionally typed UUID. Keep a separate durable UUID instead of
+    /// weakening the server schema to arbitrary client strings.
+    static var currentSyncDeviceUUID: UUID {
+        let key = "refocus.sharedSync.deviceUUID"
+
+        if let stored = UserDefaults.standard.string(forKey: key),
+           let uuid = UUID(uuidString: stored) {
+            return uuid
+        }
+
+        let uuid = UUID()
+        UserDefaults.standard.set(uuid.uuidString, forKey: key)
+        return uuid
+    }
+
     /// Human-readable device name
+    @MainActor
     static var currentDeviceName: String {
         #if os(iOS)
-        return "iOS device"
+        return UIDevice.current.name
         #elseif os(macOS)
         return Host.current().localizedName ?? "Mac"
         #else

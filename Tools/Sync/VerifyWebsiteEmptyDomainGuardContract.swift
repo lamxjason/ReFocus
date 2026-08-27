@@ -57,8 +57,9 @@ do {
         "WebsiteSyncManager.addWebsite must not persist invalid or duplicate domains."
     )
     try require(
-        manager.contains("guard !normalizedDomain.isEmpty else {\n            return nil\n        }"),
-        "WebsiteSyncManager.addWebsiteLocal must reject empty normalized domains."
+        manager.contains("func persistAddedWebsite(_ domain: String)") &&
+            manager.contains("guard intent != .skipInvalid, intent != .skipExisting else"),
+        "WebsiteSyncManager.persistAddedWebsite must reject empty normalized domains via addIntent skipInvalid."
     )
     try require(
         manager.contains("guard !normalizedDomain.isEmpty,\n              let website = blockedWebsites.first"),

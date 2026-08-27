@@ -1,19 +1,38 @@
 import SwiftUI
 
-/// Delay screen shown when user tries to end a focus session
-/// Shows motivational quotes to encourage them to continue
+/// Soft leave-early confirmation — calm Opal pause, not a guilt screen.
+/// Same background as Focus / Emergency Exit. Keep Focusing stays primary.
+enum LeaveEarlyConfirmationKind: Equatable {
+    case session
+
+    var title: String { "Leave early?" }
+
+    var pauseDetail: String {
+        "A short pause. Keep focusing if you still want the session."
+    }
+
+    var readyDetail: String {
+        "You can leave quietly, or stay with the session."
+    }
+
+    var confirmTitle: String { "Leave early" }
+}
+
 struct EndSessionDelayView: View {
     let onConfirm: () -> Void
     let onCancel: () -> Void
     var modeColor: Color = DesignSystem.Colors.accent
+    var kind: LeaveEarlyConfirmationKind = .session
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var currentQuote: Quote = MotivationalQuotes.randomForDelay()
     @State private var countdown: Int = 10
     @State private var canEnd = false
-    @State private var quoteOpacity: Double = 1.0
 
     private let delaySeconds = 10
-    private let quoteChangeInterval: TimeInterval = 3
+
+    private var countdownProgress: CGFloat {
+        CGFloat(delaySeconds - countdown) / CGFloat(delaySeconds)
+    }
 
     var body: some View {
         ZStack {
@@ -21,109 +40,165 @@ struct EndSessionDelayView: View {
                 .ignoresSafeArea()
 
             VStack(spacing: DesignSystem.Spacing.xl) {
-                Spacer()
+                Spacer(minLength: DesignSystem.Spacing.xl)
 
-                // Question
+                leaveEarlyHero
+
                 VStack(spacing: DesignSystem.Spacing.md) {
-                    Image(systemName: "questionmark.circle")
-                        .font(.system(size: 56, weight: .thin))
-                        .foregroundStyle(modeColor)
-
-                    Text("Are you sure?")
-                        .font(.system(size: 28, weight: .bold))
+                    Text(kind.title)
+                        .font(DesignSystem.Typography.displayTitle)
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
 
-                    Text("Take a moment to reflect on why you started this session.")
+                    Text(canEnd ? kind.readyDetail : kind.pauseDetail)
                         .font(DesignSystem.Typography.body)
                         .foregroundStyle(DesignSystem.Colors.textSecondary)
                         .multilineTextAlignment(.center)
-                        .padding(.horizontal, DesignSystem.Spacing.lg)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(.horizontal, DesignSystem.Spacing.sm)
 
-                Spacer()
-
-                // Quote - fixed height container to prevent layout shifts
-                ZStack {
-                    VStack(spacing: DesignSystem.Spacing.sm) {
-                        Text(currentQuote.text)
-                            .font(.system(size: 18, weight: .medium, design: .serif))
-                            .italic()
-                            .foregroundStyle(DesignSystem.Colors.textPrimary)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(4)
-                            .fixedSize(horizontal: false, vertical: true)
-
-                        if let author = currentQuote.author {
-                            Text("— \(author)")
-                                .font(DesignSystem.Typography.caption)
-                                .foregroundStyle(DesignSystem.Colors.textTertiary)
-                        }
-                    }
-                    .padding(.horizontal, DesignSystem.Spacing.xl)
-                    .opacity(quoteOpacity)
-                }
-                .frame(height: 120)
-
-                Spacer()
-
-                // Countdown or buttons
-                VStack(spacing: DesignSystem.Spacing.lg) {
-                    if canEnd {
-                        Button {
-                            onConfirm()
-                        } label: {
-                            Text("End Session Anyway")
-                        }
-                        .buttonStyle(.destructive)
-
-                        Button {
-                            onCancel()
-                        } label: {
-                            Text("Keep Focusing")
-                        }
-                        .buttonStyle(ColoredPrimaryButtonStyle(color: modeColor))
-                    } else {
-                        // Single countdown ring
-                        ZStack {
-                            Circle()
-                                .stroke(DesignSystem.Colors.backgroundCard, lineWidth: 3)
-                                .frame(width: 80, height: 80)
-
-                            Circle()
-                                .trim(from: 0, to: CGFloat(delaySeconds - countdown) / CGFloat(delaySeconds))
-                                .stroke(modeColor, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                                .frame(width: 80, height: 80)
-                                .rotationEffect(.degrees(-90))
-                                .animation(.linear(duration: 1), value: countdown)
-
-                            Text("\(countdown)")
-                                .font(.system(size: 28, weight: .light, design: .rounded))
-                                .foregroundStyle(DesignSystem.Colors.textPrimary)
-                                .monospacedDigit()
-                        }
-
-                        Button {
-                            onCancel()
-                        } label: {
-                            Text("Keep Focusing")
-                        }
-                        .buttonStyle(ColoredPrimaryButtonStyle(color: modeColor))
-                    }
-                }
-                .padding(.horizontal, DesignSystem.Spacing.lg)
-                .padding(.bottom, DesignSystem.Spacing.xxl)
+                actionButtons
+            }
+            .padding(.horizontal, DesignSystem.Spacing.lg)
+            .padding(.bottom, DesignSystem.Spacing.xl)
+            .frame(maxWidth: DesignSystem.Sizes.iOSFocusedMaxWidth)
+            .frame(maxWidth: .infinity)
+        }
+        .preferredColorScheme(.dark)
+        .transaction { transaction in
+            if reduceMotion {
+                transaction.animation = nil
+                transaction.disablesAnimations = true
             }
         }
         .onAppear {
             startCountdown()
-            startQuoteRotation()
         }
         #if os(iOS)
         .presentationDetents([.large])
-        .presentationDragIndicator(.hidden)
+        .presentationDragIndicator(.visible)
+        .presentationBackground(DesignSystem.Colors.background)
         .interactiveDismissDisabled()
         #endif
     }
+
+    // MARK: - Glass countdown hero (Focus / Emergency Exit parity)
+
+    private var leaveEarlyHero: some View {
+        VStack(spacing: DesignSystem.Spacing.sm) {
+            ZStack {
+                Circle()
+                    .fill(.ultraThinMaterial)
+                    .frame(width: 148, height: 148)
+                    .overlay {
+                        Circle()
+                            .fill(DesignSystem.Colors.backgroundCard.opacity(0.62))
+                    }
+                    .overlay {
+                        Circle()
+                            .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
+                    }
+
+                Circle()
+                    .stroke(
+                        DesignSystem.Colors.timerRingBackground,
+                        lineWidth: DesignSystem.Sizes.timerRingStroke + 2
+                    )
+                    .frame(width: 120, height: 120)
+
+                Circle()
+                    .trim(from: 0, to: canEnd ? 1 : countdownProgress)
+                    .stroke(
+                        modeColor.opacity(0.92),
+                        style: StrokeStyle(
+                            lineWidth: DesignSystem.Sizes.timerRingStroke + 2,
+                            lineCap: .round
+                        )
+                    )
+                    .frame(width: 120, height: 120)
+                    .rotationEffect(.degrees(-90))
+                    .animation(
+                        ReFocusMotion.animation(.linear(duration: 1), reduceMotion: reduceMotion),
+                        value: countdown
+                    )
+                    .animation(
+                        ReFocusMotion.animation(ReFocusMotion.smallState, reduceMotion: reduceMotion),
+                        value: canEnd
+                    )
+
+                if canEnd {
+                    Image(systemName: "pause.fill")
+                        .font(.system(size: DesignSystem.Sizes.iconSize + 8, weight: .medium))
+                        .foregroundStyle(modeColor.opacity(0.92))
+                        .transition(ReFocusMotion.transition(reduceMotion: reduceMotion))
+                } else {
+                    VStack(spacing: DesignSystem.Spacing.xxxs) {
+                        countdownLabel
+
+                        Text("pause")
+                            .font(DesignSystem.Typography.caption)
+                            .foregroundStyle(DesignSystem.Colors.textMuted)
+                    }
+                    .transition(.opacity)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(canEnd ? "Ready to leave early" : "Pause, \(countdown) seconds remaining")
+
+            Text(canEnd ? "Ready when you are" : "Take a breath")
+                .font(DesignSystem.Typography.caption)
+                .foregroundStyle(DesignSystem.Colors.textMuted)
+        }
+    }
+
+    @ViewBuilder
+    private var countdownLabel: some View {
+        let label = Text("\(countdown)")
+            .font(DesignSystem.Typography.metricSmall)
+            .foregroundStyle(DesignSystem.Colors.textPrimary)
+            .monospacedDigit()
+
+        if reduceMotion {
+            label
+        } else {
+            label.contentTransition(.numericText(countsDown: true))
+        }
+    }
+
+    // MARK: - Actions (Keep Focusing paper primary; Leave early quiet like Opal Stop)
+
+    private var actionButtons: some View {
+        VStack(spacing: DesignSystem.Spacing.md) {
+            Button {
+                onCancel()
+            } label: {
+                Text("Keep Focusing")
+            }
+            .buttonStyle(FrostedButtonStyle(isProminent: true))
+
+            if canEnd {
+                Button {
+                    onConfirm()
+                } label: {
+                    Text(kind.confirmTitle)
+                }
+                .buttonStyle(
+                    FrostedButtonStyle(
+                        isProminent: false,
+                        labelColor: DesignSystem.Colors.destructive.opacity(0.78),
+                        borderColor: DesignSystem.Colors.borderSubtle
+                    )
+                )
+                .transition(ReFocusMotion.transition(reduceMotion: reduceMotion))
+            }
+        }
+        .animation(
+            ReFocusMotion.animation(ReFocusMotion.smallState, reduceMotion: reduceMotion),
+            value: canEnd
+        )
+    }
+
+    // MARK: - Timers
 
     private func startCountdown() {
         Task { @MainActor in
@@ -131,39 +206,16 @@ struct EndSessionDelayView: View {
                 try? await Task.sleep(for: .seconds(1))
                 countdown -= 1
             }
-            withAnimation {
-                canEnd = true
-            }
-        }
-    }
-
-    private func startQuoteRotation() {
-        Task { @MainActor in
-            while !canEnd {
-                try? await Task.sleep(for: .seconds(quoteChangeInterval))
-                guard !canEnd else { break }
-
-                // Smooth fade out
-                withAnimation(.easeInOut(duration: 0.4)) {
-                    quoteOpacity = 0
-                }
-
-                try? await Task.sleep(for: .milliseconds(400))
-                currentQuote = MotivationalQuotes.randomForDelay()
-
-                // Smooth fade in
-                withAnimation(.easeInOut(duration: 0.4)) {
-                    quoteOpacity = 1
-                }
-            }
+            canEnd = true
         }
     }
 }
 
-#Preview {
-    EndSessionDelayView {
-        print("Confirmed end")
-    } onCancel: {
-        print("Cancelled")
-    }
+#Preview("Session") {
+    EndSessionDelayView(
+        onConfirm: { print("Confirmed leave early") },
+        onCancel: { print("Keep focusing") },
+        kind: .session
+    )
 }
+

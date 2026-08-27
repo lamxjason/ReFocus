@@ -7,20 +7,59 @@ struct BlockedWebsite: Codable, Identifiable, Equatable, Hashable, Sendable {
     let userId: UUID
     let domain: String
     let createdAt: Date
+    let revision: Int64?
+    let modifiedAt: Date?
+    let modifiedByDeviceID: UUID?
+    let lastMutationID: UUID?
+    let deletedAt: Date?
 
     enum CodingKeys: String, CodingKey {
         case id
         case userId = "user_id"
         case domain
         case createdAt = "created_at"
+        case revision
+        case modifiedAt = "modified_at"
+        case modifiedByDeviceID = "modified_by_device_id"
+        case lastMutationID = "last_mutation_id"
+        case deletedAt = "deleted_at"
     }
 
-    init(id: UUID = UUID(), userId: UUID, domain: String, createdAt: Date = Date()) {
+    init(
+        id: UUID = UUID(),
+        userId: UUID,
+        domain: String,
+        createdAt: Date = Date(),
+        revision: Int64? = nil,
+        modifiedAt: Date? = nil,
+        modifiedByDeviceID: UUID? = nil,
+        lastMutationID: UUID? = nil,
+        deletedAt: Date? = nil
+    ) {
         self.id = id
         self.userId = userId
         // Normalize domain: remove protocol, www, and trailing slashes
         self.domain = Self.normalizeDomain(domain)
         self.createdAt = createdAt
+        self.revision = revision
+        self.modifiedAt = modifiedAt
+        self.modifiedByDeviceID = modifiedByDeviceID
+        self.lastMutationID = lastMutationID
+        self.deletedAt = deletedAt
+    }
+
+    var syncVersion: SyncRecordVersion? {
+        guard let revision,
+              let modifiedAt,
+              let modifiedByDeviceID else {
+            return nil
+        }
+        return SyncRecordVersion(
+            revision: revision,
+            modifiedAt: modifiedAt,
+            modifiedByDeviceID: modifiedByDeviceID,
+            deletedAt: deletedAt
+        )
     }
 
     /// Normalizes a domain string by removing protocol, common prefixes, ports, and trailing URL content.
@@ -40,11 +79,6 @@ extension Collection where Element == BlockedWebsite {
     /// Returns the set of all domain strings
     var domains: Set<String> {
         Set(map { $0.domain })
-    }
-
-    /// Checks if any blocked website matches the given host
-    func containsMatch(for host: String) -> Bool {
-        contains { $0.matches(host: host) }
     }
 }
 

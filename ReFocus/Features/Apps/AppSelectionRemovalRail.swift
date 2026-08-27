@@ -51,9 +51,9 @@ struct AppSelectionRemovalRail: View {
 
     var body: some View {
         if hasTokens {
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                HStack(alignment: .center, spacing: DesignSystem.Spacing.sm) {
-                    VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+                HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
+                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
                         Text("Selected blockers")
                             .font(DesignSystem.Typography.bodyMedium)
                             .foregroundStyle(DesignSystem.Colors.textPrimary)
@@ -70,11 +70,15 @@ struct AppSelectionRemovalRail: View {
                     } label: {
                         Text("Clear all")
                             .font(DesignSystem.Typography.captionMedium)
-                            .padding(.horizontal, 6)
-                            .frame(minHeight: 34)
+                            .foregroundStyle(accentColor)
+                            .padding(.horizontal, DesignSystem.Spacing.md)
+                            .frame(minHeight: 44)
+                            .background {
+                                Capsule(style: .continuous)
+                                    .fill(DesignSystem.Colors.backgroundSubtle.opacity(0.9))
+                            }
                     }
                     .buttonStyle(.plain)
-                    .foregroundStyle(accentColor)
                     .accessibilityLabel("Deselect all selected Screen Time targets")
                 }
 
@@ -91,11 +95,14 @@ struct AppSelectionRemovalRail: View {
                         webDomainRow(token)
                     }
                 }
+                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.lg, style: .continuous))
                 .background {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
-                        .fill(DesignSystem.Colors.backgroundCard)
+                    RoundedRectangle(cornerRadius: DesignSystem.Radius.lg, style: .continuous)
+                        .fill(DesignSystem.Colors.backgroundSubtle.opacity(0.72))
                 }
             }
+            .padding(DesignSystem.Spacing.lg)
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.xl, elevated: true, shadowRadius: 16)
             .accessibilityElement(children: .contain)
         }
     }
@@ -115,9 +122,9 @@ struct AppSelectionRemovalRail: View {
 
                     Spacer(minLength: DesignSystem.Spacing.sm)
                 }
-                .padding(.horizontal, 12)
-                .padding(.top, 12)
-                .padding(.bottom, 4)
+                .padding(.horizontal, DesignSystem.Spacing.md)
+                .padding(.top, DesignSystem.Spacing.md)
+                .padding(.bottom, DesignSystem.Spacing.xxs)
 
                 VStack(spacing: 0) {
                     ForEach(tokens, id: \.self) { token in
@@ -181,7 +188,7 @@ struct AppSelectionRemovalRail: View {
         @ViewBuilder title: () -> TitleContent,
         onRemove: @escaping () -> Void
     ) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: DesignSystem.Spacing.sm) {
             icon()
                 .frame(width: 36, height: 36)
 
@@ -198,13 +205,13 @@ struct AppSelectionRemovalRail: View {
                 Image(systemName: ReFocusIconography.AppSelection.removeTarget)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(DesignSystem.Colors.textTertiary)
-                    .frame(width: 36, height: 36, alignment: .center)
+                    .frame(width: 44, height: 44, alignment: .center)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Deselect")
         }
-        .padding(.horizontal, 12)
+        .padding(.horizontal, DesignSystem.Spacing.md)
         .frame(minHeight: 52)
         .contentShape(Rectangle())
         .overlay(alignment: .bottom) {

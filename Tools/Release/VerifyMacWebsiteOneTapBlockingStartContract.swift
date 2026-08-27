@@ -61,25 +61,16 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let primaryAction = try section(
-        macWebsites,
-        from: "private func runWebsiteBlockingTestPrimaryAction()",
-        to: "@ViewBuilder"
-    )
-    try requireOrder(
-        primaryAction,
-        [
-            "else if !networkManager.isEnabled",
-            "await turnOnMacWebsiteBlocking(startFocusAfterSetup: true)",
-            "else if !premiumManager.isPremium"
-        ],
-        "Mac Websites primary action must turn on the Mac filter and continue into guarded Focus start instead of making the user discover a second tap."
+    try require(
+        !macWebsites.contains("websiteBlockingTestRow") &&
+            !macWebsites.contains("runWebsiteBlockingTestPrimaryAction"),
+        "Mac Sites must not remount the leftover blocking-test row."
     )
 
     let openProtectionTest = try section(
         macWebsites,
         from: "private func openProtectionTest(for domain: String)",
-        to: "private var websiteBlockingTestRow"
+        to: "private var savedWebsiteRowStatus"
     )
     try requireOrder(
         openProtectionTest,
@@ -87,7 +78,7 @@ do {
             "guard networkManager.isEnabled else",
             "await turnOnMacWebsiteBlocking(startFocusAfterSetup: true)",
             "return",
-            "guard blockEnforcementManager.isEnforcing else"
+            "guard macWebsiteTrySiteMayOpen else"
         ],
         "Mac saved-site test action must not stop at setup when the user's intent is to prove blocking."
     )

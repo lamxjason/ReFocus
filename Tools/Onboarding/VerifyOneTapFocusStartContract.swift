@@ -44,19 +44,19 @@ func run() throws {
             focusSession.contains("@State private var selectedDuration: TimeInterval = Self.loadPreferredFocusDuration()") &&
             focusSession.contains("persistPreferredFocusDuration(selectedDuration)") &&
             focusSession.contains(".onChange(of: selectedDuration)") &&
-            focusSession.contains("guard !sessionIsRuntimeProofTest && !pendingRuntimeProofTestStart"),
-        "FocusSessionView must restore and persist the user's preferred focus duration without letting runtime proof tests overwrite it."
+            focusSession.contains("PreferredFocusDurationPlanner.shouldPersistPreferredDuration(") &&
+            focusSession.contains("PreferredFocusDurationPlanner.resolved(savedSeconds: saved)") &&
+            !focusSession.contains("defaultFocusDuration"),
+        "FocusSessionView must restore and persist the user's preferred focus duration without leftover unused defaultFocusDuration."
     )
 
     try require(
-            focusSession.contains("shouldShowAddBlockersPrimary ? \"Next\" : \"Set\"") &&
-            focusSession.contains("preferredStartSummary") &&
-            focusSession.contains("return \"Choose what to block.\"") &&
-            focusSession.contains("return \"\\(compactDuration(selectedDuration)) session.\"") &&
-            focusSession.contains("private var focusStartActionTitle") &&
-            focusSession.contains("return \"Start Focus\"") &&
-            focusSession.contains("modeManager.selectedMode?.displayName ?? \"Focus\""),
-        "FocusSessionView must make the remembered mode/duration visible with calm Set/session copy before the user starts focus."
+            focusSession.contains("iPhoneFocusStartActionTitle") &&
+            focusSession.contains("FocusStartRoutePlanner.startTitle(for: focusStartRoute)") &&
+            focusSession.contains("PreferredFocusDurationPlanner.durationChoiceTitle(") &&
+            !focusSession.contains("shouldShowAddBlockersPrimary") &&
+            !focusSession.contains("preferredStartSummary"),
+        "FocusSessionView must show the remembered duration on the live idle instrument, not leftover Next/Set badge copy."
     )
 
     try require(

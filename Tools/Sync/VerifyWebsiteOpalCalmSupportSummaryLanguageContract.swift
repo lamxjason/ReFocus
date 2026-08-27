@@ -47,24 +47,17 @@ do {
         "Label(\"Copy summary\"",
         "Label(\"Share summary\"",
         "Summary copied",
-        "Support summary is in More.",
-        "Copy a summary if support asks.",
-        "Label(\"Start Focus\", systemImage: ReFocusIconography.Website.proofRun)",
-        "Start a short Focus to check a saved site",
-        "ReFocus saved-sites summary",
-        "ReFocus saved-sites mismatch",
-        "Saved list:",
-        "Support note:"
+        "ReFocus saved-sites mismatch"
     ]
 
     for token in requiredVisibleTokens {
         try requireContains(combinedWebsites, token, "Website support and recovery language must stay summary-led, not diagnostics-led.")
     }
 
-    try requireContains(
-        iosWebsites,
-        "Text(isIOSSimulatorBuild ? \"Details\" : \"Open settings\")",
-        "iOS simulator Website setup must use a neutral details action instead of handoff copy."
+    try requireNotContains(
+        combinedWebsites,
+        "Support summary is in More.",
+        "Leftover mismatch idle support-summary line stays gone."
     )
 
     let rejectedUserVisibleTokens = [

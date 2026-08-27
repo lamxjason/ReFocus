@@ -84,40 +84,10 @@ do {
         from: "private var websiteCommandSubtitle: String",
         to: "private var displayedWebsiteCount"
     )
-    let websiteTogetherSubtitle = try section(
-        websiteList,
-        from: "private var websiteTogetherSubtitle: String",
-        to: "private var currentDeviceSetupIcon"
+    try require(
+        !websiteList.contains("savedWebsiteListSubtitle"),
+        "Leftover iOS list subtitle stays gone."
     )
-    let syncNoticeSubtitle = try section(
-        websiteList,
-        from: "private var syncNoticeSubtitle: String",
-        to: "private var syncNoticeColor"
-    )
-    let savedWebsiteListSubtitle = try section(
-        websiteList,
-        from: "private var savedWebsiteListSubtitle: String",
-        to: "// MARK: - Website List"
-    )
-    let emptyPremiumPrompt = try section(
-        websiteList,
-        from: "private var emptyPremiumSyncPrompt: some View",
-        to: "private var emptyState: some View"
-    )
-    let macEmptyPremiumPrompt = try section(
-        macWebsites,
-        from: "private var emptyPremiumSyncPrompt: some View",
-        to: "private var emptyState: some View"
-    )
-    let presetMark = try section(
-        brandIcon,
-        from: "struct ReFocusPresetPackMark: View",
-        to: "struct ReFocusTabMark: View"
-    )
-
-    try requireFile(blocksScreenshot)
-    try requireFile(websitesScreenshot)
-
     try require(
         blocksHeaderSubtitle.contains("Choose what Focus blocks.") &&
             blocksHeaderSubtitle.contains("Saved for Focus.") &&
@@ -146,8 +116,8 @@ do {
         "Website lane copy must stay plain and device-oriented."
     )
 
-    for visibleCopySection in [websiteSubtitle, websiteTogetherSubtitle, syncNoticeSubtitle, savedWebsiteListSubtitle] {
-        try require(
+    for visibleCopySection in [websiteSubtitle, savedWebsiteListSubtitle] {
+    for visibleCopySection in [websiteSubtitle] {
             !visibleCopySection.contains("Apps stay local") &&
                 !visibleCopySection.contains("Upgrade once") &&
                 !visibleCopySection.contains("Tap Sync Now") &&
@@ -159,29 +129,17 @@ do {
     }
 
     try require(
-        emptyPremiumPrompt.contains("Image(systemName: ReFocusIconography.Website.devicePair)") &&
-            macEmptyPremiumPrompt.contains("Image(systemName: ReFocusIconography.Website.devicePair)") &&
-            emptyPremiumPrompt.contains("Text(\"Mac and iPhone\")") &&
-            macEmptyPremiumPrompt.contains("Text(\"Mac and iPhone\")") &&
-            emptyPremiumPrompt.contains("Text(\"Add sites once. They appear on Mac and iPhone.\")") &&
-            macEmptyPremiumPrompt.contains("Text(\"Add sites once. They appear on Mac and iPhone.\")") &&
-            emptyPremiumPrompt.contains("Text(\"See plan\")") &&
-            macEmptyPremiumPrompt.contains("Text(\"See plan\")") &&
-            !emptyPremiumPrompt.contains("ReFocusSharedListObject") &&
-            !macEmptyPremiumPrompt.contains("ReFocusSharedListObject") &&
-            !emptyPremiumPrompt.contains("ReFocusLinkMark(size: 36, tone: .idle, kind: .devices)") &&
-            !macEmptyPremiumPrompt.contains("ReFocusLinkMark(size: 36, tone: .idle, kind: .devices)"),
-        "Empty Websites paid row must use one quiet device-pair mark with plain Opal/Calm-style copy, not a decorative object or repeated paired-device glyph."
+        !websiteList.contains("emptyPremiumSyncPrompt") &&
+            !macWebsites.contains("emptyPremiumSyncPrompt") &&
+            !websiteList.contains("Add sites once. They appear on Mac and iPhone.") &&
+            !macWebsites.contains("Add sites once. They appear on Mac and iPhone."),
+        "Sites must not remount leftover empty Premium chrome that claims Mac and iPhone."
     )
     try require(
-        !presetMark.contains("Text(\"+\\(domains.count - 1)\")") &&
-            presetMark.contains(".frame(width: size, height: size)") &&
-            presetMark.contains("return \"timer\"") &&
-            presetMark.contains("return \"bubble.left\"") &&
-            presetMark.contains("return \"play.rectangle\"") &&
-            presetMark.contains("return \"newspaper\"") &&
-            !presetMark.contains("WebsiteFaviconStack("),
-        "Starter pack marks must use one fixed-width category symbol; the row subtitle owns the count."
+        !brandIcon.contains("struct ReFocusPresetPackMark") &&
+            !websiteList.contains("Starter lists") &&
+            !macWebsites.contains("Starter lists"),
+        "Starter packs must stay deleted from Sites."
     )
 
     for ledger in [designQA, developmentStatus, mobbinReferences, physicalQA] {

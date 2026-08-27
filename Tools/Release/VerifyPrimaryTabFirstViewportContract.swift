@@ -82,24 +82,14 @@ do {
     try requireNotContains(contentView, "TabView(selection: $selectedTab)", "The iOS shell must not fall back to stock TabView chrome.")
     try requireNotContains(contentView, "Item(id: 2, title: \"Stats\"", "The main tab label must stay Activity.")
 
-    try requireOrder(focus, ["actionButton", "compactPreflightStrip"], "Focus repair notice must stay after the primary action.")
-    for token in [
-        ".font(.system(size: 66, weight: .light, design: .rounded))",
-        "private var compactPreflightStrip: some View",
-        "&& preflightNeedsRepair",
-        "focusNoticeTitle",
-        ".lineLimit(2)"
-    ] {
-        try requireContains(focus, token, "Focus first viewport must stay timer-led and reserve compact notices for repair.")
-    }
-    let timerBelowRingContent = try section(
-        focus,
-        from: "private var timerBelowRingContent: some View",
-        to: "    // MARK: - Schedule Below Ring Content"
-    )
-    try requireContains(timerBelowRingContent, "if isTimerActive", "Focus timer lower content must render only after a session starts.")
-    try requireContains(timerBelowRingContent, "blockingPreview", "Active Focus still needs a compact view of what is currently on.")
-    try requireNotContains(timerBelowRingContent, "modeSelector", "Inactive Focus first viewport must not show the mode grid after blockers are selected.")
+    try requireContains(focus, "FocusIdleView(", "Focus first viewport must stay the live idle instrument.")
+    try requireContains(focus, "FocusActiveView(", "Active Focus must stay the live instrument.")
+    try requireContains(focus, "FocusStartRoutePlanner.startTitle(for: focusStartRoute)", "Focus first viewport must use the live start-route title.")
+    try requireNotContains(focus, "private var compactPreflightStrip: some View", "Focus first viewport must not remount leftover repair-strip chrome.")
+    try requireNotContains(focus, "focusNoticeTitle", "Focus first viewport must not remount leftover preflight notice copy.")
+    try requireNotContains(focus, "Saved sites on Mac and iPhone.", "Focus first viewport must not claim Mac and iPhone from leftover preflight.")
+    try requireNotContains(focus, "private var timerBelowRingContent: some View", "Inactive Focus first viewport must not remount leftover lower dashboards.")
+    try requireNotContains(focus, "modeSelector\n                sessionPreflightPanel", "Inactive Focus first viewport must not show the mode grid after blockers are selected.")
 
     try requireOrder(stats, ["statsCommandHeader", "weeklyProtectionReport", "primaryMetrics"], "Activity first viewport must lead with command, weekly proof, then metrics.")
     let statsBody = try section(stats, from: "var body: some View", to: ".navigationTitle(\"Activity\")")
@@ -108,13 +98,13 @@ do {
     try requireContains(statsBody, "primaryMetrics", "Activity body must render proof metrics.")
     try requireNotContains(statsBody, "crossDeviceReadiness", "Activity must avoid the duplicate all-device readiness card before metrics.")
 
-    try requireOrder(settings, ["settingsEssentialsSection", "settingsCommandHeader", "premiumSubscriptionControlPanel", "syncHealthDetailsSection", "minimalModeSettingsRow", "notificationsSettingsRow"], "Settings first viewport order must stay one grouped utility list.")
+    try requireOrder(settings, ["settingsEssentialsSection", "settingsCommandHeader", "syncHealthDetailsSection", "minimalModeSettingsRow", "notificationsSettingsRow"], "Settings first viewport order must stay one grouped utility list.")
     let settingsBody = try section(settings, from: "var body: some View", to: "private func handleNavigationRequest")
     try requireContains(settingsBody, "settingsEssentialsSection", "Settings body must include the compact grouped essentials list.")
     try requireNotContains(settingsBody, "syncHealthControlRoom", "Settings body must not show the old duplicate control room.")
     try requireNotContains(settingsBody, "launchReadinessSection", "Launch readiness belongs below the collapsed details, not the first viewport.")
 
-    let commandHeader = try section(settings, from: "private var settingsCommandHeader: some View", to: "private func settingsStatusChip")
+    let commandHeader = try section(settings, from: "private var settingsCommandHeader: some View", to: "private var setupAccentColor")
     try requireContains(settings, "return \"Saved sites\"", "Settings command card must use the current paid saved-sites promise.")
     try requireContains(settings, "return \"Check saved sites\"", "Settings command card must keep a plain saved-sites check state.")
     try requireContains(commandHeader, "Saved sites on Mac and iPhone.", "Settings command card must explain the buyer value plainly without becoming setup copy.")

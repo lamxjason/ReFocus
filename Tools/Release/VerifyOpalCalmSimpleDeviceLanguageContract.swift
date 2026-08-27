@@ -58,7 +58,7 @@ do {
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let signInPrimary = try section(syncSignIn, from: "private var primarySyncActionTitle: String", to: "private var currentDeviceName: String")
+    let signInHeader = try section(syncSignIn, from: "private var headerTitle: String", to: "private var headerSubtitle: String")
     let signInNextStep = try section(syncSignIn, from: "private var syncNextStepTitle: String", to: "private func handleSyncNextStep")
     let connectedConflictCopy = try section(settings, from: "private var connectedDevicesKeepCurrentListTitle: String", to: "private func connectedDeviceRowMark")
     let connectedSummary = try section(settings, from: "private var connectedDevicesFriendlyTitle: String", to: "private var connectedDevicesLinkTone")
@@ -66,15 +66,14 @@ do {
     let connectedHandoff = try section(settings, from: "private var connectedDevicesFriendlyPrimaryActionTitle: String", to: "private var connectedDevicesLinkTone") +
         section(settings, from: "private var connectedDeviceSupportSection: some View", to: "private var connectedDevicesCurrentDeviceIcon: String") +
         section(settings, from: "private var connectedDevicePairingProofReport: String", to: "private var currentWebsitePolicyFingerprintSummary")
-    let settingsCommand = try section(settings, from: "private var settingsCommandTitle: String", to: "private func settingsStatusChip")
-    let syncHealth = try section(settings, from: "private var syncHealthTitle: String", to: "private var syncHealthOverallColor")
-    let macTogether = try section(macFocus, from: "private var blockTogetherCard: some View", to: "private func openBlockTogetherNextAction")
+    let settingsCommand = try section(settings, from: "private var settingsCommandTitle: String", to: "private var setupAccentColor")
+    let syncHealth = try section(settings, from: "private var syncHealthTitle: String", to: "private var setupNeedsAttention")
     let macWebsiteStatus = try section(macWebsites, from: "private var websiteCommandSubtitle: String", to: "private var displayedWebsiteCount")
-    let macWebsiteReceipts = try section(macWebsites, from: "private var websiteBlockingTestTitle: String", to: "private var savedWebsiteRowStatus")
+    let macWebsiteReceipts = try section(macWebsites, from: "private var websiteCommandSubtitle: String", to: "private var savedWebsiteBrowserOpenDetail")
 
-    try requireContains(signInPrimary, "return \"Save on \\(currentDeviceName)\"", "Sync sign-in should name the concrete device setup action when setup is unfinished.")
-    try requireContains(signInPrimary, "return \"Add sites\"", "Sync sign-in should move empty saved-site setup to the object action.")
-    try requireContains(signInPrimary, "return \"Done\"", "Sync sign-in should close cleanly when the current setup has no more work.")
+    try requireNotContains(syncSignIn, "primarySyncActionTitle", "Leftover unused primarySyncActionTitle stays deleted. Live sign-in header and next-step titles stay.")
+    try requireContains(signInHeader, "return \"Save on \\(currentDeviceName)\"", "Sync sign-in should name the concrete device setup action when setup is unfinished.")
+    try requireContains(signInHeader, "return \"Add sites\"", "Sync sign-in should move empty saved-site setup to the object action.")
     try requireContains(signInNextStep, "return \"Save on \\(currentDeviceName)\"", "Sync sign-in recovery should name the concrete device setup action.")
     try requireContains(signInNextStep, "return \"Add sites\"", "Empty saved-site setup should stay object-led.")
     try requireContains(signInNextStep, "return \"Open \\(otherDeviceName)\"", "Paired-device setup should name the concrete device to open.")
@@ -84,7 +83,10 @@ do {
     try requireContains(connectedConflictCopy, "\"Save sites\"", "Conflict state should name the object action.")
     try requireContains(connectedConflictCopy, "\"Save again.\"", "Conflict detail should avoid list-choice language.")
     try requireContains(connectedSummary, "return \"Check \\(connectedDevicesOtherDeviceLabel)\"", "Connected Devices should name the device to check instead of using a generic continue action.")
-    try requireContains(connectedFirstViewport, "private var connectedDevicesShouldShowListChoicePreview: Bool {\n        false\n    }", "First viewport must not show a list-choice comparison table.")
+    try requireNotContains(settings, "connectedDevicesShouldShowListChoicePreview", "Leftover unused list-choice preview gate stays deleted. Live connectedDevicesSavedSitesAccountStatus stays.")
+    try requireNotContains(settings, "connectedDevicesListChoicePreview", "Leftover unused connectedDevicesListChoicePreview stays deleted. Live pairing first viewport stays.")
+    try requireContains(connectedFirstViewport, "connectedDevicesSavedSitesAccountRow", "First viewport must keep the live saved-sites pairing row.")
+    try requireContains(connectedFirstViewport, "connectedDevicesSavedSitesAccountStatus", "Live connectedDevicesSavedSitesAccountStatus stays.")
     try requireContains(connectedHandoff, "return \"Sign in\"", "Expanded steps should use one account action.")
     try requireContains(connectedHandoff, "return \"Add sites\"", "Expanded steps should describe the object, not sync mechanics.")
     try requireContains(connectedHandoff, "connectedDevicePairingProofActionLabel(\"Share summary\"", "Support actions should stay sentence-case and calm.")
@@ -109,9 +111,9 @@ do {
         "one saved site",
         "1 site"
     ] {
-        try requireNotContains(signInPrimary + signInNextStep, oldPhrase, "Sync sign-in must stay Opal/Calm-simple.")
+        try requireNotContains(signInHeader + signInNextStep, oldPhrase, "Sync sign-in must stay Opal/Calm-simple.")
         try requireNotContains(settingsCommand + syncHealth + connectedConflictCopy + connectedSummary + connectedFirstViewport + connectedHandoff, oldPhrase, "Settings connected-device copy must stay Opal/Calm-simple.")
-        try requireNotContains(macTogether + macWebsiteStatus + macWebsiteReceipts, oldPhrase, "Mac saved-site copy must stay Opal/Calm-simple.")
+        try requireNotContains(macFocus + macWebsiteStatus + macWebsiteReceipts, oldPhrase, "Mac saved-site copy must stay Opal/Calm-simple.")
     }
 
     let ledgerNeedles = [
@@ -128,6 +130,9 @@ do {
             try requireContains(ledger, needle, "Ledgers must record the Opal/Calm-only simple device language pass.")
         }
     }
+
+    let design = try source("DESIGN.md")
+    try requireContains(design, "Leftover unused `primarySyncActionTitle` stays deleted", "DESIGN.md must lock leftover unused primarySyncActionTitle stays deleted.")
 
     try requireContains(
         physicalQA,

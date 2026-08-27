@@ -83,16 +83,16 @@ try require(
 )
 
 try require(
-    focusSession.contains("private func focusTargetIdentityPreview(iconSize: CGFloat, maxVisible: Int) -> some View") &&
+    focusSession.contains("private var focusProtectionIconStack: some View") &&
         focusSession.contains("ReFocusScreenTimeTargetIcon(") &&
-        focusSession.contains("WebsiteFavicon(domain: domain, size: iconSize, style: .bare)") &&
-        focusSession.contains("focusPreviewOverflowBadge(") &&
+        focusSession.contains("WebsiteFavicon(domain: domain, size: focusSummaryIconSize, style: .compact)") &&
+        !focusSession.contains("focusTargetIdentityPreview(") &&
+        !focusSession.contains("focusPreviewOverflowBadge(") &&
         !focusSession.contains("ScreenTimeTargetIconStack(") &&
         !focusSession.contains("MacAppIconStack(") &&
         !focusSession.contains("WebsiteFaviconStack(") &&
-        !focusSession.contains("HStack(spacing: -max(6, iconSize * 0.24))") &&
-        focusSession.contains("if activeBlockedAppCount > 0 || activeBlockedSiteCount > 0"),
-    "Focus-session compact previews must show one clean real blocker identity plus a count when apps or sites are selected."
+        !focusSession.contains("HStack(spacing: -max(6, iconSize * 0.24))"),
+    "Live Start shows one clean real blocker identity on the live icon stack. Leftover unused dashboard identity preview stays deleted."
 )
 
 try require(
@@ -107,11 +107,11 @@ try require(
 )
 
 try require(
-    macFocus.contains("private func macPreflightRowIcon(_ row: MacProtectionPreflightRow) -> some View") &&
+    macFocus.contains("private var macIdleProtectionMark: AnyView?") &&
         macFocus.contains("MacAppIconStack(") &&
         macFocus.contains("WebsiteFaviconStack(") &&
-        macFocus.contains("icon.usesTargetIdentity"),
-    "macOS preflight rows must widen and show app/site identity icons for target rows."
+        !macFocus.contains("private func macPreflightRowIcon"),
+    "macOS Focus start must show app/site identity icons on the live idle protection mark.")
 )
 
 print("Blocker identity icon contract verified: onboarding stays calm, while selected rows and concrete site/app details keep real identity before generic fallbacks.")

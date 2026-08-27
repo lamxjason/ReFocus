@@ -45,7 +45,7 @@ do {
     let settingsRow = try section(
         designSystem,
         from: "struct SettingRow<Content: View>: View",
-        to: "// MARK: - Legacy Gradient Support"
+        to: "#Preview(\"Cohesive Design\")"
     )
 
     try require(

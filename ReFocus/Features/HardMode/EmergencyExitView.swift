@@ -14,52 +14,56 @@ struct EmergencyExitView: View {
     @StateObject private var premiumManager = PremiumManager.shared
     @State private var isPurchasing = false
     @State private var showConfirmation = false
+    @State private var purchaseFailureMessage: String?
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [
-                    DesignSystem.Colors.background,
-                    DesignSystem.Colors.backgroundSubtle
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-            .ignoresSafeArea()
+            DesignSystem.Colors.background
+                .ignoresSafeArea()
 
             VStack(spacing: DesignSystem.Spacing.xl) {
-                Spacer()
+                Spacer(minLength: DesignSystem.Spacing.xl)
 
-                // Commitment badge
                 commitmentBadge
 
-                // Main message
                 VStack(spacing: DesignSystem.Spacing.md) {
-                    Text("Emergency Exit")
-                        .font(.system(size: 28, weight: .semibold, design: .rounded))
+                    Text("Emergency exit")
+                        .font(DesignSystem.Typography.displayTitle)
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
 
                     Text("Use a fixed \(exitPrice) emergency exit, or keep the session protected.")
                         .font(DesignSystem.Typography.body)
                         .foregroundStyle(DesignSystem.Colors.textSecondary)
                         .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+                .padding(.horizontal, DesignSystem.Spacing.sm)
 
-                Spacer()
+                Spacer(minLength: DesignSystem.Spacing.md)
 
-                // Pattern warning (if applicable)
-                if let warning = hardModeManager.patternWarning {
-                    patternWarningBadge(warning)
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+                    if let warning = hardModeManager.patternWarning {
+                        patternWarningRow(warning)
+                    }
+
+                    priceIntegrityRow
                 }
+                .padding(DesignSystem.Spacing.lg)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .focusGlassCard(
+                    cornerRadius: DesignSystem.Radius.xl,
+                    elevated: true,
+                    shadowRadius: 16
+                )
 
-                priceIntegrityBadge
-
-                // Action buttons
                 actionButtons
             }
             .padding(.horizontal, DesignSystem.Spacing.lg)
             .padding(.bottom, DesignSystem.Spacing.xl)
+            .frame(maxWidth: DesignSystem.Sizes.iOSFocusedMaxWidth)
+            .frame(maxWidth: .infinity)
         }
+        .preferredColorScheme(.dark)
         .confirmationDialog(
             "Confirm Emergency Exit",
             isPresented: $showConfirmation,
@@ -75,6 +79,8 @@ struct EmergencyExitView: View {
         #if os(iOS)
         .presentationDetents([.large])
         .presentationDragIndicator(.visible)
+        .presentationBackground(DesignSystem.Colors.background)
+        .interactiveDismissDisabled()
         #endif
     }
 
@@ -84,27 +90,45 @@ struct EmergencyExitView: View {
         VStack(spacing: DesignSystem.Spacing.sm) {
             ZStack {
                 Circle()
-                    .stroke(DesignSystem.Colors.timerRingBackground, lineWidth: 6)
+                    .fill(.ultraThinMaterial)
+                    .frame(width: 148, height: 148)
+                    .overlay {
+                        Circle()
+                            .fill(DesignSystem.Colors.backgroundCard.opacity(0.62))
+                    }
+                    .overlay {
+                        Circle()
+                            .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
+                    }
+
+                Circle()
+                    .stroke(
+                        DesignSystem.Colors.timerRingBackground,
+                        lineWidth: DesignSystem.Sizes.timerRingStroke + 2
+                    )
                     .frame(width: 120, height: 120)
 
                 Circle()
                     .trim(from: 0, to: commitmentProgress)
                     .stroke(
-                        modeColor,
-                        style: StrokeStyle(lineWidth: 6, lineCap: .round)
+                        modeColor.opacity(0.92),
+                        style: StrokeStyle(
+                            lineWidth: DesignSystem.Sizes.timerRingStroke + 2,
+                            lineCap: .round
+                        )
                     )
                     .frame(width: 120, height: 120)
                     .rotationEffect(.degrees(-90))
 
-                VStack(spacing: 2) {
+                VStack(spacing: DesignSystem.Spacing.xxxs) {
                     Text(formattedFocusedTime)
-                        .font(.system(size: 24, weight: .semibold, design: .rounded))
+                        .font(DesignSystem.Typography.metricSmall)
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
                         .monospacedDigit()
 
                     Text("focused")
                         .font(DesignSystem.Typography.caption)
-                        .foregroundStyle(DesignSystem.Colors.textTertiary)
+                        .foregroundStyle(DesignSystem.Colors.textMuted)
                 }
             }
 
@@ -120,6 +144,7 @@ struct EmergencyExitView: View {
 
     private var actionButtons: some View {
         VStack(spacing: DesignSystem.Spacing.md) {
+            // Calm primary: stay in session (paper). Exit stays quiet secondary.
             Button {
                 onCancel()
             } label: {
@@ -136,53 +161,60 @@ struct EmergencyExitView: View {
                 } else {
                     HStack(spacing: DesignSystem.Spacing.xs) {
                         Image(systemName: "escape")
-                            .font(.system(size: 14))
+                            .font(.system(size: DesignSystem.Sizes.iconSizeSmall, weight: .medium))
                         Text("Exit for \(exitPrice)")
                     }
                 }
             }
-            .buttonStyle(FrostedButtonStyle(isProminent: false))
+            .buttonStyle(
+                FrostedButtonStyle(
+                    isProminent: false,
+                    labelColor: DesignSystem.Colors.textTertiary,
+                    borderColor: DesignSystem.Colors.borderSubtle
+                )
+            )
             .disabled(isPurchasing)
+
+            // A failed exit purchase must never be silent — the user is
+            // locked in a strict session and needs to know what happened.
+            if let purchaseFailureMessage {
+                Text(purchaseFailureMessage)
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.caution)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
-    // MARK: - Pattern Warning
+    // MARK: - Trust rows
 
-    private func patternWarningBadge(_ message: String) -> some View {
-        HStack(spacing: DesignSystem.Spacing.xs) {
+    private func patternWarningRow(_ message: String) -> some View {
+        HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 12))
+                .font(.system(size: DesignSystem.Sizes.iconSizeSmall, weight: .medium))
                 .foregroundStyle(DesignSystem.Colors.caution)
 
             Text(message)
                 .font(DesignSystem.Typography.caption)
-                .foregroundStyle(DesignSystem.Colors.caution)
-        }
-        .padding(.horizontal, DesignSystem.Spacing.md)
-        .padding(.vertical, DesignSystem.Spacing.sm)
-        .background {
-            Capsule()
-                .fill(DesignSystem.Colors.caution.opacity(0.1))
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
         }
     }
 
-    // MARK: - Price Integrity Badge
-
-    private var priceIntegrityBadge: some View {
-        HStack(spacing: DesignSystem.Spacing.xs) {
+    private var priceIntegrityRow: some View {
+        HStack(spacing: DesignSystem.Spacing.sm) {
             Image(systemName: "checkmark.seal.fill")
-                .font(.system(size: 12))
-                .foregroundStyle(DesignSystem.Colors.accent)
+                .font(.system(size: DesignSystem.Sizes.iconSizeSmall, weight: .medium))
+                .foregroundStyle(DesignSystem.Colors.accentMuted)
 
             Text("Fixed price. No escalation.")
                 .font(DesignSystem.Typography.caption)
-                .foregroundStyle(DesignSystem.Colors.textSecondary)
-        }
-        .padding(.horizontal, DesignSystem.Spacing.md)
-        .padding(.vertical, DesignSystem.Spacing.sm)
-        .background {
-            Capsule()
-                .fill(DesignSystem.Colors.backgroundCard)
+                .foregroundStyle(DesignSystem.Colors.textTertiary)
+
+            Spacer(minLength: 0)
         }
     }
 
@@ -217,20 +249,19 @@ struct EmergencyExitView: View {
     }
 
     private var exitPrice: String {
-        // Use escalating price from config
-        return hardModeManager.config.currentExitPriceFormatted
+        hardModeManager.config.currentExitPriceFormatted
     }
 
     // MARK: - Actions
 
     private func purchaseExit() {
         isPurchasing = true
+        purchaseFailureMessage = nil
 
         Task { @MainActor in
             let success = await premiumManager.purchaseEmergencyExit()
 
             if success {
-                // Record the exit usage
                 hardModeManager.recordEmergencyExitUsed(
                     sessionId: sessionId,
                     focusedTime: focusedTime,
@@ -241,6 +272,8 @@ struct EmergencyExitView: View {
                 onConfirmExit()
             } else {
                 isPurchasing = false
+                purchaseFailureMessage = premiumManager.purchaseError
+                    ?? "Payment didn't finish. You weren't charged — try again."
             }
         }
     }

@@ -74,11 +74,9 @@ try requireContains(macFocus, #"Chrome still opens."#, "Mac Focus status must sa
 try requireContains(macFocus, #"actionTitle: macBlockingNeedsSignedBuild ? "Set up Mac""#, "Mac Focus primary action must be one short setup action.")
 try requireContains(macFocus, #".frame(width: 76, height: 44, alignment: .leading)"#, "Mac Focus icon stack must reserve enough width for target icons.")
 try requireContains(macFocus, #"showsExtraCount: false"#, "Mac Focus block-list preview must keep count text out of the icon stack.")
-try requireContains(macWebsites, #"return "Set up Mac""#, "Mac Sites setup state must use the same action-first language.")
 try requireContains(macWebsites, #"return "Chrome still opens.""#, "Mac Sites setup detail must say what still happens in the browser.")
-try requireContains(macWebsites, #"return "Set up Mac""#, "Mac Sites setup action must be short and direct.")
-try requireContains(macWebsites, #"return "Turn on Mac""#, "Mac Sites saved-row state must lead with the local setup action.")
-try requireContains(macWebsites, #"return "Sign in to use saved sites on iPhone.""#, "Mac Sites sign-in copy must avoid abstract list language.")
+try requireNotContains(macWebsites, "macBlockingSetupTitle", "Leftover unused Mac setup titles stay gone.")
+try requireNotContains(macWebsites, "savedWebsiteListSubtitle", "Leftover Mac list subtitle stays gone.")
 
 for forbidden in [
     "return \"Open setup\"",

@@ -19,6 +19,8 @@ final class NetworkExtensionManager: ObservableObject {
     @Published private(set) var hasNetworkExtensionEntitlement: Bool = false
     @Published private(set) var hasAppGroupEntitlement: Bool = false
     @Published private(set) var savedPolicyDomainCount: Int = 0
+    @Published private(set) var policyBlockingIsActive: Bool = false
+    @Published private(set) var savedPolicyHosts: Set<String> = []
     @Published private(set) var lastPolicyUpdatedAt: Date?
     @Published private(set) var observedFlowCount: Int = 0
     @Published private(set) var blockedFlowCount: Int = 0
@@ -68,6 +70,7 @@ final class NetworkExtensionManager: ObservableObject {
         do {
             try await filterManager.loadFromPreferences()
             loadSavedPolicySummary()
+            error = nil
             updateStatus()
         } catch {
             self.error = error
@@ -76,7 +79,7 @@ final class NetworkExtensionManager: ObservableObject {
     }
 
     /// Enable the content filter with the given blocked domains
-    func enableFilter(domains: Set<String>, blockingIsActive: Bool = false) {
+    func enableFilter(domains: Set<String>, blockingIsActive: Bool) {
         Task {
             await enableFilterAndWait(domains: domains, blockingIsActive: blockingIsActive)
         }
@@ -84,7 +87,7 @@ final class NetworkExtensionManager: ObservableObject {
 
     /// Enable the content filter and return whether macOS accepted the saved filter.
     @discardableResult
-    func enableFilterAndWait(domains: Set<String>, blockingIsActive: Bool = false) async -> Bool {
+    func enableFilterAndWait(domains: Set<String>, blockingIsActive: Bool) async -> Bool {
         refreshRuntimeEntitlementStatus()
 
         guard hasRequiredBlockingEntitlements else {
@@ -132,17 +135,27 @@ final class NetworkExtensionManager: ObservableObject {
     /// Disable the content filter
     func disableFilter() {
         Task {
-            do {
-                try await filterManager.loadFromPreferences()
-                saveBlockingActiveState(false)
-                filterManager.isEnabled = false
-                try await filterManager.saveToPreferences()
-                try await filterManager.loadFromPreferences()
+            _ = await disableFilterAndWait()
+        }
+    }
 
-                updateStatus()
-            } catch {
-                self.error = error
-            }
+    /// Disable and reload the system configuration before reporting that the
+    /// session's website policy is inactive.
+    @discardableResult
+    func disableFilterAndWait() async -> Bool {
+        do {
+            try await filterManager.loadFromPreferences()
+            guard saveBlockingActiveState(false) else { return false }
+            filterManager.isEnabled = false
+            try await filterManager.saveToPreferences()
+            try await filterManager.loadFromPreferences()
+
+            error = nil
+            updateStatus()
+            return !systemFilterIsEnabled
+        } catch {
+            self.error = error
+            return false
         }
     }
 
@@ -150,12 +163,14 @@ final class NetworkExtensionManager: ObservableObject {
     /// - Note: Changes are written to App Group UserDefaults and will be picked up
     ///   by the extension on the next filter evaluation. For immediate effect,
     ///   a Darwin notification is posted that the extension can listen to.
-    func updateBlockedDomains(_ domains: Set<String>, blockingIsActive: Bool = false) {
-        guard saveDomainsToAppGroup(domains, blockingIsActive: blockingIsActive) else { return }
+    @discardableResult
+    func updateBlockedDomains(_ domains: Set<String>, blockingIsActive: Bool) -> Bool {
+        saveDomainsToAppGroup(domains, blockingIsActive: blockingIsActive)
+    }
 
-        // Post a Darwin notification so the extension can refresh immediately
-        // The extension should listen for "com.refocus.domainsUpdated"
-        let notificationName = "com.refocus.domainsUpdated" as CFString
+    /// Tell a running filter process to drop its cached policy.
+    private func notifyFilterPolicyUpdated() {
+        let notificationName = MacNetworkFilterPolicyCachePlanner.darwinNotificationName as CFString
         CFNotificationCenterPostNotification(
             CFNotificationCenterGetDarwinNotifyCenter(),
             CFNotificationName(notificationName),
@@ -218,6 +233,58 @@ final class NetworkExtensionManager: ObservableObject {
         ].contains { diagnosticText.contains($0) }
     }
 
+    // MARK: - Privacy-Safe Enforcement Reporting
+
+    func enforcementOutcome(
+        for domains: Set<String>,
+        blockingIsActive: Bool
+    ) async -> LocalEnforcementLayerOutcome {
+        let normalizedDomains = Set(
+            domains
+                .map(BlockedWebsite.normalizeDomain)
+                .filter { !$0.isEmpty }
+        )
+        let targetCount = normalizedDomains.count
+        await loadFilterConfiguration()
+
+        guard targetCount > 0 else {
+            return .inactive()
+        }
+        guard blockingIsActive else {
+            return .inactive(previousTargetCount: targetCount)
+        }
+        guard hasRequiredBlockingEntitlements else {
+            return LocalEnforcementLayerOutcome(
+                targetCount: targetCount,
+                state: .failed,
+                reasonCode: .networkFilterUnavailable
+            )
+        }
+        guard MacNetworkFilterPolicyCachePlanner.countsMatch(
+            savedNormalizedCount: savedPolicyDomainCount,
+            requestedNormalizedCount: targetCount
+        ) else {
+            return LocalEnforcementLayerOutcome(
+                targetCount: targetCount,
+                state: .degraded,
+                reasonCode: .policyMismatch
+            )
+        }
+        guard isEnabled, systemFilterIsEnabled, providerIsConfigured else {
+            return LocalEnforcementLayerOutcome(
+                targetCount: targetCount,
+                state: .failed,
+                reasonCode: .networkFilterUnavailable
+            )
+        }
+
+        return LocalEnforcementLayerOutcome(
+            targetCount: targetCount,
+            state: .active,
+            reasonCode: .none
+        )
+    }
+
     // MARK: - Private Methods
 
     private func refreshRuntimeEntitlementStatus() {
@@ -256,6 +323,9 @@ final class NetworkExtensionManager: ObservableObject {
         }
 
         defaults.set(blockingIsActive, forKey: Self.blockingIsActiveKey)
+        policyBlockingIsActive = blockingIsActive
+        defaults.synchronize()
+        notifyFilterPolicyUpdated()
         return true
     }
 
@@ -269,7 +339,7 @@ final class NetworkExtensionManager: ObservableObject {
 
         let normalizedDomains = Set(
             domains
-                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+                .map(WebsiteDomainMatcher.normalize)
                 .filter { !$0.isEmpty }
         )
         let sortedDomains = Array(normalizedDomains).sorted()
@@ -285,12 +355,18 @@ final class NetworkExtensionManager: ObservableObject {
             error = NetworkExtensionError.policySaveFailed
             status = "Failed to save domains: \(NetworkExtensionError.policySaveFailed.localizedDescription)"
             savedPolicyDomainCount = 0
+            savedPolicyHosts = []
+            policyBlockingIsActive = false
             lastPolicyUpdatedAt = nil
             return false
         }
 
         savedPolicyDomainCount = sortedDomains.count
+        savedPolicyHosts = normalizedDomains
+        policyBlockingIsActive = blockingIsActive
         lastPolicyUpdatedAt = updatedAt
+        defaults.synchronize()
+        notifyFilterPolicyUpdated()
         return true
     }
 
@@ -322,6 +398,8 @@ final class NetworkExtensionManager: ObservableObject {
     private func loadSavedPolicySummary() {
         guard let defaults = UserDefaults(suiteName: Self.appGroupId) else {
             savedPolicyDomainCount = 0
+            savedPolicyHosts = []
+            policyBlockingIsActive = false
             lastPolicyUpdatedAt = nil
             observedFlowCount = 0
             blockedFlowCount = 0
@@ -332,7 +410,16 @@ final class NetworkExtensionManager: ObservableObject {
             return
         }
 
-        savedPolicyDomainCount = defaults.stringArray(forKey: Self.blockedDomainsKey)?.count ?? defaults.integer(forKey: Self.blockedDomainsCountKey)
+        let savedHosts = Set(
+            (defaults.stringArray(forKey: Self.blockedDomainsKey) ?? [])
+                .map(WebsiteDomainMatcher.normalize)
+                .filter { !$0.isEmpty }
+        )
+        savedPolicyHosts = savedHosts
+        savedPolicyDomainCount = savedHosts.isEmpty
+            ? defaults.integer(forKey: Self.blockedDomainsCountKey)
+            : savedHosts.count
+        policyBlockingIsActive = defaults.bool(forKey: Self.blockingIsActiveKey)
         lastPolicyUpdatedAt = defaults.object(forKey: Self.blockedDomainsUpdatedAtKey) as? Date
         observedFlowCount = defaults.integer(forKey: Self.observedFlowCountKey)
         blockedFlowCount = defaults.integer(forKey: Self.blockedFlowCountKey)

@@ -21,7 +21,6 @@ func source(_ path: String) throws -> String {
     guard FileManager.default.fileExists(atPath: url.path) else {
         throw WebsitePresetPacksVerificationError.missingFile(path)
     }
-
     return try String(contentsOf: url, encoding: .utf8)
 }
 
@@ -32,98 +31,49 @@ func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
 }
 
 func run() throws {
-    let presetModel = try source("ReFocus/Core/Models/WebsitePresetPack.swift")
-    let iosWebsites = try source("ReFocus/Features/Websites/WebsiteListView.swift")
+    let websites = try source("ReFocus/Features/Websites/WebsiteListView.swift")
     let macWebsites = try source("ReFocus/Platform/macOS/MacWebsitesView.swift")
-    let mobbinReferences = try source("MOBBIN_REFERENCES.md")
-    let designQA = try source("DESIGN_QA.md")
-    let developmentStatus = try source("DEVELOPMENT_STATUS.md")
+    let onboarding = try source("ReFocus/Features/Onboarding/OnboardingFlowView.swift")
+    let macOnboarding = try source("ReFocus/Features/Onboarding/MacOnboardingView.swift")
+    let design = try source("DESIGN.md")
+    let packFile = root.appendingPathComponent("ReFocus/Core/Models/WebsitePresetPack.swift")
 
     try require(
-            presetModel.contains("struct WebsitePresetPack: Identifiable, Hashable") &&
-            presetModel.contains("static let starterPacks: [WebsitePresetPack]") &&
-            presetModel.contains("Deep work") &&
-            presetModel.contains("Social") &&
-            presetModel.contains("Video") &&
-            presetModel.contains("News and shopping") &&
-            presetModel.contains("youtube.com") &&
-            presetModel.contains("tiktok.com") &&
-            presetModel.contains("instagram.com") &&
-            presetModel.contains("amazon.com") &&
-            !presetModel.contains("Entertainment Lockdown") &&
-            !presetModel.contains("News & Shopping Guard") &&
-            !presetModel.contains("let icon: String") &&
-            !presetModel.contains("icon: \""),
-        "WebsitePresetPack must define friendly, named starter packs with real domain lists."
+        !FileManager.default.fileExists(atPath: packFile.path),
+        "WebsitePresetPack must stay deleted. Sites have no starter packs."
     )
 
     for (name, text) in [
-        ("WebsiteListView", iosWebsites),
-        ("MacWebsitesView", macWebsites)
+        ("WebsiteListView", websites),
+        ("MacWebsitesView", macWebsites),
+        ("OnboardingFlowView", onboarding),
+        ("MacOnboardingView", macOnboarding)
     ] {
         try require(
-                text.contains("private var websitePresetPacksSection: some View") &&
-                text.contains("ForEach(WebsitePresetPack.starterPacks)") &&
-                text.contains("presetPackCard(") &&
-                text.contains("ReFocusPresetPackMark(packID: preset.id, domains: preset.domains, size: 26)") &&
-                !text.contains("presetDomainIconStack") &&
-                !text.contains("Image(systemName: preset.icon)") &&
-                text.contains("Text(\"Starter lists\")") &&
-                text.contains("VStack(spacing: 0)") &&
-                text.contains("missingDomains.isEmpty ? \"Added\" : \"Add\"") &&
-                text.contains("missingDomains(for: preset)"),
-            "\(name) must expose starter website preset packs as one quiet real-domain starter-list stack with Add actions."
-        )
-
-        try require(
-            text.contains("private func addPresetPack(_ preset: WebsitePresetPack)") &&
-                text.contains("private func missingDomains(for preset: WebsitePresetPack) -> [String]") &&
-                text.contains("websiteSyncManager.addWebsite(domain)") &&
-                text.contains("Set(websiteSyncManager.blockedWebsites.map(\\.domain))"),
-            "\(name) must add preset packs through the real WebsiteSyncManager path and skip duplicates."
+            !text.contains("WebsitePresetPack") &&
+                !text.contains("starterPacks") &&
+                !text.contains("addPresetPack") &&
+                !text.contains("presetAppliedHandoffCard") &&
+                !text.contains("Text(\"Starter lists\")"),
+            "\(name) must not remount leftover starter packs."
         )
     }
 
     try require(
-        iosWebsites.contains("Text(\"Starter lists\")") &&
-            iosWebsites.contains("Add 5 at once") &&
-            iosWebsites.contains("Add sites once. They appear on Mac and iPhone."),
-        "iOS Websites empty setup must frame presets as simple starter lists beneath the Mac and iPhone saved-sites value."
+        websites.contains("websiteSyncManager.addWebsite") &&
+            macWebsites.contains("websiteSyncManager.addWebsite"),
+        "Live Sites add must stay on WebsiteSyncManager."
     )
 
     try require(
-        macWebsites.contains("Text(\"Starter lists\")") &&
-            macWebsites.contains("Turn on Mac") &&
-            macWebsites.contains("Add sites once. They appear on Mac and iPhone.") &&
-            macWebsites.contains("iPhone"),
-        "macOS Websites empty setup must frame presets as starter lists for Mac and iPhone value."
+        design.contains("Sites have no starter packs."),
+        "DESIGN.md must lock that Sites have no starter packs."
     )
-
-    try require(
-        mobbinReferences.contains("Website Preset Packs") &&
-            mobbinReferences.contains("starter templates") &&
-            mobbinReferences.contains("one-tap setup"),
-        "Mobbin references must record the website preset-pack benchmark pass."
-    )
-
-    try require(
-        designQA.contains("Website Preset Packs") &&
-            designQA.contains("preset blocking lists") &&
-            designQA.contains("one-tap policy setup"),
-        "Design QA must record the preset-pack interaction decision."
-    )
-
-    try require(
-        developmentStatus.contains("Website Preset Packs") &&
-            developmentStatus.contains("VerifyWebsitePresetPacksContract.swift"),
-        "Development status must record the preset-pack feature and verifier."
-    )
-
-    print("Website preset packs verified: iOS and macOS website setup expose Mobbin-backed, duplicate-safe starter policies through the real sync path.")
 }
 
 do {
     try run()
+    print("Website preset packs verified: starter packs are gone; live Sites add one domain through sync.")
 } catch {
     let message = "Website preset packs verification failed: \(error)\n"
     FileHandle.standardError.write(Data(message.utf8))

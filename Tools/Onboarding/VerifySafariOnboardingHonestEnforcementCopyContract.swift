@@ -30,43 +30,32 @@ func require(_ condition: @autoclosure () -> Bool, _ message: String) throws {
     }
 }
 
-func slice(_ text: String, from startMarker: String, to endMarker: String) throws -> String {
-    guard let start = text.range(of: startMarker) else {
-        throw SafariOnboardingHonestEnforcementCopyError.missingContract("Missing start marker: \(startMarker)")
-    }
-    guard let end = text[start.upperBound...].range(of: endMarker) else {
-        throw SafariOnboardingHonestEnforcementCopyError.missingContract("Missing end marker after \(startMarker): \(endMarker)")
-    }
-    return String(text[start.lowerBound..<end.lowerBound])
-}
-
 do {
-    let contentView = try source("ReFocus/App/ContentView.swift")
+    let ios = try source("ReFocus/Features/Onboarding/OnboardingFlowView.swift")
+    let planner = try source("ReFocus/Core/Models/OnboardingProofStartPlanner.swift")
+    let design = try source("DESIGN.md")
     let developmentStatus = try source("DEVELOPMENT_STATUS.md")
     let designQA = try source("DESIGN_QA.md")
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 
-    let safariStep = try slice(
-        contentView,
-        from: "// MARK: - Safari Step",
-        to: "private var onboardingWebsitePresetPacksSection"
-    )
-
     try require(
-        !safariStep.contains("\"Website enforcement ready\"") &&
-            !safariStep.contains("Your website policy can now protect Safari during focus sessions.") &&
-            !safariStep.contains("Distracting domains can be blocked in Safari.") &&
-            !safariStep.contains("badge: contentBlocker.isEnabled ? \"Ready\""),
-        "Safari onboarding must not imply website blocking is proven just because the content blocker is enabled."
+        !ios.contains("\"Website enforcement ready\"") &&
+            !ios.contains("Your website policy can now protect Safari during focus sessions.") &&
+            !ios.contains("Distracting domains can be blocked in Safari.") &&
+            !ios.contains("badge: contentBlocker.isEnabled ? \"Ready\"") &&
+            !ios.contains("WebsitePresetPack") &&
+            !ios.contains("onboardingWebsitePresetPacksSection"),
+        "Safari first-run must not claim blocking from an enabled extension or remount leftover packs."
     )
-
     try require(
-        safariStep.contains("\"Safari is on\"") &&
-            safariStep.contains("Saved sites can block during Focus.") &&
-            safariStep.contains("title: \"Safari\"") &&
-            safariStep.contains("Settings > Apps > Safari > Extensions.") &&
-            safariStep.contains("badge: contentBlocker.isEnabled ? \"On\""),
-        "Safari onboarding must frame enabled content-blocker state as a simple Safari setup state without claiming signed-device proof is complete."
+        ios.contains("if hasWebsiteTargets && !contentBlocker.isEnabled { return \"Turn on Safari blocking\"") &&
+            ios.contains("OnboardingProofStartPlanner.permissionContinueTitle") &&
+            planner.contains("static let permissionContinueTitle = \"Continue to Focus\""),
+        "Permission must keep Turn on Safari as the pipe verb. Continue to Focus is not a receipt."
+    )
+    try require(
+        design.contains("Permission can continue to Focus without the pipe. That continue is not a receipt."),
+        "DESIGN.md must lock that permission continue is not a Safari receipt."
     )
 
     try require(
@@ -74,20 +63,18 @@ do {
             developmentStatus.contains("VerifySafariOnboardingHonestEnforcementCopyContract.swift"),
         "DEVELOPMENT_STATUS.md must record the Safari onboarding honest-enforcement verifier."
     )
-
     try require(
         designQA.contains("Safari Onboarding Honest Enforcement Copy") &&
             designQA.contains("VerifySafariOnboardingHonestEnforcementCopyContract.swift"),
         "DESIGN_QA.md must record the Safari onboarding honest-enforcement verifier."
     )
-
     try require(
         mobbinReferences.contains("Safari Onboarding Honest Enforcement Copy") &&
             mobbinReferences.contains("Enabled extension is not the same as proven blocking"),
         "MOBBIN_REFERENCES.md must record the Safari onboarding honest-enforcement references."
     )
 
-    print("Safari onboarding honest enforcement copy verified: enabled Safari rules are prepared for proof, not claimed as proven blocking.")
+    print("Safari onboarding honest enforcement copy verified: enabled Safari is not proven blocking; leftover packs stay gone.")
 } catch {
     let message = "Safari onboarding honest enforcement copy verification failed: \(error)\n"
     FileHandle.standardError.write(Data(message.utf8))

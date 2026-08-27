@@ -90,6 +90,7 @@ func run() throws {
     try requireContains(paywall, #""Focus", "Start Focus where you are.""#, "Paywall steps must name the blocking action.")
     try requireContains(paywall, #"Saved sites work on Mac and iPhone. Apps stay on each device."#, "Hidden Help copy must explain the app-choice boundary plainly.")
     try requireContains(paywall, #"return "Sites saved.""#, "Premium setup completion must use the concrete saved-sites result copy without implying runtime blocking proof.")
+    try require(!paywall.contains("premiumSetupNextStepTitle") && !paywall.contains("premiumPaidWebsiteListText"), "Leftover unused premiumSetupNextStepTitle / premiumPaidWebsiteListText stay deleted. Live paywall setup titles stay.")
     try require(!paywall.contains(#"return "\(savedWebsiteCountText) included.""#), "Annual product row must not make $99/year feel like it is priced around today's saved-site count.")
     try require(!paywall.contains(#"will block on Mac and iPhone"#), "Annual value strip must not anchor the buyer on the current saved-site count.")
     try require(!paywall.contains(#"Same saved sites on Mac and iPhone"#), "Paywall must not drift back to the weaker same-saved-sites headline.")

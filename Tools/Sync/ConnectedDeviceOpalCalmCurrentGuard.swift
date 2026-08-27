@@ -69,7 +69,7 @@ do {
     let firstRows = try section(
         settings,
         from: "private var connectedDevicesFirstViewportDeviceRows: some View",
-        to: "private var connectedDevicesListChoicePreview: some View"
+        to: "private var connectedDevicesLinkedRows: some View"
     )
     let accountRow = try section(
         settings,

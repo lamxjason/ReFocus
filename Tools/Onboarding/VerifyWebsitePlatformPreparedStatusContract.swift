@@ -51,16 +51,15 @@ do {
     try require(
             iosWebsites.contains("if isIOSSimulatorBuild { return ReFocusIconography.Website.devicePair }") &&
             iosWebsites.contains("contentBlocker.isEnabled ? ReFocusIconography.Website.platformPrepared : ReFocusIconography.Website.networkSetup") &&
-            iosWebsites.contains("private var safariPreparedCompactNotice: some View") &&
-            iosWebsites.contains("private var safariSetupNotice: some View") &&
-            iosWebsites.contains("Text(\"Safari is on\")") &&
-            iosWebsites.contains("Text(\"Safari can block during Focus.\")") &&
-            iosWebsites.contains(".accessibilityLabel(\"Safari is on. Safari can block during Focus.\")") &&
-            iosWebsites.contains("Text(isIOSSimulatorBuild ? \"Details\" : \"Open settings\")") &&
-            iosWebsites.contains("return contentBlocker.isEnabled ? \"On\" : \"Set up\"") &&
-            iosWebsites.contains("return networkManager.isEnabled ? \"On\" : \"Set up\"") &&
-            macWebsites.contains("return networkManager.isEnabled ? \"On\" : \"Set up\""),
-        "Website surfaces must label enabled platform setup with plain On/Set up copy without claiming proven ready/blocking."
+            !iosWebsites.contains("safariBlockingNotice") &&
+            !iosWebsites.contains("safariPreparedCompactNotice") &&
+            !iosWebsites.contains("safariSetupNotice") &&
+            !macWebsites.contains("networkExtensionNotice") &&
+            iosWebsites.contains("WebsiteInteriorHonestyPlanner") &&
+            macWebsites.contains("WebsiteInteriorHonestyPlanner") &&
+            !macWebsites.contains("websiteBlockingScopeValue") &&
+            !iosWebsites.contains("websiteBlockingScopeValue"),
+        "Website surfaces must not remount leftover Safari/Mac prepared notices. Live Sites stays the honesty planner."
     )
 
     try require(

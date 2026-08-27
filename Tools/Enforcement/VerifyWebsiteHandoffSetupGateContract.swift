@@ -67,12 +67,7 @@ do {
     try requireContains(
         websites,
         "return \"Turn on Safari first.\"",
-        "iPhone manual website handoff must keep one plain setup action while Safari blocking is off."
-    )
-    try requireContains(
-        websites,
-        "sites saved. Turn on Safari first.",
-        "iPhone preset handoff must stay passive while Safari blocking is off."
+        "iPhone leftover handoff copy may still name Safari setup; it must not claim a pack was saved."
     )
     try require(
         !websites.contains("private var websiteHandoffPrimaryTitle: String") &&
@@ -82,17 +77,14 @@ do {
         "Post-save website receipts must not keep local CTA helpers; the global next-action row owns setup/start/test."
     )
 
-    try requireOrder(
-        websites,
-        "websiteBlockingTestRow",
-        "manualWebsiteAddedHandoffCard",
-        "The global next-action row must appear before the manual saved-site receipt."
+    try require(
+        !websites.contains("websiteBlockingTestRow") &&
+            !websites.contains("runWebsiteBlockingTestPrimaryAction"),
+        "Sites must not remount the leftover blocking-test row."
     )
-    try requireOrder(
-        websites,
-        "websiteBlockingTestRow",
-        "presetAppliedHandoffCard",
-        "The global next-action row must appear before the preset saved-sites receipt."
+    try require(
+        !websites.contains("presetAppliedHandoffCard"),
+        "Sites must not remount leftover starter-pack handoff."
     )
 
     for ledger in [developmentStatus, designQA, mobbinReferences, physicalQA] {

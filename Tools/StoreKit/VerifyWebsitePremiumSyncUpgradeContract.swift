@@ -58,41 +58,12 @@ func run() throws {
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
     for (name, text) in [("iOS Websites", iosWebsites), ("macOS Websites", macWebsites)] {
-        let commandSubtitle = try section(text, from: "private var websiteCommandSubtitle: String", to: "private var displayedWebsiteCount: Int")
-        let emptyPrompt = try section(text, from: "private var emptyPremiumSyncPrompt: some View", to: "private var emptyState: some View")
-        let syncNotice = try section(text, from: "private var syncStatusNotice: some View", to: "private func sharedWebsiteExplanationRow")
-        let primaryTitleEnd = name == "iOS Websites" ? "private var websiteLinkedDevicesStrip: some View" : "private func focusWebsiteInput()"
-        let primaryTitle = try section(text, from: "private var websiteTogetherPrimaryActionTitle: String", to: primaryTitleEnd)
-        let primaryAction = try section(text, from: "private func openWebsiteTogetherPrimaryAction()", to: "private func sharedWebsiteExplanationRow")
-
-        try requireContains(commandSubtitle, "return \"Add sites to block.\"", "\(name) empty Websites subtitle must stay short and action-led.")
-        try require(!text.contains("private static let emptyPremiumPreviewDomains = ["), "\(name) empty paid same-sites prompt must not keep fake starter website domains.")
-        try require(!emptyPrompt.contains("WebsiteFaviconStack("), "\(name) empty Websites upgrade row must not repeat fake starter favicons.")
-        try require(!emptyPrompt.contains("ReFocusSharedListObject"), "\(name) empty Websites paid row must not use the decorative shared-list object.")
-        try requireContains(emptyPrompt, "Image(systemName: ReFocusIconography.Website.devicePair)", "\(name) empty Websites paid row must use one quiet device-pair mark.")
-        try requireContains(emptyPrompt, ".frame(width: 34, height: 34)", "\(name) empty Websites paid row icon must keep stable row dimensions.")
-        try requireContains(emptyPrompt, "Text(\"Mac and iPhone\")", "\(name) empty Websites first viewport must name the paid cross-device value before starter lists.")
-        try requireContains(emptyPrompt, "Text(\"Add sites once. They appear on Mac and iPhone.\")", "\(name) empty Websites paid row must explain the annual value plainly.")
-        try requireContains(emptyPrompt, "Text(\"See plan\")", "\(name) empty Websites paid row must use a calm plan action.")
-        try requireContains(emptyPrompt, "showingPaywall = true", "\(name) empty Websites upgrade row must route directly to the paywall.")
-
         try require(
-            syncNotice.contains("ReFocusTogetherSetupCard(") ||
-                syncNotice.contains("Text(websiteTogetherTitle)") ||
-                syncNotice.contains("Text(\"Mac and iPhone\")"),
-            "\(name) must sell Premium sync through the shared block-together setup card or compact shared-list row."
+            !text.contains("emptyPremiumSyncPrompt") &&
+                !text.contains("Add sites once. They appear on Mac and iPhone."),
+            "\(name) must not remount leftover empty Premium chrome that claims Mac and iPhone."
         )
-        try require(
-            syncNotice.contains("Saved sites on Mac and iPhone."),
-            "\(name) non-Premium setup copy must name the cross-device same-websites value."
-        )
-        try require(
-            !syncNotice.contains("Image(systemName: websiteTogetherPrimaryActionIcon)") &&
-                !syncNotice.contains("ReFocusLinkMark"),
-            "\(name) premium upgrade row must stay text-first without decorative device/link icons."
-        )
-        try requireContains(primaryTitle, "if !premiumManager.isPremium { return \"See plan\" }", "\(name) non-Premium primary action must use calm plan language for the paid cross-device value.")
-        try requireContains(primaryAction, "if !premiumManager.isPremium {\n            showingPaywall = true", "\(name) non-Premium primary action must route to the paywall before sign-in, sync retry, pairing, or focus start.")
+        try require(!text.contains("private static let emptyPremiumPreviewDomains = ["), "\(name) must not keep fake starter website domains.")
     }
 
     try require(
@@ -114,7 +85,11 @@ func run() throws {
         "QA routing must expose an unpaid Websites state on iOS and macOS so the first-viewport upgrade row is screenshot-verifiable."
     )
 
-    try requireContains(designSystem, "Mac and iPhone", "Shared card title must keep the cross-device website value in the card itself.")
+    try require(
+        !designSystem.contains("struct ReFocusTogetherSetupCard") &&
+            !designSystem.contains("title: String = \"Mac and iPhone\""),
+        "Leftover Together setup card must stay gone. Paid Mac and iPhone copy lives on the paywall, not a default leftover title."
+    )
 
     for ledger in [mobbinReferences, designQA, developmentStatus, physicalQA] {
         try requireContains(ledger, "Website Empty Premium Row Opal Calm", "Ledgers must record the current Opal/Calm empty paid Websites row pass.")

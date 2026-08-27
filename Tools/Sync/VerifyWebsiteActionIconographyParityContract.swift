@@ -47,7 +47,6 @@ try requireContains(iconography, "enum Website", "ReFocusIconography must expose
 try requireContains(iconography, "static let policy = \"globe\"", "Website policy icon must use the familiar website symbol.")
 try requireContains(iconography, "static let addDomain = \"plus\"", "Add-domain icon must be named in ReFocusIconography.Website.")
 try requireContains(iconography, "static let openDomain = \"arrow.up.forward\"", "Open-domain/test icon must be named in ReFocusIconography.Website.")
-try requireContains(iconography, "static let refreshPolicy = \"arrow.triangle.2.circlepath\"", "Refresh-policy icon must use the shared plain refresh symbol.")
 try requireContains(iconography, "static let syncMatched = \"checkmark.circle\"", "Matched sync receipt icon must be named in ReFocusIconography.Website.")
 try requireContains(iconography, "static let syncPending = \"arrow.triangle.2.circlepath\"", "Pending sync receipt icon must use a plain refresh symbol.")
 try requireContains(iconography, "static let devicePair = \"macbook.and.iphone\"", "Pair-device icon must use the plain Mac+iPhone cue.")
@@ -56,36 +55,36 @@ try requireContains(iconography, "static let diagnostics = \"gearshape\"", "Diag
 try requireContains(iconography, "static let receiptCopy = \"doc.on.clipboard\"", "Receipt/proof copy icon must be named in ReFocusIconography.Website.")
 try requireContains(iconography, "static let receiptShare = \"square.and.arrow.up\"", "Receipt/proof share icon must be named in ReFocusIconography.Website.")
 try requireContains(iconography, "static let focusStart = \"timer\"", "Start-focus icon must use the same timer cue as the Focus tab.")
-try requireContains(iconography, "static let policyHistory = \"clock.arrow.circlepath\"", "Policy-history icon must be named in ReFocusIconography.Website.")
 try requireContains(iconography, "static let restorePolicy = \"arrow.uturn.backward\"", "Restore-policy icon must be named in ReFocusIconography.Website.")
-try requireContains(iconography, "static let policyFingerprint = \"doc.text\"", "Policy-fingerprint icon must be named in ReFocusIconography.Website.")
-try requireContains(iconography, "static let pairedPolicyMatched = \"checkmark.circle\"", "Matched paired-policy icon must be named in ReFocusIconography.Website.")
-try requireContains(iconography, "static let pairedPolicyPending = \"arrow.triangle.2.circlepath\"", "Pending paired-policy icon must use a plain refresh symbol.")
 try requireContains(iconography, "static let removeDomain = \"minus.circle\"", "Remove-domain icon must be named in ReFocusIconography.Website.")
+try require(!iconography.contains("static let refreshPolicy"), "Leftover unused Website.refreshPolicy stays deleted.")
+try require(!iconography.contains("static let policyHistory"), "Leftover unused Website.policyHistory stays deleted.")
+try require(!iconography.contains("static let policyFingerprint"), "Leftover unused Website.policyFingerprint stays deleted.")
+try require(!iconography.contains("static let pairedPolicyMatched"), "Leftover unused Website.pairedPolicyMatched stays deleted.")
+try require(!iconography.contains("static let pairedPolicyPending"), "Leftover unused Website.pairedPolicyPending stays deleted.")
+try require(!iconography.contains("static let policyPending"), "Leftover unused Website.policyPending stays deleted.")
+try require(!iconography.contains("static let setupWarning"), "Leftover unused Website.setupWarning stays deleted.")
 
 for (name, text) in [
     ("iOS Websites", iosWebsites),
     ("macOS Websites", macWebsites)
 ] {
-    try requireContains(text, "ReFocusIconography.Website.policy", "\(name) must use the shared website policy icon.")
     try requireContains(text, "ReFocusIconography.Website.openDomain", "\(name) must use the shared open-domain/test icon.")
-    try requireContains(text, "ReFocusIconography.Website.refreshPolicy", "\(name) must use the shared refresh-policy icon.")
     try requireContains(text, "ReFocusIconography.Website.syncMatched", "\(name) must use the shared matched-sync icon.")
-    try requireContains(text, "ReFocusIconography.Website.syncPending", "\(name) must use the shared pending-sync icon.")
-    try requireContains(text, "ReFocusIconography.Website.devicePair", "\(name) must use the shared pair-device icon.")
-    try requireContains(text, "ReFocusIconography.Website.proofRun", "\(name) must use the shared proof-run icon.")
     try requireContains(text, "ReFocusIconography.Website.diagnostics", "\(name) must use the shared diagnostics icon.")
     try requireContains(text, "ReFocusIconography.Website.receiptCopy", "\(name) must use the shared copy icon.")
     try requireContains(text, "ReFocusIconography.Website.receiptShare", "\(name) must use the shared share icon.")
     try requireContains(text, "ReFocusIconography.Website.focusStart", "\(name) must use the shared start-focus icon.")
-    try requireContains(text, "ReFocusIconography.Website.policyHistory", "\(name) must use the shared policy-history icon.")
-    try requireContains(text, "ReFocusIconography.Website.restorePolicy", "\(name) must use the shared restore-policy icon.")
-    try require(
-        !text.contains("icon: ReFocusIconography.Website.policyFingerprint"),
-        "\(name) must not show the policy-fingerprint icon in visible website UI; fingerprints belong in copied/shared support reports."
-    )
-    try requireContains(text, "ReFocusIconography.Website.pairedPolicyMatched", "\(name) must use the shared paired-policy match icon.")
     try requireContains(text, "ReFocusIconography.Website.removeDomain", "\(name) must use the shared remove-domain icon.")
+    try require(
+        !text.contains("ReFocusIconography.Website.refreshPolicy") &&
+            !text.contains("ReFocusIconography.Website.policyHistory") &&
+            !text.contains("ReFocusIconography.Website.policyFingerprint") &&
+            !text.contains("ReFocusIconography.Website.pairedPolicyMatched") &&
+            !text.contains("ReFocusIconography.Website.pairedPolicyPending") &&
+            !text.contains("ReFocusIconography.Website.policyPending"),
+        "\(name) must not remount leftover unused website icon tokens."
+    )
 
     try require(
             !text.contains("globe.badge.chevron.backward") &&

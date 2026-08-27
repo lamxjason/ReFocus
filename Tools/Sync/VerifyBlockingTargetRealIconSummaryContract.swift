@@ -64,7 +64,7 @@ do {
     let iconStack = try section(
         focus,
         from: "private var focusProtectionIconStack: some View",
-        to: "private var focusProtectionSummaryText: String"
+        to: "private var focusSummaryIconSize: CGFloat"
     )
 
     try requireFile(screenshotPath)
@@ -96,11 +96,9 @@ do {
     )
 
     try require(
-        focus.contains("private var activeProtectionWebsiteDomains: [String]") &&
-            focus.contains("activeProtectionWebsiteDomains.count") &&
+        focus.contains("private var focusSummaryWebsiteDomains: [String]") &&
             focus.contains("return blockEnforcementManager.localAppSelection.hasSelections ? blockEnforcementManager.localAppSelection.selection : nil") &&
             focus.contains("private var hasFocusProtectionTargets: Bool") &&
-            focus.contains("return isTimerActive ? \"Timer only\" : \"Add apps or sites\"") &&
             websiteFavicon.contains("https://www.google.com/s2/favicons") &&
             websiteFavicon.contains("enum FaviconStyle") &&
             websiteFavicon.contains("case compact"),
@@ -108,13 +106,10 @@ do {
     )
 
     try require(
-            iconStack.contains("focusProtectionHiddenTargetCount") &&
-            iconStack.contains("Text(\"+\\(focusProtectionHiddenTargetCount)\")") &&
+            !iconStack.contains("focusProtectionHiddenTargetCount") &&
             iconStack.contains(".accessibilityHidden(true)") &&
-            focus.contains("private var focusProtectionActionLabel: String") &&
-            focus.contains("private var focusProtectionAccessibilityLabel: String") &&
-            focus.contains(".accessibilityLabel(focusProtectionAccessibilityLabel)"),
-        "The compact icon preview must handle overflow without replacing the accessible blocking summary."
+            focus.contains("FocusBlockersRowPlanner.row("),
+        "Leftover unused overflow badge stays deleted. The accessible count lives on the blockers row."
     )
 
     for ledger in [designQA, developmentStatus, mobbinReferences, physicalQA] {
@@ -127,7 +122,7 @@ do {
         )
     }
 
-    print("Blocking target real-icon summary verified: Focus summary uses actual app token icons, Mac app icons, and site favicons with overflow and ledger evidence.")
+    print("Blocking target real-icon summary verified: Focus summary uses actual app token icons, Mac app icons, and site favicons. Leftover overflow badge stays deleted.")
 } catch {
     let message = "Blocking target real-icon summary verification failed: \(error)\n"
     FileHandle.standardError.write(Data(message.utf8))

@@ -71,10 +71,8 @@ do {
         #"Text("Mac and iPhone")"#,
         #"Text("Data & privacy")"#,
         #"Text("Local apps")"#,
-        #"Text("Experience")"#,
         #"Text("Accountability")"#,
         #"Text("Notifications")"#,
-        #"Text("System Focus")"#,
         #"Text("Blocking")"#,
         #"Text("About")"#
     ] {

@@ -56,6 +56,18 @@ do {
         "Blocks Websites lane detail must describe the matched state without implying active blocking."
     )
 
+    try requireContains(
+        blocks,
+        "livePairTitle",
+        "Live Blocks pair title must go through the honesty planner."
+    )
+    try requireContains(
+        blocks,
+        "livePairDetail",
+        "Live Blocks pair detail must go through the honesty planner."
+    )
+
+
     try requireNotContains(
         blocks,
         "return \"Matched\"",

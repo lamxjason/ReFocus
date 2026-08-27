@@ -48,32 +48,20 @@ let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
 try requireContains(
     macFocus,
-    #"private func macStartBlockingPhrase(activeText: String, inactiveText: String) -> String"#,
-    "Mac Focus must centralize active versus pre-start blocking language."
+    "FocusIdleView(",
+    "Mac Focus start must stay the live idle instrument."
 )
 
 try requireContains(
     macFocus,
-    #"macStartBlockingPhrase(activeText: "Blocking on Mac. Saved for iPhone.", inactiveText: "Start Focus to block here. Saved for iPhone.")"#,
-    "Mac Focus must not say websites block on Mac before Focus starts."
+    "FocusStartRoutePlanner.startTitle(for: macStartRoute)",
+    "Mac Focus start must use the live start-route title instead of leftover unused blocking phrases."
 )
 
-try requireContains(
+try requireNotContains(
     macFocus,
-    #"macStartBlockingPhrase(activeText: "Blocking on Mac. See plan for iPhone.", inactiveText: "Start Focus to block here. See plan for iPhone.")"#,
-    "Mac unpaid website copy must separate local blocking from the upgrade path."
-)
-
-try requireContains(
-    macFocus,
-    #"macStartBlockingPhrase(activeText: "Blocking on Mac. Sign in for iPhone.", inactiveText: "Start Focus to block here. Sign in for iPhone.")"#,
-    "Mac signed-out website copy must separate local blocking from account setup."
-)
-
-try requireContains(
-    macFocus,
-    #"macStartBlockingPhrase(activeText: "Sites blocking. Apps stay on Mac.", inactiveText: "Start Focus to block here. Apps stay on Mac.")"#,
-    "Mac mixed app/site copy must make pre-start blocking conditional on starting Focus."
+    "private func macStartBlockingPhrase",
+    "Leftover unused Mac hero blocking phrases must stay deleted."
 )
 
 for stale in [

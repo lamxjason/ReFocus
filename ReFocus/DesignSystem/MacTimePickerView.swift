@@ -72,16 +72,9 @@ struct MacInlineTimePicker: View {
                 }
                 .padding(.leading, 12)
             }
-            .padding(.vertical, 12)
-            .padding(.horizontal, 16)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(DesignSystem.Colors.backgroundCard)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .strokeBorder(accentColor.opacity(0.3), lineWidth: 1)
-            }
+            .padding(.vertical, DesignSystem.Spacing.sm)
+            .padding(.horizontal, DesignSystem.Spacing.md)
+            .focusGlassCard(cornerRadius: DesignSystem.Radius.md, elevated: true, selected: true)
         }
     }
 

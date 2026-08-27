@@ -56,53 +56,41 @@ do {
     let developmentStatus = try source("DEVELOPMENT_STATUS.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let sharedDetail = try section(
-        sharedWebsites,
-        from: "private var websiteBlockingTestDetail: String",
-        to: "private var websiteBlockingTestActionTitle: String"
-    )
-    let sharedAction = try section(
-        sharedWebsites,
-        from: "private var websiteBlockingTestActionTitle: String",
-        to: "private var savedWebsiteRowStatus: String"
-    )
-    let sharedPrimaryAction = try section(
-        sharedWebsites,
-        from: "private func runWebsiteBlockingTestPrimaryAction()",
-        to: "@ViewBuilder"
-    )
-    let macDetail = try section(
-        macWebsites,
-        from: "private var websiteBlockingTestDetail: String",
-        to: "private var websiteBlockingTestActionTitle: String"
-    )
-    let macAction = try section(
-        macWebsites,
-        from: "private var websiteBlockingTestActionTitle: String",
-        to: "private var savedWebsiteRowStatus: String"
-    )
-    let macPrimaryAction = try section(
-        macWebsites,
-        from: "private func runWebsiteBlockingTestPrimaryAction()",
-        to: "@ViewBuilder"
+    try require(
+        !sharedWebsites.contains("websiteBlockingTestRow") &&
+            !macWebsites.contains("websiteBlockingTestRow") &&
+            !sharedWebsites.contains("runWebsiteBlockingTestPrimaryAction") &&
+            !macWebsites.contains("runWebsiteBlockingTestPrimaryAction"),
+        "Sites must not remount the leftover blocking-test row."
     )
 
-    try requireContains(sharedDetail, "Saved. Turn on Safari to block.", "iOS must name the local setup step before opening a saved site.")
-    try requireContains(sharedDetail, "Turn on Mac to block sites.", "Shared macOS path must name the local setup step before opening a saved site.")
-    try requireContains(sharedDetail, "Start Focus when ready.", "Shared Websites must separate setup from starting Focus.")
-    try requireContains(sharedDetail, "Open a saved site to check.", "Shared Websites must avoid claiming blocking before the browser check.")
-    try requireContains(sharedAction, "return \"Try site\"", "Shared Websites should only offer Try site after setup and Focus are active.")
-    try requireContains(sharedPrimaryAction, "if !platformProtectionIsReady", "Shared Websites must route through setup before testing a saved site.")
-    try requireContains(sharedPrimaryAction, "if !blockEnforcementManager.isEnforcing", "Shared Websites must start Focus before testing a saved site.")
-    try requireContains(sharedPrimaryAction, "openProtectionTest(for: domain)", "Shared Websites must only open the saved domain after setup and Focus gates.")
+    let sharedRowAction = try section(
+        sharedWebsites,
+        from: "private var savedWebsiteRowActionTitle:",
+        to: "private var savedWebsiteRowActionIcon"
+    )
+    let macRowAction = try section(
+        macWebsites,
+        from: "private var savedWebsiteRowActionTitle:",
+        to: "private var savedWebsiteRowActionIcon"
+    )
+    let sharedOpenTest = try section(
+        sharedWebsites,
+        from: "private func openProtectionTest(for domain: String)",
+        to: "private var savedWebsiteRowStatus"
+    )
+    let macOpenTest = try section(
+        macWebsites,
+        from: "private func openProtectionTest(for domain: String)",
+        to: "private var savedWebsiteRowStatus"
+    )
 
-    try requireContains(macDetail, "Turn on Mac to block sites.", "Mac Websites must name the local setup step before opening a saved site.")
-    try requireContains(macDetail, "Start when you're ready.", "Mac Websites must separate setup from starting Focus.")
-    try requireContains(macDetail, "Open a saved site to check.", "Mac Websites must avoid claiming blocking before the browser check.")
-    try requireContains(macAction, "return \"Try site\"", "Mac Websites should only offer Try site after setup and Focus are active.")
-    try requireContains(macPrimaryAction, "else if !networkManager.isEnabled", "Mac Websites must route through Network Filter setup before testing.")
-    try requireContains(macPrimaryAction, "else if !blockEnforcementManager.isEnforcing", "Mac Websites must start Focus before testing a saved site.")
-    try requireContains(macPrimaryAction, "openProtectionTest(for: domain)", "Mac Websites must only open the saved domain after setup and Focus gates.")
+    try requireContains(sharedRowAction, "return \"Try site\"", "Shared Sites should only offer Try site after setup and Focus are active.")
+    try requireContains(sharedOpenTest, "guard platformProtectionIsReady else", "Shared Sites must route through setup before opening a saved site.")
+    try requireContains(sharedOpenTest, "guard isCurrentWebsiteProtectionVerified else", "Shared Sites must start Focus before opening a saved site.")
+    try requireContains(macRowAction, "return \"Try site\"", "Mac Sites should only offer Try site after setup and Focus are active.")
+    try requireContains(macOpenTest, "guard networkManager.isEnabled else", "Mac Sites must route through the filter before opening a saved site.")
+    try requireContains(macOpenTest, "guard macWebsiteTrySiteMayOpen else", "Mac Sites must start Focus before opening a saved site.")
 
     for appSource in [sharedWebsites, macWebsites] {
         try requireNotContains(appSource, "Saved sites need Safari.", "Active source must not use soft needs-copy for the setup row.")
@@ -122,7 +110,7 @@ do {
     }
     try requireContains(physicalQA, "does **not** prove", "Physical QA must keep the real-browser proof boundary explicit.")
 
-    print("Website blocking test row simple copy verified: setup, start Focus, and Try site are separated with direct Opal/Calm-style labels.")
+    print("Website blocking test row simple copy verified: leftover test row is gone; Try site stays gated on saved rows.")
 } catch {
     let message = "Website blocking test row simple-copy verification failed: \(error)\n"
     FileHandle.standardError.write(Data(message.utf8))

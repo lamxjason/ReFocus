@@ -29,68 +29,37 @@ final class FocusSessionSyncManager: ObservableObject {
         lastSyncedAt = nil
     }
 
-    // MARK: - Save Session
+    // MARK: - Server-authored Session Reads
 
-    /// Save a completed focus session to Supabase
-    func saveSession(_ session: FocusSession) async {
-        guard canUsePremiumSync else {
-            // Not eligible for paid sync; session will only be stored locally.
-            return
+    /// Shared focus history is finalized by the atomic database functions.
+    /// Clients only read it; they never insert or overwrite authoritative rows.
+    func fetchSession(id: UUID) async -> FocusSession? {
+        guard supabase.isAuthenticated,
+              let userId = try? supabase.requireUserId() else {
+            return nil
         }
 
         do {
-            try await supabase.client.from(tableName)
-                .upsert(session, onConflict: "id")
+            let rows: [FocusSession] = try await supabase.client
+                .from(tableName)
+                .select()
+                .eq("user_id", value: userId.uuidString)
+                .eq("id", value: id.uuidString)
+                .limit(1)
                 .execute()
+                .value
 
-            // Add to local cache
-            if let index = syncedSessions.firstIndex(where: { $0.id == session.id }) {
-                syncedSessions[index] = session
-            } else {
-                syncedSessions.insert(session, at: 0)
-            }
+            guard let session = rows.first else { return nil }
+            cacheServerSessions([session])
             lastSyncedAt = Date()
             lastSyncError = nil
+            return session
         } catch {
-            lastSyncError = "Failed to sync session: \(error.localizedDescription)"
-            print("FocusSessionSyncManager: Failed to save session - \(error)")
+            lastSyncError = "Failed to read finalized session: \(error.localizedDescription)"
+            print("FocusSessionSyncManager: Failed to read session - \(error)")
+            return nil
         }
     }
-
-    /// Create and save a new session when a focus session completes
-    func recordCompletedSession(
-        plannedDuration: TimeInterval,
-        actualDuration: TimeInterval,
-        wasCompleted: Bool,
-        blockedWebsites: [String],
-        blockedAppCount: Int,
-        modeName: String?,
-        isHardMode: Bool = false
-    ) async {
-        guard canUsePremiumSync,
-              let userId = try? supabase.requireUserId() else {
-            return
-        }
-
-        let session = FocusSession(
-            userId: userId,
-            deviceId: DeviceInfo.currentDeviceId,
-            startTime: Date().addingTimeInterval(-actualDuration),
-            endTime: Date(),
-            plannedDurationSeconds: Int(plannedDuration),
-            actualDurationSeconds: Int(actualDuration),
-            wasCompleted: wasCompleted,
-            blockedWebsiteCount: blockedWebsites.count,
-            blockedAppCount: blockedAppCount,
-            blockedWebsites: blockedWebsites,
-            modeName: modeName,
-            isHardMode: isHardMode
-        )
-
-        await saveSession(session)
-    }
-
-    // MARK: - Fetch Sessions
 
     /// Fetch all sessions for the current user (across all devices)
     func fetchAllSessions() async {
@@ -111,59 +80,14 @@ final class FocusSessionSyncManager: ObservableObject {
                 .execute()
                 .value
 
-            syncedSessions = sessions
+            syncedSessions = uniqueSessions(sessions)
+            StatsManager.shared.mergeServerSessions(syncedSessions)
             lastSyncedAt = Date()
             lastSyncError = nil
         } catch {
             lastSyncError = "Failed to fetch sessions: \(error.localizedDescription)"
             print("FocusSessionSyncManager: Failed to fetch sessions - \(error)")
         }
-    }
-
-    /// Fetch sessions within a date range
-    func fetchSessions(from startDate: Date, to endDate: Date) async -> [FocusSession] {
-        guard canUsePremiumSync else { return [] }
-
-        do {
-            let userId = try supabase.requireUserId()
-            let formatter = ISO8601DateFormatter()
-
-            let sessions: [FocusSession] = try await supabase.client
-                .from(tableName)
-                .select()
-                .eq("user_id", value: userId.uuidString)
-                .gte("start_time", value: formatter.string(from: startDate))
-                .lte("start_time", value: formatter.string(from: endDate))
-                .order("start_time", ascending: false)
-                .execute()
-                .value
-
-            return sessions
-        } catch {
-            print("FocusSessionSyncManager: Failed to fetch sessions in range - \(error)")
-            return []
-        }
-    }
-
-    /// Fetch sessions for today
-    func fetchTodaysSessions() async -> [FocusSession] {
-        let calendar = Calendar.current
-        let startOfDay = calendar.startOfDay(for: Date())
-        let endOfDay = calendar.date(byAdding: .day, value: 1, to: startOfDay) ?? Date()
-
-        return await fetchSessions(from: startOfDay, to: endOfDay)
-    }
-
-    /// Fetch sessions for this week
-    func fetchThisWeeksSessions() async -> [FocusSession] {
-        let calendar = Calendar.current
-        let now = Date()
-        guard let weekStart = calendar.date(from: calendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: now)),
-              let weekEnd = calendar.date(byAdding: .day, value: 7, to: weekStart) else {
-            return []
-        }
-
-        return await fetchSessions(from: weekStart, to: weekEnd)
     }
 
     // MARK: - Stats Aggregation
@@ -193,22 +117,6 @@ final class FocusSessionSyncManager: ObservableObject {
             .reduce(0) { $0 + $1.duration }
     }
 
-    /// Get sessions grouped by device
-    func sessionsByDevice() -> [String: [FocusSession]] {
-        Dictionary(grouping: syncedSessions, by: { $0.deviceId })
-    }
-
-    /// Get focus time by device
-    func focusTimeByDevice() -> [String: TimeInterval] {
-        var result: [String: TimeInterval] = [:]
-
-        for (deviceId, sessions) in sessionsByDevice() {
-            result[deviceId] = sessions.reduce(0) { $0 + $1.duration }
-        }
-
-        return result
-    }
-
     /// Get completion rate (sessions completed vs started)
     var completionRate: Double {
         guard !syncedSessions.isEmpty else { return 0 }
@@ -216,13 +124,25 @@ final class FocusSessionSyncManager: ObservableObject {
         return Double(completed) / Double(syncedSessions.count)
     }
 
-    /// Get average session duration
-    var averageSessionDuration: TimeInterval {
-        guard !syncedSessions.isEmpty else { return 0 }
-        return totalFocusTime / Double(syncedSessions.count)
+    private var canUsePremiumSync: Bool {
+        supabase.isAuthenticated && premium.canUsePremiumSync
     }
 
-    private var canUsePremiumSync: Bool {
-        supabase.isAuthenticated && premium.isPremium
+    private func cacheServerSessions(_ sessions: [FocusSession]) {
+        for session in sessions {
+            if let index = syncedSessions.firstIndex(where: { $0.id == session.id }) {
+                syncedSessions[index] = session
+            } else {
+                syncedSessions.append(session)
+            }
+        }
+        syncedSessions = uniqueSessions(syncedSessions)
+            .sorted { $0.startTime > $1.startTime }
+        StatsManager.shared.mergeServerSessions(sessions)
+    }
+
+    private func uniqueSessions(_ sessions: [FocusSession]) -> [FocusSession] {
+        var seen: Set<UUID> = []
+        return sessions.filter { seen.insert($0.id).inserted }
     }
 }

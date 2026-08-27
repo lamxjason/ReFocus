@@ -63,7 +63,10 @@ do {
         ("MacWebsitesView", macWebsites, "Latest sites saved on Mac.")
     ] {
         try requireContains(text, #"Label("Get latest sites""#, "\(name) must use a plain pull action.")
-        try requireContains(text, #"recordWebsiteSyncReceipt(action: "Get latest sites")"#, "\(name) must record the same action in receipts.")
+        try requireNotContains(text, "recordWebsiteSyncReceipt", "\(name) leftover unused Sites receipt recording stays gone. WebsiteSyncManager persist stays. Blocks still records.")
+        try requireNotContains(text, "leftoverReceiptReadyTitle", "\(name) leftover unused leftoverReceiptReadyTitle stays gone.")
+        try requireNotContains(text, "currentWebsiteSyncReceiptStatusTitle", "\(name) leftover unused Sites receipt status helpers stay gone.")
+        try requireNotContains(text, "syncRetryError", "\(name) leftover unused local syncRetryError stays gone.")
         try requireContains(text, savedMessage, "\(name) must confirm the action without use/list wording.")
         try requireContains(text, "Account code:", "\(name) support summary must avoid account-list wording.")
         try requireContains(text, "Paired device code:", "\(name) support summary must avoid paired-list wording.")

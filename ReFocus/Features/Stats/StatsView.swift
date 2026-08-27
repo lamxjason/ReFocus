@@ -15,6 +15,7 @@ import AppKit
 #endif
 
 struct StatsView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var statsManager = StatsManager.shared
     @ObservedObject private var modeManager = FocusModeManager.shared
     @StateObject private var sessionSyncManager = FocusSessionSyncManager.shared
@@ -29,6 +30,7 @@ struct StatsView: View {
     #endif
     @EnvironmentObject var supabaseManager: SupabaseManager
     @State private var weeklyProtectionReportCopiedAt: Date?
+    @State private var selectedWeekDay: Date?
 
     var body: some View {
         ZStack {
@@ -212,8 +214,20 @@ struct StatsView: View {
         }
     }
 
+    private var weeklyHonestyInputs: [SessionProtectionHonestyPlanner.SessionInput] {
+        weeklyProtectionSessions.map(SessionProtectionHonestyPlanner.SessionInput.init)
+    }
+
+    private var weeklyFocusedTime: TimeInterval {
+        SessionProtectionHonestyPlanner.focusedDuration(in: weeklyHonestyInputs)
+    }
+
     private var weeklyProtectionFocusTime: TimeInterval {
-        weeklyProtectionSessions.reduce(0) { $0 + $1.duration }
+        SessionProtectionHonestyPlanner.protectedDuration(in: weeklyHonestyInputs)
+    }
+
+    private var weeklyTimeHonestyLabel: String {
+        SessionProtectionHonestyPlanner.weeklyTimeLabel(protectedDuration: weeklyProtectionFocusTime)
     }
 
     private var weeklyBlockedWebsiteCount: Int {
@@ -226,6 +240,12 @@ struct StatsView: View {
 
     private var weeklyProtectedTargetCount: Int {
         weeklyBlockedWebsiteCount + weeklyBlockedAppCount
+    }
+
+    private var weeklyConfirmedTargetCount: Int {
+        weeklyProtectionSessions
+            .filter { SessionProtectionHonestyPlanner.countsAsProtected(.init($0)) }
+            .reduce(0) { $0 + $1.blockedWebsiteCount + $1.blockedAppCount }
     }
 
     private var weeklyCompletedSessionCount: Int {
@@ -271,19 +291,21 @@ struct StatsView: View {
     }
 
     private var weeklyProtectionNarrative: String {
-        if weeklyProtectionSessions.isEmpty {
-            if hasPremiumSyncProgress {
-                return "Start one focus on iPhone or Mac. It will show up here."
-            }
-            return "Start one focus to see what ReFocus protected."
+        if weeklyProtectionSessions.isEmpty && hasPremiumSyncProgress {
+            return "Start one focus on iPhone or Mac. It will show up here."
         }
 
-        if weeklyProtectedTargetCount == 0 {
-            return "You focused this week. Add sites or apps so the next session shows what was protected."
-        }
-
-        let deviceText = weeklyProtectionDeviceCount == 1 ? "1 device" : "\(weeklyProtectionDeviceCount) devices"
-        return "\(formatTime(weeklyProtectionFocusTime)) protected this week. ReFocus checked \(weeklyProtectedTargetCount) apps and sites across \(deviceText)."
+        return SessionProtectionHonestyPlanner.weeklyNarrative(
+            sessionCount: weeklyProtectionSessions.count,
+            focusedDuration: weeklyFocusedTime,
+            protectedDuration: weeklyProtectionFocusTime,
+            selectedTargetCount: weeklyProtectionFocusTime > 0
+                ? weeklyConfirmedTargetCount
+                : weeklyProtectedTargetCount,
+            deviceCount: weeklyProtectionDeviceCount,
+            formattedFocused: formatTime(weeklyFocusedTime),
+            formattedProtected: formatTime(weeklyProtectionFocusTime)
+        )
     }
 
     private var weeklyProtectionDomainsReportText: String {
@@ -297,15 +319,26 @@ struct StatsView: View {
     }
 
     private var weeklyProtectionReportSourceLine: String {
+        let resolved = SessionProtectionHonestyPlanner.weeklyReportMayClaimOtherDevice(
+            domains: weeklyProtectionDomains.map(\.domain)
+        )
+
         if hasProgressSyncError {
-            return "Activity could not refresh Mac and iPhone."
+            return resolved
+                ? "Activity could not refresh Mac and iPhone."
+                : "Activity could not refresh."
         }
 
         if hasSyncedSessions {
             if let lastProgressSyncedAt {
-                return "Showing Mac and iPhone Activity, refreshed \(shortRelativeTime(since: lastProgressSyncedAt))."
+                let refreshed = shortRelativeTime(since: lastProgressSyncedAt)
+                return resolved
+                    ? "Showing Mac and iPhone Activity, refreshed \(refreshed)."
+                    : "Showing Activity, refreshed \(refreshed)."
             }
-            return "Mac and iPhone are included."
+            return resolved
+                ? "Mac and iPhone are included."
+                : "This device is included."
         }
 
         if hasPremiumSyncProgress {
@@ -320,14 +353,22 @@ struct StatsView: View {
             "ReFocus Weekly Summary",
             "Scope: \(weeklyProtectionScopeLabel)",
             "Source: \(weeklyProtectionReportSourceLine)",
-            "Protected time: \(formatTime(weeklyProtectionFocusTime))",
+            SessionProtectionHonestyPlanner.weeklyReportTimeLine(
+                focusedDuration: weeklyFocusedTime,
+                protectedDuration: weeklyProtectionFocusTime,
+                formattedFocused: formatTime(weeklyFocusedTime),
+                formattedProtected: formatTime(weeklyProtectionFocusTime)
+            ),
             "Completed sessions: \(weeklyCompletedSessionCount)/\(weeklyProtectionSessions.count)",
             "Targets checked: \(weeklyBlockedAppCount) app, \(weeklyBlockedWebsiteCount) website",
             "Hard Mode sessions: \(weeklyStrictSessionCount)",
             "Devices included: \(weeklyProtectionDeviceCount)",
             "Most defended sites: \(weeklyProtectionDomainsReportText)",
             "Next action: \(activityNextBestAction.title) - \(activityNextBestAction.detail)",
-            "Why it matters: Mac and iPhone show one clear week of protected time.",
+            SessionProtectionHonestyPlanner.weeklyReportWhyItMatters(
+                protectedDuration: weeklyProtectionFocusTime,
+                domains: weeklyProtectionDomains.map(\.domain)
+            ),
             "Blocking check: real blocking still needs a signed Mac and iPhone test before we claim it works live."
         ].joined(separator: "\n")
     }
@@ -352,29 +393,29 @@ struct StatsView: View {
         }
 
         if weeklyProtectionSessions.isEmpty {
-            if hasReadyActivityTargets {
+            if !hasReadyActivityTargets {
                 return ActivityNextBestAction(
-                    title: "Start Focus",
-                    detail: "Use \(readyActivityTargetTitle.lowercased()).",
-                    icon: "play.circle.fill",
-                    style: .steady,
-                    screen: "focus"
+                    title: "Choose what to block",
+                    detail: "Add sites or apps before your first Focus.",
+                    icon: "plus",
+                    style: .setup,
+                    screen: "apps"
                 )
             }
 
             return ActivityNextBestAction(
-                title: "Choose site or app",
-                detail: "Choose what to block.",
-                icon: "plus",
+                title: "Start Focus",
+                detail: "Use \(readyActivityTargetTitle.lowercased()).",
+                icon: "play.circle.fill",
                 style: .steady,
-                screen: "first-session-setup"
+                screen: "focus"
             )
         }
 
         if weeklyProtectedTargetCount == 0 {
             return ActivityNextBestAction(
                 title: "Choose site or app",
-                detail: "Add sites or apps to the next Focus.",
+                detail: "Choose what to block.",
                 icon: "plus",
                 style: .setup,
                 screen: "apps"
@@ -384,7 +425,9 @@ struct StatsView: View {
         if weeklyBlockedWebsiteCount == 0 {
             return ActivityNextBestAction(
                 title: "Add sites",
-                detail: "Saved sites can work on Mac and iPhone.",
+                detail: BlockerIdentityHonestyPlanner.mayClaimOtherDevice(domains: readyWebsiteDomains)
+                    ? "Saved sites can work on Mac and iPhone."
+                    : "Add sites for Focus.",
                 icon: "safari",
                 style: .setup,
                 screen: "websites"
@@ -443,20 +486,6 @@ struct StatsView: View {
     private var readyWebsiteDomains: [String] {
         websiteSyncManager.domains.sorted()
     }
-
-    #if os(iOS)
-    private var readyApplicationTokens: [ApplicationToken] {
-        Array(blockEnforcementManager.localAppSelection.selection.applicationTokens.prefix(2))
-    }
-
-    private var readyCategoryTokens: [ActivityCategoryToken] {
-        Array(blockEnforcementManager.localAppSelection.selection.categoryTokens.prefix(2))
-    }
-
-    private var readyWebDomainTokens: [WebDomainToken] {
-        Array(blockEnforcementManager.localAppSelection.selection.webDomainTokens.prefix(2))
-    }
-    #endif
 
     private var readyActivityTargetCount: Int {
         readyWebsiteDomains.count + readyLocalAppTargetCount
@@ -579,55 +608,6 @@ struct StatsView: View {
         .buttonStyle(.plain)
     }
 
-    private var crossDeviceReadinessTitle: String {
-        if !supabaseManager.isAuthenticated {
-            return "Sign in once"
-        }
-        if !premiumManager.isPremium {
-            return "Sync Mac and iPhone"
-        }
-        if hasProgressSyncError {
-            return "Activity needs refresh"
-        }
-        if sessionSyncManager.isSyncing {
-            return "Refreshing Activity"
-        }
-        return "Mac and iPhone are synced"
-    }
-
-    private var crossDeviceReadinessDetail: String {
-        if !supabaseManager.isAuthenticated || !premiumManager.isPremium {
-            return "Local sessions count now. Yearly plan keeps Mac and iPhone in one history."
-        }
-        if let error = sessionSyncManager.lastSyncError {
-            return error
-        }
-        if let error = userStatsSyncManager.syncError?.localizedDescription {
-            return error
-        }
-        return "Complete a session on iPhone or Mac and it appears here."
-    }
-
-    private var crossDeviceReadinessIcon: String {
-        if hasProgressSyncError {
-            return ReFocusIconography.Website.syncMismatch
-        }
-        if hasPremiumSyncProgress {
-            return ReFocusIconography.Premium.deviceSync
-        }
-        return ReFocusIconography.Premium.deviceSync
-    }
-
-    private var crossDeviceReadinessColor: Color {
-        if hasProgressSyncError {
-            return DesignSystem.Colors.negative
-        }
-        if hasPremiumSyncProgress {
-            return DesignSystem.Colors.success
-        }
-        return DesignSystem.Colors.textMuted
-    }
-
     private var statsCommandHeader: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             HStack(alignment: .top) {
@@ -648,11 +628,16 @@ struct StatsView: View {
             }
 
             if shouldShowActivityHeaderMetrics {
-                HStack(spacing: DesignSystem.Spacing.sm) {
+                // Calm progress density: one quiet metric row, generous glass cells.
+                HStack(spacing: DesignSystem.Spacing.md) {
                     compactSummaryMetric(value: formatTime(displayTodayFocusTime), label: "today")
                     compactSummaryMetric(value: formatTime(displayWeeklyProgress), label: "this week")
                     compactSummaryMetric(value: "\(displayTotalSessions)", label: "sessions")
+                    if displayCurrentStreak > 0 {
+                        compactSummaryMetric(value: "\(displayCurrentStreak)", label: "streak")
+                    }
                 }
+                .padding(.top, DesignSystem.Spacing.xs)
             }
         }
     }
@@ -662,7 +647,7 @@ struct StatsView: View {
     }
 
     private func compactSummaryMetric(value: String, label: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
             Text(value)
                 .font(.system(size: 18, weight: .semibold, design: .rounded))
                 .foregroundStyle(DesignSystem.Colors.textPrimary)
@@ -674,48 +659,9 @@ struct StatsView: View {
                 .foregroundStyle(DesignSystem.Colors.textMuted)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, DesignSystem.Spacing.sm)
-        .padding(.vertical, 9)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundElevated)
-        }
-    }
-
-    private var crossDeviceReadiness: some View {
-        Group {
-            if hasPremiumSyncProgress && !sessionSyncManager.syncedSessions.isEmpty {
-                crossDeviceSection
-            } else {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                    HStack {
-                        Text("All devices")
-                            .font(DesignSystem.Typography.label)
-                            .foregroundStyle(DesignSystem.Colors.textTertiary)
-                        Spacer()
-                        Image(systemName: crossDeviceReadinessIcon)
-                            .foregroundStyle(crossDeviceReadinessColor)
-                    }
-
-                    Text(crossDeviceReadinessTitle)
-                        .font(DesignSystem.Typography.bodyMedium)
-                        .foregroundStyle(DesignSystem.Colors.textPrimary)
-
-                    Text(crossDeviceReadinessDetail)
-                        .font(DesignSystem.Typography.caption)
-                        .foregroundStyle(DesignSystem.Colors.textSecondary)
-                }
-                .padding(DesignSystem.Spacing.lg)
-                .background {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                        .fill(DesignSystem.Colors.backgroundCard)
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                        .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-                }
-            }
-        }
+        .padding(.horizontal, DesignSystem.Spacing.lg)
+        .padding(.vertical, DesignSystem.Spacing.md)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
     }
 
     // MARK: - Primary Metrics
@@ -779,7 +725,7 @@ struct StatsView: View {
 
     private var activityEmptyWeekCard: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
                 Text("This week")
                     .font(DesignSystem.Typography.label)
                     .foregroundStyle(DesignSystem.Colors.textTertiary)
@@ -794,20 +740,13 @@ struct StatsView: View {
             activityNextBestActionPrimaryButton(activityNextBestAction)
         }
         .padding(DesignSystem.Spacing.lg)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg, elevated: true, shadowRadius: 16)
     }
 
     private var activityEmptyWeekHero: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
             Text(emptyWeekHeroTitle)
-                .font(.system(size: 42, weight: .semibold, design: .rounded))
+                .font(.system(size: 40, weight: .semibold, design: .rounded))
                 .foregroundStyle(DesignSystem.Colors.textPrimary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
@@ -815,7 +754,10 @@ struct StatsView: View {
             Text(emptyWeekHeroSubtitle)
                 .font(DesignSystem.Typography.captionMedium)
                 .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.vertical, DesignSystem.Spacing.xxs)
     }
 
     private var emptyWeekHeroTitle: String {
@@ -835,7 +777,7 @@ struct StatsView: View {
         if hasReadyActivityTargets {
             return "No sessions yet"
         }
-        return "This week"
+        return "Completed focus sessions become your calm record."
     }
 
     private var readyActivityTargetTitle: String {
@@ -887,8 +829,10 @@ struct StatsView: View {
             ], spacing: DesignSystem.Spacing.sm) {
                 protectionProofMetric(
                     kind: .protectedTime,
-                    label: "Protected time",
-                    value: formatTime(weeklyProtectionFocusTime)
+                    label: weeklyTimeHonestyLabel,
+                    value: formatTime(
+                        weeklyProtectionFocusTime > 0 ? weeklyProtectionFocusTime : weeklyFocusedTime
+                    )
                 )
 
                 protectionProofMetric(
@@ -949,93 +893,91 @@ struct StatsView: View {
             }
         }
         .padding(DesignSystem.Spacing.lg)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg, elevated: true, shadowRadius: 16)
     }
 
     private var activityReadyTargetsRow: some View {
         HStack(spacing: DesignSystem.Spacing.sm) {
             activityReadyTargetsIconStack
-                .frame(width: 52, alignment: .leading)
+                .frame(width: 72, height: 28, alignment: .leading)
+                .clipped()
 
-            VStack(alignment: .leading, spacing: 3) {
-                Text(readyActivityTargetTitle)
-                    .font(DesignSystem.Typography.captionMedium)
-                    .foregroundStyle(DesignSystem.Colors.textPrimary)
-                    .lineLimit(1)
-
-                Text(readyActivityTargetSummary)
-                    .font(DesignSystem.Typography.caption)
-                    .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-            }
+            Text(readyActivityTargetSummary)
+                .font(DesignSystem.Typography.bodyMedium)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .lineLimit(1)
 
             Spacer(minLength: 0)
         }
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(readyActivityTargetTitle), \(readyActivityTargetSummary)")
+        .accessibilityLabel(readyActivityTargetSummary)
     }
 
     @ViewBuilder
     private var activityReadyTargetsIconStack: some View {
         #if os(iOS)
-        if blockEnforcementManager.localAppSelection.hasSelections {
-            ReFocusScreenTimeTargetIcon(
-                selection: blockEnforcementManager.localAppSelection.selection,
-                size: 28,
-                tint: DesignSystem.Colors.brand,
-                showsCountBadge: readyLocalAppTargetCount > 1,
-                fallbackSystemName: ReFocusIconography.Setup.localApps
-            )
-        } else if !readyWebsiteDomains.isEmpty {
-            WebsiteFaviconObjectPreview(
-                domains: readyWebsiteDomains,
-                size: 28,
-                style: .bare,
-                showsOverflowCount: false
-            )
-        } else {
-            ReFocusTargetSummaryMark(
-                kind: .blocklist,
-                count: readyActivityTargetCount,
-                size: 28,
-                tint: DesignSystem.Colors.textTertiary
-            )
-            .accessibilityHidden(true)
+        HStack(spacing: -4) {
+            if blockEnforcementManager.localAppSelection.hasSelections {
+                ReFocusScreenTimeTargetIcon(
+                    selection: blockEnforcementManager.localAppSelection.selection,
+                    size: 28,
+                    tint: DesignSystem.Colors.brand,
+                    showsCountBadge: readyLocalAppTargetCount > 1,
+                    fallbackSystemName: ReFocusIconography.Setup.localApps
+                )
+            }
+
+            if !readyWebsiteDomains.isEmpty {
+                WebsiteFaviconObjectPreview(
+                    domains: readyWebsiteDomains,
+                    size: 28,
+                    style: .bare,
+                    showsOverflowCount: false
+                )
+            }
+
+            if !hasReadyActivityTargets {
+                ReFocusTargetSummaryMark(
+                    kind: .blocklist,
+                    count: readyActivityTargetCount,
+                    size: 28,
+                    tint: DesignSystem.Colors.textTertiary
+                )
+                .accessibilityHidden(true)
+            }
         }
         #elseif os(macOS)
-        if !macAppBlocker.blockedApps.isEmpty {
-            MacAppIconStack(
-                apps: macAppBlocker.blockedApps,
-                maxVisible: 2,
-                size: 28,
-                spacing: -8,
-                cornerRadius: 7
-            )
-        } else if !readyWebsiteDomains.isEmpty {
-            WebsiteFaviconStack(
-                domains: readyWebsiteDomains,
-                maxVisible: 2,
-                size: 28,
-                spacing: -8,
-                style: .bare
-            )
-        } else {
-            ReFocusTargetSummaryMark(
-                kind: .blocklist,
-                count: readyActivityTargetCount,
-                size: 28,
-                tint: DesignSystem.Colors.textTertiary
-            )
-            .accessibilityHidden(true)
+        HStack(spacing: -4) {
+            if !macAppBlocker.blockedApps.isEmpty {
+                MacAppIconStack(
+                    apps: macAppBlocker.blockedApps,
+                    maxVisible: 2,
+                    size: 28,
+                    spacing: -8,
+                    cornerRadius: 7
+                )
+            }
+
+            if !readyWebsiteDomains.isEmpty {
+                WebsiteFaviconStack(
+                    domains: readyWebsiteDomains,
+                    maxVisible: 2,
+                    size: 28,
+                    spacing: -8,
+                    style: .bare
+                )
+            }
+
+            if !hasReadyActivityTargets {
+                ReFocusTargetSummaryMark(
+                    kind: .blocklist,
+                    count: readyActivityTargetCount,
+                    size: 28,
+                    tint: DesignSystem.Colors.textTertiary
+                )
+                .accessibilityHidden(true)
+            }
         }
         #else
         ReFocusTargetSummaryMark(
@@ -1047,14 +989,6 @@ struct StatsView: View {
         .accessibilityHidden(true)
         #endif
     }
-
-    #if os(macOS)
-    @ViewBuilder
-    private func activityMacAppIcon(_ app: BlockedMacApp) -> some View {
-        MacAppIcon(app: app, size: 28, cornerRadius: 7)
-    }
-    #endif
-
     private var activitySyncReceiptSourceRow: some View {
         HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
             ActivityProofMark(kind: activitySourceProofKind, size: 28)
@@ -1126,7 +1060,7 @@ struct StatsView: View {
         .foregroundStyle(DesignSystem.Colors.accent)
         .padding(.horizontal, DesignSystem.Spacing.sm)
         .frame(maxWidth: .infinity)
-        .frame(height: 34)
+        .frame(minHeight: 44)
         .background {
             RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
                 .fill(DesignSystem.Colors.accent.opacity(0.10))
@@ -1265,141 +1199,198 @@ struct StatsView: View {
         }
         .padding(DesignSystem.Spacing.sm)
         .frame(minHeight: 58, alignment: .leading)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundElevated)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 
     // MARK: - Weekly Activity
 
     private var weeklyActivity: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+        let stats = displayDailyStats
+        let maxMinutes = max(stats.map { $0.focusMinutes }.max() ?? 60, 60)
+        let selectedStat = selectedDailyStat(from: stats)
+
+        return VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             HStack {
                 Text("This week")
                     .font(DesignSystem.Typography.label)
-                    .foregroundStyle(AppTheme.textMuted)
+                    .foregroundStyle(DesignSystem.Colors.textTertiary)
 
                 Spacer()
 
-                // Streak indicator
                 if displayCurrentStreak > 0 {
-                    HStack(spacing: 4) {
-                        Image(systemName: "flame.fill")
-                            .font(.system(size: 11))
+                    HStack(spacing: 5) {
+                        Image(systemName: "flame")
+                            .font(.system(size: 11, weight: .semibold))
                         Text("\(displayCurrentStreak) day streak")
                             .font(DesignSystem.Typography.captionMedium)
                     }
-                    .foregroundStyle(AppTheme.warning)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .focusGlassCard(cornerRadius: DesignSystem.Radius.full)
                 }
             }
-
-            let stats = displayDailyStats
-            let maxMinutes = max(stats.map { $0.focusMinutes }.max() ?? 60, 60)
 
             HStack(alignment: .bottom, spacing: DesignSystem.Spacing.xs) {
-                ForEach(stats) { stat in
-                    VStack(spacing: DesignSystem.Spacing.xs) {
-                        // Value
-                        Text("\(stat.focusMinutes)")
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .foregroundStyle(stat.isToday ? AppTheme.textPrimary : AppTheme.textMuted)
-
-                        // Bar - simple, clean
-                        RoundedRectangle(cornerRadius: 3)
-                            .fill(stat.isToday ? DesignSystem.Colors.accent : DesignSystem.Colors.accent.opacity(0.3))
-                            .frame(height: max(6, CGFloat(stat.focusMinutes) / CGFloat(maxMinutes) * 70))
-
-                        // Day
-                        Text(stat.dayName)
-                            .font(.system(size: 10, weight: stat.isToday ? .semibold : .regular))
-                            .foregroundStyle(stat.isToday ? AppTheme.textPrimary : AppTheme.textMuted)
-                    }
-                    .frame(maxWidth: .infinity)
+                ForEach(stats, id: \.date) { stat in
+                    weeklyActivityDayColumn(
+                        stat: stat,
+                        maxMinutes: maxMinutes,
+                        isSelected: isSelectedWeekDay(stat.date)
+                    )
                 }
             }
-            .padding(DesignSystem.Spacing.md)
-            .frame(height: 120)
-            .background {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(AppTheme.cardBackground)
+            .padding(.horizontal, DesignSystem.Spacing.md)
+            .padding(.vertical, DesignSystem.Spacing.lg)
+            .frame(minHeight: 148)
+            .focusGlassCard(
+                cornerRadius: DesignSystem.Radius.lg,
+                elevated: true,
+                shadowRadius: 16
+            )
+
+            if let selectedStat {
+                weeklyActivityDayDetail(stat: selectedStat)
+            }
+        }
+        .onAppear {
+            if selectedWeekDay == nil {
+                selectedWeekDay = defaultSelectedWeekDay(from: stats)
             }
         }
     }
 
-    // MARK: - Cross-Device Section
+    private func weeklyActivityDayColumn(stat: DailyStat, maxMinutes: Int, isSelected: Bool) -> some View {
+        let barHeight = max(8, CGFloat(stat.focusMinutes) / CGFloat(maxMinutes) * 78)
+        let hasFocus = stat.focusMinutes > 0
 
-    private var crossDeviceSection: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            HStack {
-                Text("All devices")
-                    .font(DesignSystem.Typography.label)
-                    .foregroundStyle(DesignSystem.Colors.textTertiary)
-
-                Spacer()
-
-                if sessionSyncManager.isSyncing {
-                    ProgressView()
-                        .controlSize(.small)
-                } else {
-                    Button {
-                        Task {
-                            await refreshProgressData()
-                        }
-                    } label: {
-                        Image(systemName: "arrow.clockwise")
-                            .font(.system(size: 12))
-                            .foregroundStyle(DesignSystem.Colors.textTertiary)
-                    }
-                    .buttonStyle(.plain)
-                }
+        return Button {
+            let update = {
+                selectedWeekDay = Calendar.current.startOfDay(for: stat.date)
             }
-
-            // Device breakdown
-            let deviceStats = sessionSyncManager.focusTimeByDevice()
-
-            if deviceStats.isEmpty {
-                Text("Sessions from Mac and iPhone will appear here.")
-                    .font(DesignSystem.Typography.caption)
-                    .foregroundStyle(DesignSystem.Colors.textTertiary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(DesignSystem.Spacing.lg)
-                    .background {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                            .fill(DesignSystem.Colors.backgroundCard)
-                    }
+            if reduceMotion {
+                update()
             } else {
-                VStack(spacing: DesignSystem.Spacing.sm) {
-                    ForEach(Array(deviceStats.keys.sorted()), id: \.self) { deviceId in
-                        if let time = deviceStats[deviceId] {
-                            DeviceStatsRow(
-                                deviceId: deviceId,
-                                focusTime: time,
-                                isCurrentDevice: deviceId == DeviceInfo.currentDeviceId
-                            )
-                        }
-                    }
-
-                    // Total across all devices
-                    HStack {
-                        Text("Total")
-                            .font(DesignSystem.Typography.bodyMedium)
-                            .foregroundStyle(DesignSystem.Colors.textPrimary)
-
-                        Spacer()
-
-                        Text(formatTime(sessionSyncManager.totalFocusTime))
-                            .font(.system(size: 15, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(DesignSystem.Colors.accent)
-                    }
-                    .padding(DesignSystem.Spacing.md)
-                    .background {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                            .fill(DesignSystem.Colors.accent.opacity(0.1))
-                    }
+                withAnimation(DesignSystem.Animation.quick) {
+                    update()
                 }
             }
+        } label: {
+            VStack(spacing: DesignSystem.Spacing.xs) {
+                Text(hasFocus ? "\(stat.focusMinutes)" : "—")
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
+                    .foregroundStyle(isSelected ? DesignSystem.Colors.textPrimary : DesignSystem.Colors.textMuted)
+                    .monospacedDigit()
+
+                ZStack(alignment: .bottom) {
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(DesignSystem.Colors.backgroundElevated.opacity(isSelected ? 0.92 : 0.72))
+                        .frame(height: 78)
+
+                    RoundedRectangle(cornerRadius: 5, style: .continuous)
+                        .fill(
+                            isSelected
+                                ? DesignSystem.Colors.accent
+                                : DesignSystem.Colors.accent.opacity(hasFocus ? 0.42 : 0.16)
+                        )
+                        .frame(height: barHeight)
+                }
+                .frame(width: isSelected ? 22 : 18)
+                .animation(
+                    ReFocusMotion.animation(DesignSystem.Animation.quick, reduceMotion: reduceMotion),
+                    value: isSelected
+                )
+
+                Text(stat.dayName)
+                    .font(.system(size: 10, weight: isSelected ? .semibold : .medium, design: .rounded))
+                    .foregroundStyle(isSelected ? DesignSystem.Colors.textPrimary : DesignSystem.Colors.textMuted)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 2)
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(stat.dayName), \(stat.focusMinutes) minutes")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
+    private func weeklyActivityDayDetail(stat: DailyStat) -> some View {
+        let hasFocus = stat.focusMinutes > 0
+
+        return VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
+            Text(dayDetailTitle(for: stat))
+                .font(DesignSystem.Typography.label)
+                .foregroundStyle(DesignSystem.Colors.textTertiary)
+
+            Text(hasFocus ? formatTime(TimeInterval(stat.focusMinutes * 60)) : "No sessions yet")
+                .font(.system(size: 28, weight: .semibold, design: .rounded))
+                .foregroundStyle(DesignSystem.Colors.textPrimary)
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.78)
+
+            Text(dayDetailSubtitle(for: stat))
+                .font(DesignSystem.Typography.captionMedium)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DesignSystem.Spacing.lg)
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.lg,
+            selected: true
+        )
+        .animation(
+            ReFocusMotion.animation(DesignSystem.Animation.quick, reduceMotion: reduceMotion),
+            value: selectedWeekDay
+        )
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(dayDetailTitle(for: stat)), \(hasFocus ? formatTime(TimeInterval(stat.focusMinutes * 60)) : "No sessions yet"), \(dayDetailSubtitle(for: stat))")
+    }
+
+    private func dayDetailTitle(for stat: DailyStat) -> String {
+        if stat.isToday {
+            return "Today"
+        }
+
+        let formatter = DateFormatter()
+        formatter.dateFormat = "EEEE"
+        return formatter.string(from: stat.date)
+    }
+
+    private func dayDetailSubtitle(for stat: DailyStat) -> String {
+        if stat.sessionsTotal == 0 {
+            return "Sessions appear here."
+        }
+        if stat.sessionsCompleted == stat.sessionsTotal {
+            return "\(stat.sessionsTotal) session\(stat.sessionsTotal == 1 ? "" : "s") completed"
+        }
+        return "\(stat.sessionsCompleted) of \(stat.sessionsTotal) completed"
+    }
+
+    private func selectedDailyStat(from stats: [DailyStat]) -> DailyStat? {
+        if let selectedWeekDay,
+           let match = stats.first(where: { Calendar.current.isDate($0.date, inSameDayAs: selectedWeekDay) }) {
+            return match
+        }
+        return stats.first(where: \.isToday) ?? stats.last
+    }
+
+    private func defaultSelectedWeekDay(from stats: [DailyStat]) -> Date? {
+        if let today = stats.first(where: \.isToday) {
+            return Calendar.current.startOfDay(for: today.date)
+        }
+        if let focused = stats.last(where: { $0.focusMinutes > 0 }) {
+            return Calendar.current.startOfDay(for: focused.date)
+        }
+        return stats.last.map { Calendar.current.startOfDay(for: $0.date) }
+    }
+
+    private func isSelectedWeekDay(_ date: Date) -> Bool {
+        let selected = selectedWeekDay ?? defaultSelectedWeekDay(from: displayDailyStats)
+        guard let selected else { return false }
+        return Calendar.current.isDate(date, inSameDayAs: selected)
     }
 
     // MARK: - Device Usage Section
@@ -1468,12 +1459,11 @@ struct StatsView: View {
             if displaySessions.isEmpty {
                 emptySessionState
             } else {
-                VStack(spacing: 1) {
+                VStack(spacing: DesignSystem.Spacing.sm) {
                     ForEach(recentDisplaySessions) { session in
                         SessionLogRow(session: session)
                     }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.md))
             }
         }
     }
@@ -1490,10 +1480,7 @@ struct StatsView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(DesignSystem.Spacing.xl)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
     }
 
     // MARK: - Session Review History
@@ -1562,71 +1549,50 @@ struct StatsView: View {
             }
         }
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
     }
 
     // MARK: - Consistency Record
 
-	    private var consistencyRecord: some View {
-	        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+    private var consistencyRecord: some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             Text("Streaks")
                 .font(DesignSystem.Typography.label)
-                .foregroundStyle(AppTheme.textMuted)
+                .foregroundStyle(DesignSystem.Colors.textTertiary)
 
-            HStack(spacing: DesignSystem.Spacing.md) {
-                // Current
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
-                    Text("Current")
-                        .font(DesignSystem.Typography.caption)
-                        .foregroundStyle(AppTheme.textSecondary)
-
-	                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-	                        Text("\(displayCurrentStreak)")
-	                            .font(.system(size: 28, weight: .bold, design: .rounded))
-	                            .foregroundStyle(AppTheme.textPrimary)
-
-                        Text("days")
-                            .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(AppTheme.textSecondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Rectangle()
-                    .fill(AppTheme.border)
-                    .frame(width: 1, height: 40)
-
-                // Best
-                VStack(alignment: .trailing, spacing: DesignSystem.Spacing.xxs) {
-                    Text("Best")
-                        .font(DesignSystem.Typography.caption)
-                        .foregroundStyle(AppTheme.textSecondary)
-
-	                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-	                        Text("\(displayLongestStreak)")
-	                            .font(.system(size: 28, weight: .bold, design: .rounded))
-	                            .foregroundStyle(AppTheme.textPrimary)
-
-                        Text("days")
-                            .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(AppTheme.textSecondary)
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .trailing)
-            }
-            .padding(DesignSystem.Spacing.lg)
-            .background {
-                RoundedRectangle(cornerRadius: 12)
-                    .fill(AppTheme.cardBackground)
+            HStack(spacing: DesignSystem.Spacing.sm) {
+                streakRecordCard(title: "Current", value: displayCurrentStreak)
+                streakRecordCard(title: "Best", value: displayLongestStreak)
             }
         }
+    }
+
+    private func streakRecordCard(title: String, value: Int) -> some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
+            HStack(spacing: 6) {
+                Image(systemName: "flame")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+
+                Text(title)
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text("\(value)")
+                    .font(.system(size: 28, weight: .semibold, design: .rounded))
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+                    .monospacedDigit()
+
+                Text("days")
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(DesignSystem.Spacing.lg)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.lg)
     }
 
     // MARK: - Helpers
@@ -1772,27 +1738,27 @@ struct MetricCell: View {
             Text(value)
                 .font(DesignSystem.Typography.metricSmall)
                 .foregroundStyle(DesignSystem.Colors.textPrimary)
+                .monospacedDigit()
 
             if let sublabel = sublabel {
                 Text(sublabel)
-                    .font(.system(size: 10))
+                    .font(.system(size: 10, weight: .medium, design: .rounded))
                     .foregroundStyle(DesignSystem.Colors.textMuted)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 }
 
 // MARK: - Session Log Row
 
 struct SessionLogRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: FocusSession
 
+    @ObservedObject private var sessionReviewManager = SessionReviewManager.shared
     @State private var isExpanded = false
     @State private var runtimeProofReceiptCopiedAt: Date?
 
@@ -1822,8 +1788,12 @@ struct SessionLogRow: View {
     var body: some View {
         VStack(spacing: 0) {
             Button {
-                withAnimation(DesignSystem.Animation.quick) {
+                if reduceMotion {
                     isExpanded.toggle()
+                } else {
+                    withAnimation(DesignSystem.Animation.quick) {
+                        isExpanded.toggle()
+                    }
                 }
             } label: {
                 HStack(spacing: DesignSystem.Spacing.md) {
@@ -1859,75 +1829,209 @@ struct SessionLogRow: View {
                     }
 
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(DesignSystem.Colors.textMuted)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                        .animation(
+                            ReFocusMotion.animation(DesignSystem.Animation.quick, reduceMotion: reduceMotion),
+                            value: isExpanded
+                        )
                 }
                 .padding(DesignSystem.Spacing.md)
-                .background(DesignSystem.Colors.backgroundCard)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(sessionHistoryAccessibilityLabel)
+            .accessibilityHint(isExpanded ? "Collapse session record" : "Expand session record")
+            .accessibilityAddTraits(isExpanded ? .isSelected : [])
 
-            // Expanded details
             if isExpanded {
                 VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                    // Mode name
-                    if let modeName = session.modeName {
-                        DetailRow(label: "Mode", value: modeName)
-                    }
+                    Divider()
+                        .overlay(DesignSystem.Colors.border.opacity(0.45))
+                        .padding(.horizontal, DesignSystem.Spacing.md)
 
-                    // Blocked counts
-                    HStack(spacing: DesignSystem.Spacing.lg) {
-                        DetailRow(label: "Apps", value: "\(session.blockedAppCount)")
-                        DetailRow(label: "Sites", value: "\(session.blockedWebsiteCount)")
-                    }
+                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+                        sessionHistoryRecordSection
 
-                    // Websites
-                    if !session.blockedWebsites.isEmpty {
-                        VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
-                            Text("Blocked sites")
-                                .font(DesignSystem.Typography.label)
-                                .foregroundStyle(DesignSystem.Colors.textMuted)
+                        if let modeName = session.modeName {
+                            DetailRow(label: "Mode", value: modeName)
+                        }
 
-                            FlowLayout(spacing: 6) {
-                                ForEach(session.blockedWebsites.prefix(6), id: \.self) { domain in
-                                    HStack(spacing: 5) {
-                                        WebsiteFavicon(domain: domain, size: 18, style: .compact)
+                        HStack(spacing: DesignSystem.Spacing.lg) {
+                            DetailRow(label: "Apps", value: "\(session.blockedAppCount)")
+                            DetailRow(label: "Sites", value: "\(session.blockedWebsiteCount)")
+                        }
 
-                                        Text(domain)
-                                            .font(.system(size: 11, weight: .medium))
-                                            .foregroundStyle(DesignSystem.Colors.textSecondary)
-                                            .lineLimit(1)
-                                            .truncationMode(.middle)
+                        if !session.blockedWebsites.isEmpty {
+                            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
+                                Text(
+                                    SessionProtectionHonestyPlanner.countsAsProtected(
+                                        SessionProtectionHonestyPlanner.SessionInput(session)
+                                    )
+                                        ? "Protected sites"
+                                        : "Selected sites"
+                                )
+                                    .font(DesignSystem.Typography.label)
+                                    .foregroundStyle(DesignSystem.Colors.textMuted)
+
+                                FlowLayout(spacing: 6) {
+                                    ForEach(session.blockedWebsites.prefix(6), id: \.self) { domain in
+                                        HStack(spacing: 5) {
+                                            WebsiteFavicon(domain: domain, size: 18, style: .compact)
+
+                                            Text(domain)
+                                                .font(.system(size: 11, weight: .medium))
+                                                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                                                .lineLimit(1)
+                                                .truncationMode(.middle)
+                                        }
+                                        .padding(.horizontal, 8)
+                                        .padding(.vertical, 5)
+                                        .background {
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .fill(DesignSystem.Colors.backgroundElevated)
+                                        }
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                                .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
+                                        }
                                     }
-                                    .padding(.horizontal, 8)
-                                    .padding(.vertical, 5)
-                                    .background {
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .fill(DesignSystem.Colors.backgroundElevated)
+                                    if session.blockedWebsites.count > 6 {
+                                        Text("+\(session.blockedWebsites.count - 6)")
+                                            .font(.system(size: 11))
+                                            .foregroundStyle(DesignSystem.Colors.textMuted)
                                     }
-                                    .overlay {
-                                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                            .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
-                                    }
-                                }
-                                if session.blockedWebsites.count > 6 {
-                                    Text("+\(session.blockedWebsites.count - 6)")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(DesignSystem.Colors.textMuted)
                                 }
                             }
                         }
+
+                        if let linkedReview = sessionReviewManager.review(forSessionId: session.id) {
+                            sessionWorthItRecordSection(review: linkedReview)
+                        }
+
+                        if isRuntimeProofTestSession {
+                            runtimeProofHistoryReceiptSection
+                        }
+                    }
+                    .padding(.horizontal, DesignSystem.Spacing.md)
+                    .padding(.bottom, DesignSystem.Spacing.md)
+                }
+            }
+        }
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.lg,
+            selected: isExpanded
+        )
+        .animation(
+            ReFocusMotion.animation(DesignSystem.Animation.quick, reduceMotion: reduceMotion),
+            value: isExpanded
+        )
+    }
+
+    private var sessionHistoryAccessibilityLabel: String {
+        let status = session.wasCompleted ? "Complete" : "Stopped"
+        return "\(sessionHistoryTitle), \(session.formattedDuration), \(status)"
+    }
+
+    private var sessionHistoryRecordSection: some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            DetailRow(label: "Session window", value: sessionHistoryWindowText)
+            DetailRow(label: "Duration", value: sessionDurationDetailText)
+            DetailRow(label: "Device", value: sessionDeviceScopeText)
+
+            if session.isHardMode {
+                DetailRow(label: "Protection", value: "Strict mode")
+            }
+        }
+    }
+
+    private func sessionWorthItRecordSection(review: SessionReview) -> some View {
+        let trimmedWork = review.whatWorkedOn.trimmingCharacters(in: .whitespacesAndNewlines)
+        let workSummary = trimmedWork.isEmpty ? "Focus block recorded" : trimmedWork
+        let ratingTint: Color = {
+            switch review.worthItRating {
+            case 4...5:
+                return DesignSystem.Colors.success
+            case 3:
+                return DesignSystem.Colors.warning
+            default:
+                return DesignSystem.Colors.textMuted
+            }
+        }()
+
+        return VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            HStack(alignment: .center, spacing: DesignSystem.Spacing.sm) {
+                Image(systemName: "text.badge.checkmark")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(ratingTint)
+                    .frame(width: 28, height: 28)
+                    .background {
+                        RoundedRectangle(cornerRadius: 8)
+                            .fill(ratingTint.opacity(0.12))
                     }
 
-                    if isRuntimeProofTestSession {
-                        runtimeProofHistoryReceiptSection
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Worth-it record")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                    Text(review.ratingDescription)
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textTertiary)
+                }
+
+                Spacer(minLength: DesignSystem.Spacing.xs)
+
+                Text("\(review.worthItRating)/5")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(ratingTint)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background {
+                        Capsule()
+                            .fill(ratingTint.opacity(0.12))
+                    }
+            }
+
+            Text(workSummary)
+                .font(DesignSystem.Typography.bodyMedium)
+                .foregroundStyle(DesignSystem.Colors.textPrimary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !review.tags.isEmpty {
+                FlowLayout(spacing: 6) {
+                    ForEach(review.tags, id: \.self) { tag in
+                        Text(tag)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
+                            .lineLimit(1)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 4)
+                            .background {
+                                RoundedRectangle(cornerRadius: 5)
+                                    .fill(DesignSystem.Colors.backgroundElevated)
+                            }
                     }
                 }
-                .padding(DesignSystem.Spacing.md)
-                .padding(.top, 0)
-                .background(DesignSystem.Colors.backgroundCard)
             }
+
+            if let notes = review.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
+                Text(notes)
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .padding(DesignSystem.Spacing.sm)
+        .background {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+                .fill(DesignSystem.Colors.backgroundElevated)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
+                .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
         }
     }
 
@@ -1950,6 +2054,30 @@ struct SessionLogRow: View {
             pieces.append("\(session.blockedWebsiteCount) site\(session.blockedWebsiteCount == 1 ? "" : "s")")
         }
         return pieces.isEmpty ? "No blockers recorded" : pieces.joined(separator: ", ")
+    }
+
+    private var sessionHistoryWindowText: String {
+        let start = receiptTimestampFormatter.string(from: session.startTime)
+        let endDate = session.endTime ?? session.startTime.addingTimeInterval(session.duration)
+        let end = receiptTimestampFormatter.string(from: endDate)
+        return "\(start) to \(end)"
+    }
+
+    private var sessionDurationDetailText: String {
+        let actual = session.formattedDuration
+        let planned = formatDuration(TimeInterval(session.plannedDurationSeconds))
+        if session.actualDurationSeconds != nil {
+            return "\(actual) of \(planned) planned"
+        }
+        return "\(actual) recorded"
+    }
+
+    private var sessionDeviceScopeText: String {
+        let deviceId = session.deviceId.trimmingCharacters(in: .whitespacesAndNewlines)
+        if deviceId.isEmpty || deviceId == "local" || deviceId == "unknown-device" {
+            return "Saved on this \(sessionHistoryDeviceName)."
+        }
+        return "Saved from another device."
     }
 
     private var protectedWebsiteDomains: [String] {
@@ -2324,7 +2452,10 @@ struct DetailRow: View {
 // MARK: - Session Review History Row
 
 struct SessionReviewHistoryRow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let review: SessionReview
+
+    @State private var isExpanded = false
 
     private var dateText: String {
         let formatter = DateFormatter()
@@ -2350,97 +2481,149 @@ struct SessionReviewHistoryRow: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
-                Image(systemName: review.wasProductive ? "checkmark.seal.fill" : "text.badge.checkmark")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(ratingTint)
-                    .frame(width: 28, height: 28)
-                    .background {
-                        RoundedRectangle(cornerRadius: 8)
-                            .fill(ratingTint.opacity(0.12))
+        VStack(spacing: 0) {
+            Button {
+                if reduceMotion {
+                    isExpanded.toggle()
+                } else {
+                    withAnimation(DesignSystem.Animation.quick) {
+                        isExpanded.toggle()
                     }
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(workSummary)
-                        .font(DesignSystem.Typography.bodyMedium)
-                        .foregroundStyle(DesignSystem.Colors.textPrimary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    HStack(spacing: 6) {
-                        Text(review.ratingDescription)
-                            .font(.system(size: 11, weight: .semibold))
+                }
+            } label: {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+                    HStack(alignment: .top, spacing: DesignSystem.Spacing.sm) {
+                        Image(systemName: review.wasProductive ? "checkmark.seal.fill" : "text.badge.checkmark")
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(ratingTint)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.72)
+                            .frame(width: 28, height: 28)
+                            .background {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(ratingTint.opacity(0.12))
+                            }
 
-                        Text(dateText)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(workSummary)
+                                .font(DesignSystem.Typography.bodyMedium)
+                                .foregroundStyle(DesignSystem.Colors.textPrimary)
+                                .lineLimit(isExpanded ? nil : 2)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            HStack(spacing: 6) {
+                                Text(review.ratingDescription)
+                                    .font(.system(size: 11, weight: .semibold))
+                                    .foregroundStyle(ratingTint)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.72)
+
+                                Text(dateText)
+                                    .font(DesignSystem.Typography.caption)
+                                    .foregroundStyle(DesignSystem.Colors.textTertiary)
+                                    .lineLimit(1)
+                            }
+                        }
+
+                        Spacer(minLength: DesignSystem.Spacing.xs)
+
+                        HStack(spacing: 6) {
+                            Text("\(review.worthItRating)/5")
+                                .font(.system(size: 12, weight: .bold, design: .rounded))
+                                .foregroundStyle(ratingTint)
+                                .padding(.horizontal, 8)
+                                .padding(.vertical, 5)
+                                .background {
+                                    Capsule()
+                                        .fill(ratingTint.opacity(0.12))
+                                }
+
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(DesignSystem.Colors.textMuted)
+                                .rotationEffect(.degrees(isExpanded ? 90 : 0))
+                                .animation(
+                                    ReFocusMotion.animation(DesignSystem.Animation.quick, reduceMotion: reduceMotion),
+                                    value: isExpanded
+                                )
+                        }
+                    }
+
+                    if !isExpanded, !review.tags.isEmpty {
+                        FlowLayout(spacing: 6) {
+                            ForEach(Array(review.tags.prefix(3)), id: \.self) { tag in
+                                sessionReviewTagChip(tag)
+                            }
+
+                            if review.tags.count > 3 {
+                                sessionReviewTagChip("+\(review.tags.count - 3)")
+                            }
+                        }
+                    }
+
+                    if !isExpanded, let notes = review.notes, !notes.isEmpty {
+                        Text(notes)
                             .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(DesignSystem.Colors.textTertiary)
-                            .lineLimit(1)
-                    }
-                }
-
-                Spacer(minLength: DesignSystem.Spacing.xs)
-
-                Text("\(review.worthItRating)/5")
-                    .font(.system(size: 12, weight: .bold, design: .rounded))
-                    .foregroundStyle(ratingTint)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background {
-                        Capsule()
-                            .fill(ratingTint.opacity(0.12))
-                    }
-            }
-
-            if !review.tags.isEmpty {
-                FlowLayout(spacing: 6) {
-                    ForEach(Array(review.tags.prefix(3)), id: \.self) { tag in
-                        Text(tag)
-                            .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(DesignSystem.Colors.textSecondary)
-                            .lineLimit(1)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
-                            .background {
-                                RoundedRectangle(cornerRadius: 5)
-                                    .fill(DesignSystem.Colors.backgroundElevated)
-                            }
-                    }
-
-                    if review.tags.count > 3 {
-                        Text("+\(review.tags.count - 3)")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(DesignSystem.Colors.textMuted)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
-                            .background {
-                                RoundedRectangle(cornerRadius: 5)
-                                    .fill(DesignSystem.Colors.backgroundElevated)
-                            }
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                 }
+                .padding(DesignSystem.Spacing.md)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("\(workSummary), \(review.ratingDescription), \(dateText)")
+            .accessibilityHint(isExpanded ? "Collapse worth-it record" : "Expand worth-it record")
+            .accessibilityAddTraits(isExpanded ? .isSelected : [])
 
-            if let notes = review.notes, !notes.isEmpty {
-                Text(notes)
-                    .font(DesignSystem.Typography.caption)
-                    .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
+            if isExpanded {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+                    Divider()
+                        .overlay(DesignSystem.Colors.border.opacity(0.45))
+                        .padding(.horizontal, DesignSystem.Spacing.md)
+
+                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+                        if !review.tags.isEmpty {
+                            FlowLayout(spacing: 6) {
+                                ForEach(review.tags, id: \.self) { tag in
+                                    sessionReviewTagChip(tag)
+                                }
+                            }
+                        }
+
+                        if let notes = review.notes?.trimmingCharacters(in: .whitespacesAndNewlines), !notes.isEmpty {
+                            Text(notes)
+                                .font(DesignSystem.Typography.caption)
+                                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .padding(.horizontal, DesignSystem.Spacing.md)
+                    .padding(.bottom, DesignSystem.Spacing.md)
+                }
             }
         }
-        .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.lg,
+            selected: isExpanded
+        )
+        .animation(
+            ReFocusMotion.animation(DesignSystem.Animation.quick, reduceMotion: reduceMotion),
+            value: isExpanded
+        )
+    }
+
+    private func sessionReviewTagChip(_ tag: String) -> some View {
+        Text(tag)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(DesignSystem.Colors.textSecondary)
+            .lineLimit(1)
+            .padding(.horizontal, 7)
+            .padding(.vertical, 4)
+            .background {
+                RoundedRectangle(cornerRadius: 5)
+                    .fill(DesignSystem.Colors.backgroundElevated)
+            }
     }
 }
 
@@ -2728,85 +2911,6 @@ private struct ActivityProofMark: View {
             return DesignSystem.Colors.accentMuted
         case .repair:
             return DesignSystem.Colors.warning
-        }
-    }
-}
-
-// MARK: - Device Stats Row
-
-struct DeviceStatsRow: View {
-    let deviceId: String
-    let focusTime: TimeInterval
-    let isCurrentDevice: Bool
-
-    private var deviceIcon: String {
-        // Try to determine device type from ID
-        if deviceId.lowercased().contains("mac") {
-            return "laptopcomputer"
-        } else if deviceId.lowercased().contains("ipad") {
-            return "ipad"
-        } else {
-            return "iphone"
-        }
-    }
-
-    private var deviceLabel: String {
-        if isCurrentDevice {
-            #if os(macOS)
-            return "Mac"
-            #elseif os(iOS)
-            return "iPhone"
-            #else
-            return "Mac or iPhone"
-            #endif
-        }
-        // Shorten the UUID for display
-        let shortId = String(deviceId.prefix(8))
-        return "Device \(shortId)"
-    }
-
-    private func formatTime(_ seconds: TimeInterval) -> String {
-        let hours = Int(seconds) / 3600
-        let minutes = (Int(seconds) % 3600) / 60
-
-        if hours > 0 {
-            return "\(hours)h \(minutes)m"
-        }
-        return "\(minutes)m"
-    }
-
-    var body: some View {
-        HStack(spacing: DesignSystem.Spacing.md) {
-            // Device icon
-            Image(systemName: deviceIcon)
-                .font(.system(size: 16))
-                .foregroundStyle(isCurrentDevice ? DesignSystem.Colors.accent : DesignSystem.Colors.textSecondary)
-                .frame(width: 24)
-
-            // Device name
-            VStack(alignment: .leading, spacing: 2) {
-                Text(deviceLabel)
-                    .font(DesignSystem.Typography.bodyMedium)
-                    .foregroundStyle(DesignSystem.Colors.textPrimary)
-
-                if isCurrentDevice {
-                    Text("Current")
-                        .font(.system(size: 10))
-                        .foregroundStyle(DesignSystem.Colors.accent)
-                }
-            }
-
-            Spacer()
-
-            // Focus time
-            Text(formatTime(focusTime))
-                .font(.system(size: 14, weight: .medium, design: .monospaced))
-                .foregroundStyle(DesignSystem.Colors.textSecondary)
-        }
-        .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
         }
     }
 }

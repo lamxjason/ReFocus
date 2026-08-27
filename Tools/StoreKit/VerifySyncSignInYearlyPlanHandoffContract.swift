@@ -74,8 +74,6 @@ do {
     let thisDeviceStatus = try section(syncSignIn, from: "private var linkedThisDeviceStatus: String", to: "private var linkedThisDeviceTone: ReFocusLinkMark.Tone")
     let otherDeviceDetail = try section(syncSignIn, from: "private var linkedOtherDeviceDetail: String", to: "private var linkedOtherDeviceStatus: String")
     let otherDeviceStatus = try section(syncSignIn, from: "private var linkedOtherDeviceStatus: String", to: "private var premiumSetupHasProblem: Bool")
-    let primaryTitle = try section(syncSignIn, from: "private var primarySyncActionTitle: String", to: "private var currentDeviceName: String")
-
     try requireContains(headerTitle, #"return "Saved sites""#, "Unpaid Sync Sign-In must lead with the saved-sites object, not repeated setup language.")
     try requireContains(premiumPanel, #"Text("$99/year. Sites on Mac and iPhone.")"#, "The yearly-plan row must carry the plain annual-plan device value once.")
     try requireContains(headerSubtitle, #"return "$99/year. Add sites once.""#, "Unpaid Sync Sign-In must use Calm-style short annual value copy.")
@@ -104,10 +102,11 @@ do {
         #"Upgrade for Mac and iPhone."#,
         #"return "Premium""#
     ] {
-        try requireNotContains(premiumPanel + thisDeviceDetail + thisDeviceStatus + otherDeviceDetail + otherDeviceStatus + primaryTitle, forbidden, "Unpaid sync handoff must not use generic upgrade/premium setup wording.")
+        try requireNotContains(premiumPanel + thisDeviceDetail + thisDeviceStatus + otherDeviceDetail + otherDeviceStatus, forbidden, "Unpaid sync handoff must not use generic upgrade/premium setup wording.")
     }
 
-    try requireContains(primaryTitle, #"return "See yearly plan""#, "The unpaid primary action title must match the paywall-opening action.")
+    try requireNotContains(syncSignIn, "primarySyncActionTitle", "Leftover unused primarySyncActionTitle stays deleted. Live unpaid action stays See yearly plan on premiumRequiredPanel.")
+    try requireContains(premiumPanel, #"Text("See yearly plan")"#, "The unpaid primary action must match the paywall-opening action.")
     try requireContains(thisDeviceDetail, #"return "Included in yearly plan.""#, "Current-device row should explain plan inclusion without technical setup wording.")
     try requireContains(otherDeviceDetail, #"return "Included in yearly plan.""#, "Other-device row should explain plan inclusion without technical setup wording.")
     try requireContains(thisDeviceStatus, #"return "Yearly""#, "Unpaid current-device status should use plan language instead of Premium.")
@@ -148,6 +147,9 @@ do {
             try requireNotContains(current, forbidden, "\(path) current yearly-plan handoff section must stay limited to Opal and Calm.")
         }
     }
+
+    let design = try source("DESIGN.md")
+    try requireContains(design, "Leftover unused `primarySyncActionTitle` stays deleted", "DESIGN.md must lock leftover unused primarySyncActionTitle stays deleted.")
 
     try requireContains(physicalQA, "does **not** prove", "Physical QA must keep real blocking, purchase, and live sync proof separate.")
 

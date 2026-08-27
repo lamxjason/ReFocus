@@ -56,8 +56,8 @@ do {
 
     let startBody = try section(
         enforcement,
-        from: "func startEnforcement()",
-        to: "func stopEnforcement()"
+        from: "func activate(for session: SharedTimerState)",
+        to: "func refresh(for session: SharedTimerState)"
     )
     let accountabilityBody = try section(
         enforcement,
@@ -66,43 +66,28 @@ do {
     )
     let scheduleBody = try section(
         enforcement,
-        from: "func activateSchedule(_ schedule: FocusSchedule)",
+        from: "func activateSchedules(_ schedules: [FocusSchedule])",
         to: "func deactivateSchedule()"
     )
 
     try require(
-        !startBody.contains("isEnforcing = true\n        enforcementError = nil\n\n        #if os(iOS)"),
-        "startEnforcement must not mark the whole session enforcing before macOS website blocking has actually been accepted."
+        !startBody.contains("isEnforcing = true\n        enforcementError = nil"),
+        "Live session start must not mark the whole session enforcing before macOS website blocking has actually been accepted. Leftover unused startEnforcement stays deleted."
     )
     try requireContains(
         startBody,
-        "let requestedWebsiteDomains = websiteSyncManager.domains.union(activeTimerWebsiteDomains).union(activeScheduleWebsiteDomains)",
-        "macOS start must compute requested website domains before the session-gated activeWebsiteDomains guard can hide them."
+        "let domains = compiledWebsiteDomains",
+        "macOS session start must compile requested website domains before enabling the Network Filter."
     )
     try requireContains(
         startBody,
-        "let didEnableWebsites = await networkExtensionManager.enableFilterAndWait(domains: requestedWebsiteDomains, blockingIsActive: true)",
-        "macOS start must wait for the Network Filter result before treating website blocking as active."
+        "await networkExtensionManager.enableFilterAndWait(\n                domains: domains,\n                blockingIsActive: true",
+        "macOS session start must wait for the Network Filter result before treating website blocking as active."
     )
     try requireContains(
         startBody,
-        "let shouldKeepEnforcing = didEnableWebsites || hasMacAppTargets",
-        "macOS start must only remain enforcing when websites were accepted or local app blocking has real targets."
-    )
-    try requireContains(
-        startBody,
-        "isEnforcing = shouldKeepEnforcing",
-        "macOS start must derive the visible enforcing state from accepted blockers, not intent."
-    )
-    try requireContains(
-        startBody,
-        "enforcementError = networkExtensionManager.error",
-        "macOS start must surface the filter error when website activation fails."
-    )
-    try requireContains(
-        startBody,
-        "networkExtensionManager.disableFilter()",
-        "macOS start must clear active website policy when filter activation fails and no local app blocking remains."
+        "isEnforcing = [appOutcome.state, websiteOutcome.state].contains {",
+        "macOS session start must derive the visible enforcing state from accepted layer outcomes, not intent."
     )
 
     try requireContains(
@@ -126,25 +111,29 @@ do {
         "macOS accountability must clear active website policy when filter activation fails and no local app blocking remains."
     )
 
-    try requireContains(
-        scheduleBody,
-        "let requestedWebsiteDomains = websiteSyncManager.domains.union(activeTimerWebsiteDomains).union(activeScheduleWebsiteDomains)",
-        "macOS schedules must compute requested websites before the session-gated activeWebsiteDomains guard can hide them."
+    try require(
+        !enforcement.contains("func activateSchedule(_ schedule: FocusSchedule)"),
+        "Leftover unused activateSchedule stays deleted. Live schedule start stays activateSchedules."
     )
     try requireContains(
         scheduleBody,
-        "let didEnableWebsites = await networkExtensionManager.enableFilterAndWait(domains: requestedWebsiteDomains, blockingIsActive: true)",
+        "enableThenWriteWebsiteUnionForClaim",
         "macOS schedules must wait for the Network Filter result before claiming website protection."
     )
     try requireContains(
         scheduleBody,
-        "let shouldKeepEnforcing = didEnableWebsites || hasMacAppTargets",
-        "macOS schedules must only remain enforcing when websites were accepted or local app blocking has real targets."
+        "enableFilterAndWait",
+        "macOS schedules must wait for the Network Filter result before treating website blocking as active."
     )
     try requireContains(
         scheduleBody,
-        "networkExtensionManager.disableFilter()",
-        "macOS schedules must clear active website policy when filter activation fails and no local app blocking remains."
+        "mayClaimActive",
+        "macOS schedules must only remain enforcing when website write and app store outcomes may claim active."
+    )
+    try requireContains(
+        scheduleBody,
+        "refreshSyncedWebsiteBlockingRules()",
+        "macOS schedules must refresh website policy when the claim is refused."
     )
 
     for ledger in [developmentStatus, designQA, physicalQA] {

@@ -16,8 +16,17 @@ struct SharedTimerState: Codable, Equatable, Sendable {
     var activeWebsiteDomains: [String]
     var lastModifiedBy: String
     var lastModifiedAt: Date
+    var stateVersion: Int64
+    var protectionLevel: FocusProtectionLevel
+    var minimumExitAt: Date?
+    var lastCommandId: UUID?
+    var originDeviceId: String
 
     // MARK: - Computed Properties
+
+    var sessionId: UUID {
+        activeSessionId ?? id
+    }
 
     var remainingTime: TimeInterval? {
         guard isActive, let endTime = endTime else { return nil }
@@ -62,6 +71,11 @@ struct SharedTimerState: Codable, Equatable, Sendable {
         case activeWebsiteDomains = "active_website_domains"
         case lastModifiedBy = "last_modified_by"
         case lastModifiedAt = "last_modified_at"
+        case stateVersion = "state_version"
+        case protectionLevel = "protection_level"
+        case minimumExitAt = "minimum_exit_at"
+        case lastCommandId = "last_command_id"
+        case originDeviceId = "origin_device_id"
     }
 
     init(
@@ -77,7 +91,12 @@ struct SharedTimerState: Codable, Equatable, Sendable {
         modeIcon: String? = nil,
         activeWebsiteDomains: [String] = [],
         lastModifiedBy: String,
-        lastModifiedAt: Date
+        lastModifiedAt: Date,
+        stateVersion: Int64 = 0,
+        protectionLevel: FocusProtectionLevel = .soft,
+        minimumExitAt: Date? = nil,
+        lastCommandId: UUID? = nil,
+        originDeviceId: String? = nil
     ) {
         self.id = id
         self.userId = userId
@@ -92,6 +111,11 @@ struct SharedTimerState: Codable, Equatable, Sendable {
         self.activeWebsiteDomains = activeWebsiteDomains
         self.lastModifiedBy = lastModifiedBy
         self.lastModifiedAt = lastModifiedAt
+        self.stateVersion = stateVersion
+        self.protectionLevel = protectionLevel
+        self.minimumExitAt = minimumExitAt
+        self.lastCommandId = lastCommandId
+        self.originDeviceId = originDeviceId ?? lastModifiedBy
     }
 
     init(from decoder: Decoder) throws {
@@ -109,6 +133,11 @@ struct SharedTimerState: Codable, Equatable, Sendable {
         activeWebsiteDomains = try container.decodeIfPresent([String].self, forKey: .activeWebsiteDomains) ?? []
         lastModifiedBy = try container.decode(String.self, forKey: .lastModifiedBy)
         lastModifiedAt = try container.decode(Date.self, forKey: .lastModifiedAt)
+        stateVersion = try container.decodeIfPresent(Int64.self, forKey: .stateVersion) ?? 0
+        protectionLevel = try container.decodeIfPresent(FocusProtectionLevel.self, forKey: .protectionLevel) ?? .soft
+        minimumExitAt = try container.decodeIfPresent(Date.self, forKey: .minimumExitAt)
+        lastCommandId = try container.decodeIfPresent(UUID.self, forKey: .lastCommandId)
+        originDeviceId = try container.decodeIfPresent(String.self, forKey: .originDeviceId) ?? lastModifiedBy
     }
 
     // MARK: - Factory Methods
@@ -139,7 +168,10 @@ struct SharedTimerState: Codable, Equatable, Sendable {
         modeId: UUID? = nil,
         modeName: String? = nil,
         modeIcon: String? = nil,
-        activeWebsiteDomains: [String] = []
+        activeWebsiteDomains: [String] = [],
+        protectionLevel: FocusProtectionLevel = .soft,
+        minimumExitAt: Date? = nil,
+        commandId: UUID? = nil
     ) {
         let now = Date()
         isActive = true
@@ -151,27 +183,38 @@ struct SharedTimerState: Codable, Equatable, Sendable {
         self.modeName = modeName
         self.modeIcon = modeIcon
         self.activeWebsiteDomains = activeWebsiteDomains
+        self.protectionLevel = protectionLevel
+        self.minimumExitAt = minimumExitAt
+        lastCommandId = commandId
+        originDeviceId = deviceId
+        stateVersion += 1
         lastModifiedBy = deviceId
         lastModifiedAt = Date()
     }
 
-    mutating func deactivate(deviceId: String) {
+    mutating func deactivate(deviceId: String, commandId: UUID? = nil) {
         isActive = false
         activeSessionId = nil
         modeId = nil
         modeName = nil
         modeIcon = nil
         activeWebsiteDomains = []
+        protectionLevel = .soft
+        minimumExitAt = nil
+        lastCommandId = commandId
+        stateVersion += 1
         lastModifiedBy = deviceId
         lastModifiedAt = Date()
     }
 
-    mutating func extend(by seconds: TimeInterval, deviceId: String) {
+    mutating func extend(by seconds: TimeInterval, deviceId: String, commandId: UUID? = nil) {
         guard isActive, let currentEnd = endTime else { return }
         endTime = currentEnd.addingTimeInterval(seconds)
         if let current = plannedDurationSeconds {
             plannedDurationSeconds = current + Int(seconds)
         }
+        lastCommandId = commandId
+        stateVersion += 1
         lastModifiedBy = deviceId
         lastModifiedAt = Date()
     }

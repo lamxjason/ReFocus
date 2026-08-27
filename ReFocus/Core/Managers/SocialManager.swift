@@ -75,17 +75,7 @@ final class SocialManager: ObservableObject {
             ])
             .execute()
     }
-    
-    func acceptFriendRequest(_ friendId: UUID) async throws {
-        try await supabase.client
-            .from("friends")
-            .update(["status": "accepted"])
-            .eq("id", value: friendId.uuidString)
-            .execute()
-        
-        await fetchFriends()
-    }
-    
+
     func removeFriend(_ friendId: UUID) async throws {
         try await supabase.client
             .from("friends")

@@ -96,7 +96,7 @@ do {
     )
     try requireContains(
         configure,
-        "activateScheduleIfReady(activeSchedule)",
+        "checkActiveSchedule()",
         "Launching inside a schedule window must reuse the automatic readiness gate."
     )
 
@@ -107,12 +107,22 @@ do {
     )
     try requireContains(
         checkActive,
-        "activateScheduleIfReady(foundActiveSchedule)",
+        "activateSchedulesIfReady(foundActiveSchedules)",
         "Automatic schedule windows must activate only through the readiness gate."
     )
     try require(
         !checkActive.contains("blockEnforcementManager?.activateSchedule(foundActiveSchedule)"),
-        "Automatic schedule windows must not call activateSchedule directly."
+        "Leftover unused activateSchedule stays deleted. Automatic schedule windows stay on activateSchedulesIfReady."
+    )
+    let enforcement = try source("ReFocus/Core/Managers/BlockEnforcementManager.swift")
+    try require(
+        !enforcement.contains("func activateSchedule(_ schedule: FocusSchedule)"),
+        "Leftover unused activateSchedule stays deleted. Live schedule start stays activateSchedules."
+    )
+    try requireContains(
+        enforcement,
+        "func activateSchedules(_ schedules: [FocusSchedule])",
+        "Live schedule start stays activateSchedules."
     )
 
     let manualStart = try section(
@@ -122,7 +132,7 @@ do {
     )
     try requireContains(
         manualStart,
-        "guard activateScheduleIfReady(schedule) else",
+        "activateSchedulesIfReady([schedule])",
         "Manual and proof-test schedule starts must also use the manager-level readiness gate."
     )
 
@@ -160,7 +170,7 @@ do {
 
     try requireContains(
         scheduleContract,
-        "activateScheduleIfReady(foundActiveSchedule)",
+        "activateSchedulesIfReady(foundActiveSchedules)",
         "The existing schedule enforcement contract must protect the manager-level readiness gate."
     )
 

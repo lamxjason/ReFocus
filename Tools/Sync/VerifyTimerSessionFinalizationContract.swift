@@ -56,7 +56,7 @@ try require(
         timerSync.contains("private func finalizeSessionIfNeeded(from activeState: SharedTimerState, completed: Bool) async") &&
         timerSync.contains("let sessionId = activeState.activeSessionId ?? activeState.id") &&
         timerSync.contains("StatsManager.shared.recordSession(session)") &&
-        timerSync.contains("await FocusSessionSyncManager.shared.saveSession(session)") &&
+        timerSync.contains("await FocusSessionSyncManager.shared.fetchSession(id: sessionId)") &&
         timerSync.contains("let blockedWebsites = Array(WebsiteSyncManager.shared.domains.union(activeState.activeWebsiteDomains)).sorted()"),
     "TimerSyncManager must finalize TimerSync-backed sessions once, preserve active website snapshots, record local stats, and save the session remotely."
 )
@@ -85,17 +85,16 @@ try require(
 )
 
 try require(
-    focusSessionView.contains("try await timerSyncManager.stopTimer(completed: false)") &&
-        macFocusView.contains("try? await timerSyncManager.stopTimer(completed: false)") &&
-        macFocusView.contains("stopLocalTimer(completed: true)") &&
-        macFocusView.contains("private func stopLocalTimer(completed: Bool = false)") &&
-        focusIntents.contains("try await timerSync.stopTimer(completed: false)") &&
-        focusIntents.contains("await timerSync.stopLocalTimer(completed: false)") &&
-        controlCenter.contains("try await TimerSyncManager.shared.stopTimer(completed: false)") &&
-        controlCenter.contains("await TimerSyncManager.shared.stopLocalTimer(completed: false)") &&
-        refocusApp.contains("try await timerSyncManager.stopTimer(completed: false)") &&
-        refocusApp.contains("await timerSyncManager.stopLocalTimer(completed: false)"),
-    "Manual UI, Shortcut, Control Center, and deep-link stops must be incomplete; only timer expiry should complete sessions."
+    focusSessionView.contains("try await timerSyncManager.stopTimer(reason: endReason)") &&
+        macFocusView.contains("try await timerSyncManager.stopTimer(reason: endReason)") &&
+        macFocusView.contains("stopLocalTimer(reason: endReason)") &&
+        focusIntents.contains("try await timerSync.stopTimer(reason: .shortcut)") &&
+        focusIntents.contains("await timerSync.stopLocalTimer(reason: .shortcut)") &&
+        controlCenter.contains("try await TimerSyncManager.shared.stopTimer(reason: .controlCenter)") &&
+        controlCenter.contains("await TimerSyncManager.shared.stopLocalTimer(reason: .controlCenter)") &&
+        refocusApp.contains("try await timerSyncManager.stopTimer(reason: .deepLink)") &&
+        refocusApp.contains("await timerSyncManager.stopLocalTimer(reason: .deepLink)"),
+    "Manual UI, Shortcut, Control Center, and deep-link stops use FocusSessionEndReason; leftover completed: Bool wrappers stay deleted."
 )
 
 try require(

@@ -61,14 +61,9 @@ do {
     let targetMark = try section(
         brandIcon,
         from: "struct ReFocusTargetMark: View",
-        to: "struct ReFocusPresetPackMark: View"
-    )
-    let presetMark = try section(
-        brandIcon,
-        from: "struct ReFocusPresetPackMark: View",
         to: "struct ReFocusTabMark: View"
     )
-
+    try require(!brandIcon.contains("struct ReFocusPresetPackMark"), "Starter-pack marks must stay deleted.")
     try require(!brandIcon.contains("private struct ReFocusBlockedListGlyph"), "The icon system must not keep the fussy drawn saved-sites glyph helper.")
     try require(!brandIcon.contains("private struct ReFocusDevicePairGlyph"), "The icon system must not keep the miniature drawn device-pair helper.")
 
@@ -77,19 +72,8 @@ do {
     try requireContains(targetMark, "return \"globe\"", "Website target marks must use the calmer website mark.")
     try require(!targetMark.contains("case .websites:\n            ReFocusBlockedListGlyph"), "Website target marks must not use the fussy drawn saved-sites glyph.")
 
-    try require(!presetMark.contains("WebsiteFaviconStack("), "Starter preset marks must not repeat app/site logos from the pack domains.")
-    try require(!presetMark.contains("Text(\"+\\(domains.count - 1)\")"), "Starter preset marks must not put a second count beside the category mark.")
-    try requireContains(presetMark, ".frame(width: size, height: size)", "Starter preset marks should stay one fixed-width symbol; the row subtitle owns the count.")
-    try requireContains(presetMark, "DesignSystem.Colors.textPrimary", "Starter preset symbols should stay neutral instead of becoming another colored brand mark.")
-    try requireContains(presetMark, "return \"timer\"", "Deep Work preset fallback should use the same plain focus-timer language as the rest of the app.")
-    try requireContains(presetMark, "return \"bubble.left\"", "Social preset fallback should use one simple conversational outline symbol instead of a busy message pair.")
-    try requireContains(presetMark, "return \"play.rectangle\"", "Entertainment preset fallback should use an outline media symbol instead of a heavy filled tile.")
-    try require(!presetMark.contains("return \"message.fill\""), "Preset icons must not regress to the old filled message symbol.")
-    try require(!presetMark.contains("return \"play.rectangle.fill\""), "Preset icons must not regress to the old filled media symbol.")
-
     for (name, source) in [("iOS Websites", websiteList), ("macOS Websites", macWebsites)] {
-        try requireContains(source, "ReFocusPresetPackMark(packID: preset.id, domains: preset.domains, size: 26)", "\(name) starter rows must keep the shared neutral category mark.")
-        try requireContains(source, "domains: recentlyAppliedPresetPack?.domains ?? []", "\(name) preset-applied receipt must summarize the saved preset domains with the same neutral pack mark.")
+        try require(!source.contains("ReFocusPresetPackMark"), "\(name) must not remount leftover starter-pack marks.")
         try require(!source.contains("presetDomainIconStack"), "\(name) must not keep the repeated preset favicon-stack helper.")
     }
 

@@ -1,5 +1,8 @@
 # AGENTS.md
 
+**Read [GOAL.md](GOAL.md) first.** That is the standing prompt. Do not substitute a shorter brief.
+
+
 This file provides guidance to Codex (Codex.ai/code) when working with code in this repository.
 
 ## Project Overview
@@ -14,8 +17,19 @@ ReFocus is a cross-platform iOS/macOS productivity app that blocks distracting a
 > minimal focus tool, not a game. Variable rewards, XP/level cards, achievement
 > grids, the FocusHero/companion RPG, and competitive social are **retired at the
 > source level** — do not reintroduce them. Streaks (with graceful recovery) and
-> simple progress tracking are the only retained "gamification." Design reference
-> language is **Opal and Calm only**; the paid tier is **Premium** (never "PRO").
+> simple progress tracking are the only retained "gamification." **Opal is the
+> main design reference.** Also pull the best iOS apps on Mobbin — Linear,
+> OpenAI, and whatever else actually wins the surface. Calm remains useful for
+> account, plan, settings, and quiet support. Use Mobbin. The paid tier is
+> **Premium** (never "PRO"). Paper is prior intent to mine, not a parallel
+> artifact. Use workflow subagents aggressively when they raise quality or speed.
+
+
+> **Experience bar:** Opal-level or better on UI, UX, and the whole feel — not
+> feature count. **Cross-device law:** block Instagram on iPhone and
+> instagram.com / Instagram must be dead on Mac (and the reverse). App and
+> site are one identity. If the other device can still open it, it is not
+> blocked.
 
 ## Architecture
 

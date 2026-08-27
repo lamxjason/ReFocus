@@ -49,23 +49,18 @@ do {
 
     try requireContains(
         focus,
-        "private var focusSelectedProtectionLine: String",
-        "iOS/shared Focus hero must have a selected-protection line instead of generic all-set copy."
+        "FocusIdleView(",
+        "iOS Focus start must use the live idle surface."
     )
     try requireContains(
         focus,
-        "return \"\\(focusHeroProtectionTargetText) selected.\"",
-        "iOS/shared Focus hero must name selected apps/sites before Start Focus."
+        "FocusBlockersRowPlanner.row(",
+        "iOS Focus must name selected apps/sites through the blockers row planner."
     )
     try requireContains(
-        focus,
-        "private var focusActiveProtectionLine: String",
-        "iOS/shared active Focus hero must distinguish active blocking from timer-only sessions."
-    )
-    try requireContains(
-        focus,
-        "Timer running. Nothing is blocked.",
-        "Timer-only sessions must not claim blocking."
+        try source("ReFocus/Core/Models/FocusHeroHonestyPlanner.swift"),
+        "static func mayClaimBlocked",
+        "Timer-only sessions must not claim blocking without a receipt."
     )
     try requireNotContains(
         focus,
@@ -73,26 +68,11 @@ do {
         "Focus hero must not use vague all-set start copy."
     )
 
-    try requireContains(
-        macFocus,
-        "return hasTimerProtectionTargets ? \"Start Focus\" : \"Choose what to block\"",
-        "Mac Focus hero must replace inactive Ready with an action-oriented state."
+    try require(
+        macFocus.contains("FocusIdleView(") && macFocus.contains("FocusActiveView("),
+        "Mac Focus must mount the live idle and active instruments, not leftover hero titles."
     )
-    try requireContains(
-        macFocus,
-        "private var macHeroProtectionTargetText: String",
-        "Mac Focus hero must name the selected protection target."
-    )
-    try requireContains(
-        macFocus,
-        "if macWebsiteBlockingNeedsSetupForActiveSites { return \"Sites selected.\" }",
-        "Mac Focus hero must name selected sites before setup."
-    )
-    try requireContains(
-        macFocus,
-        "return \"Chrome still opens.\"",
-        "Mac Focus hero must keep the signed-runtime browser boundary visible before setup."
-    )
+    try require(!macFocus.contains("private var macHeroProtectionTargetText: String"), "Leftover unused Mac hero protection target text stays deleted.")
     try requireNotContains(
         macFocus,
         "return isTimerActive ? \"Blocking now\" : \"Ready\"",

@@ -94,6 +94,32 @@ try requireContains(settings, "subtitle: \"Consent-based help\"", "Settings fami
 try requireNotContains(settings, "title: \"Friends\"", "Settings must not expose old Friends entry copy.")
 try requireNotContains(settings, "title: \"Family Protection\"", "Settings must not expose old Family Protection entry copy.")
 
+let accountability = try source("ReFocus/Core/Managers/AccountabilityManager.swift")
+let design = try source("DESIGN.md")
+try requireNotContains(accountability, "func setRequiredApprovals", "Leftover unused setRequiredApprovals stays deleted.")
+try requireNotContains(accountability, "func revokePartnership", "Leftover unused revokePartnership stays deleted.")
+try requireNotContains(accountability, "func createUnlockRequest", "Leftover unused createUnlockRequest stays deleted.")
+try requireNotContains(accountability, "func cancelRequest", "Leftover unused cancelRequest stays deleted.")
+try requireNotContains(accountability, "func approveRequest", "Leftover unused approveRequest stays deleted.")
+try requireContains(accountability, "func setEnabled(_ enabled: Bool) async throws", "Live Accountability setEnabled stays.")
+try requireContains(accountability, "func subscribe() async throws", "Live Accountability realtime subscribe stays.")
+try requireContains(accountability, "private func fetchConfig(userId: UUID) async", "Live Accountability fetch stays.")
+try requireContains(accountability, "private func fetchPartnerships(userId: UUID) async", "Live Accountability partnership fetch stays.")
+try requireContains(accountability, "@Published private(set) var config: AccountabilityConfig?", "Live Accountability config stays.")
+try requireContains(accountability, "@Published private(set) var partnerships: [AccountabilityPartnership] = []", "Live Accountability partnerships stay.")
+try requireContains(design, "Leftover unused `setRequiredApprovals` / `revokePartnership` / `createUnlockRequest` / `cancelRequest` / `approveRequest` stay deleted. Live Accountability `setEnabled` / fetch stay.", "DESIGN.md must lock leftover unused Accountability unlock write APIs stay deleted. Live Accountability setEnabled / fetch stay.")
+
+let unlock = try source("ReFocus/Core/Models/UnlockRequest.swift")
+try requireNotContains(unlock, "struct UnlockApproval", "Leftover unused UnlockApproval stays deleted.")
+try requireNotContains(unlock, "enum ApprovalMethod", "Leftover unused UnlockApproval.ApprovalMethod stays deleted.")
+try requireNotContains(unlock, "static func create", "Leftover unused UnlockRequest.create stays deleted.")
+try requireContains(unlock, "struct UnlockRequest: Identifiable, Codable, Equatable, Sendable {", "Live UnlockRequest stays.")
+try requireContains(design, "Leftover unused `UnlockApproval` stays deleted. Live `UnlockRequest` stays.", "DESIGN.md must lock leftover unused UnlockApproval stays deleted. Live UnlockRequest stays.")
+try requireContains(design, "Leftover unused `UnlockRequest.create` stays deleted. Live `UnlockRequest` stays. Live Accountability `setEnabled` / fetch stay.", "DESIGN.md must lock leftover unused UnlockRequest.create stays deleted. Live UnlockRequest and Accountability fetch stay.")
+try requireNotContains(accountability, "lastRequestTime", "Leftover unused lastRequestTime stays deleted.")
+try requireNotContains(accountability, "lastRequestKey", "Leftover unused lastRequestKey stays deleted.")
+try requireContains(design, "Leftover unused Accountability `lastRequestTime` / `lastRequestKey` stay deleted. Live Accountability `setEnabled` / fetch stay.", "DESIGN.md must lock leftover unused lastRequestTime / lastRequestKey stay deleted. Live Accountability setEnabled / fetch stay.")
+
 for ledger in [developmentStatus, designQA, physicalQA, mobbinReferences] {
     try requireContains(ledger, "Trusted Accountability Simplicity", "All QA ledgers must record the trusted-accountability simplification.")
 }

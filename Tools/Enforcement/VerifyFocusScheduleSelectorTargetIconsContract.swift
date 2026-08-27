@@ -49,39 +49,19 @@ func requireContains(_ text: String, _ token: String, _ message: String) throws 
 
 do {
     let focus = try source("ReFocus/Features/Timer/FocusSessionView.swift")
+    let schedules = try source("ReFocus/Features/Timer/ScheduleListView.swift")
     let designQA = try source("DESIGN_QA.md")
     let developmentStatus = try source("DEVELOPMENT_STATUS.md")
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
     let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-    let selectorSource = try section(
-        focus,
-        from: "private var scheduleSelector: some View",
-        to: "private var selectedScheduleDetail: String"
+    try requireContains(focus, "ScheduleListView()", "Focus must open the live Schedule list.")
+    try require(
+        !focus.contains("private var scheduleSelector: some View"),
+        "Focus Start must not remount leftover schedule selector chrome."
     )
-    let targetPreviewSource = try section(
-        focus,
-        from: "private func focusTargetIdentityPreview(iconSize: CGFloat, maxVisible: Int) -> some View",
-        to: "#if os(iOS)\n    private var activeLocalTargetTokenCount"
-    )
-
-    try requireContains(selectorSource, "scheduleSelectorLeadingIcon", "Schedule selector must delegate its leading art to a target-aware helper.")
-    try requireContains(selectorSource, "private var scheduleSelectorLeadingIcon: some View", "Schedule selector must keep a dedicated leading-icon helper.")
-    try requireContains(selectorSource, "if selectedScheduleHasTargets", "Schedule selector must prefer real blocker identity when targets exist.")
-    try requireContains(selectorSource, "focusTargetIdentityPreview(iconSize: 24, maxVisible: 3)", "Schedule selector must use the shared clean target preview.")
-    try requireContains(selectorSource, "ReFocusTabMark(kind: .focus, isSelected: true, size: 32)", "Schedule selector must keep a generic fallback for empty schedules.")
-    try requireContains(selectorSource, "private var selectedScheduleHasTargets: Bool", "Schedule selector must have an explicit target-presence gate.")
-    try requireContains(selectorSource, "schedule.appSelection", "iOS schedule target gate must inspect the schedule's Screen Time selection.")
-    try requireContains(selectorSource, "schedule.websiteDomains", "Schedule target gate must inspect saved website domains.")
-    try requireContains(selectorSource, "MacAppBlocker.shared.blockedApps", "macOS schedule target gate must include local Mac app picks.")
-
-    try requireContains(targetPreviewSource, "ReFocusScreenTimeTargetIcon(", "Shared target preview must render native Screen Time object icons.")
-    try requireContains(targetPreviewSource, "WebsiteFavicon(domain: domain, size: iconSize, style: .bare)", "Shared target preview must render saved sites as clean bare favicons.")
-    try requireContains(targetPreviewSource, "focusPreviewOverflowBadge(", "Shared target preview must cap visible icons and show a quiet overflow badge.")
-    try requireContains(targetPreviewSource, "ReFocusTargetSummaryMark(", "Shared target preview must keep the calm count mark as the empty fallback.")
-    try require(!targetPreviewSource.contains("ScreenTimeTargetIconStack("), "Shared target preview must not restore repeated Screen Time icon stacks.")
-    try require(!targetPreviewSource.contains("WebsiteFaviconStack("), "Shared target preview must not restore repeated website favicon stacks.")
-    try require(!targetPreviewSource.contains("MacAppIconStack("), "Shared target preview must not restore repeated Mac app icon stacks.")
+    try requireContains(schedules, "WebsiteFavicon", "Live Schedule rows must keep real site marks.")
+    try requireContains(schedules, "struct ScheduleListView", "Schedule identity lives on the live list.")
 
     for ledger in [designQA, developmentStatus, mobbinReferences, physicalQA] {
         try requireContains(ledger, "Focus Schedule Selector Target Icons", "Ledgers must record the focus schedule selector target-icon pass.")

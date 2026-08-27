@@ -28,6 +28,26 @@ final class FocusSessionCodableTests: XCTestCase {
         XCTAssertEqual(object["blocked_websites"] as? [String], ["youtube.com"])
         XCTAssertEqual(object["mode_name"] as? String, "Deep Work")
         XCTAssertEqual(object["is_hard_mode"] as? Bool, true)
+        XCTAssertNil(object["enforcement_overall_state"])
+    }
+
+    func testEnforcementOverallStateRoundTripsAndLegacyDefaultsNil() throws {
+        let session = FocusSession(
+            userId: UUID(uuidString: "11111111-1111-1111-1111-111111111111")!,
+            deviceId: "device-1",
+            plannedDurationSeconds: 1_800,
+            actualDurationSeconds: 1_800,
+            blockedWebsiteCount: 1,
+            blockedAppCount: 2,
+            enforcementOverallState: .active
+        )
+
+        let data = try JSONEncoder().encode(session)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(object["enforcement_overall_state"] as? String, "active")
+
+        let decoded = try JSONDecoder().decode(FocusSession.self, from: data)
+        XCTAssertEqual(decoded.enforcementOverallState, .active)
     }
 
     func testLegacyPayloadDefaultsMissingHardModeAndMetadata() throws {
@@ -52,5 +72,30 @@ final class FocusSessionCodableTests: XCTestCase {
         XCTAssertEqual(session.blockedWebsites, [])
         XCTAssertNil(session.modeName)
         XCTAssertFalse(session.isHardMode)
+    }
+
+    func testServerReasonIsAuthoritativeForCompletion() throws {
+        let earlyEnd = FocusSession(
+            userId: UUID(),
+            deviceId: "phone",
+            plannedDurationSeconds: 1_500,
+            actualDurationSeconds: 600,
+            wasCompleted: true,
+            completionReason: .shortcut,
+            finalizedAt: Date()
+        )
+        let expiry = FocusSession(
+            userId: UUID(),
+            deviceId: "mac",
+            plannedDurationSeconds: 1_500,
+            actualDurationSeconds: 1_500,
+            wasCompleted: false,
+            completionReason: .expired,
+            finalizedAt: Date()
+        )
+
+        XCTAssertFalse(earlyEnd.wasCompleted)
+        XCTAssertTrue(expiry.wasCompleted)
+        XCTAssertFalse(FocusSessionEndReason.watch.recordsCompletedFocus)
     }
 }

@@ -44,40 +44,31 @@ func section(_ source: String, from start: String, to end: String) throws -> Str
 
 func run() throws {
     let focus = try source("ReFocus/Features/Timer/FocusSessionView.swift")
+    let schedules = try source("ReFocus/Features/Timer/ScheduleListView.swift")
     let developmentStatus = try source("DEVELOPMENT_STATUS.md")
     let designQA = try source("DESIGN_QA.md")
     let mobbinReferences = try source("MOBBIN_REFERENCES.md")
-    let scheduleHero = try section(focus, from: "private var scheduleSetupHeroCard: some View", to: "private var focusHeroSurface")
-    let scheduleBelowRing = try section(focus, from: "private var scheduleBelowRingContent: some View", to: "    // MARK: - Schedule Blocking Preview")
     let screenshotPath = "scratch/qa/schedule-empty-hero-20260617/ios-focus-schedule-empty.png"
 
     try require(
-        focus.contains("if shouldShowEmptyScheduleSetup {\n            scheduleSetupHeroCard\n        } else if isSoftSetupState") &&
-            focus.contains("private var shouldShowEmptyScheduleSetup: Bool") &&
-            focus.contains("viewMode == .schedule && !isTimerActive && !scheduleManager.isScheduleActive && scheduleManager.schedules.isEmpty"),
-        "Focus must route empty Schedule mode into a dedicated setup hero before falling back to timer setup or session heroes."
+        focus.contains("showingScheduleList = true") &&
+            focus.contains("ScheduleListView()") &&
+            !focus.contains("private var scheduleBelowRingContent: some View") &&
+            !focus.contains("private var scheduleSetupHeroCard: some View"),
+        "Focus must open the live Schedule list instead of leftover Start-tab schedule chrome."
     )
 
     try require(
-        scheduleHero.contains("Text(\"Run blocks automatically\")") &&
-            scheduleHero.contains("Text(\"No schedule yet.\")") &&
-            scheduleHero.contains("Text(\"Pick days, time, and blocks.\")") &&
-            scheduleHero.contains("Text(\"ReFocus starts it for you.\")") &&
-            scheduleHero.contains("Text(\"Create Schedule\")") &&
-            scheduleHero.contains("showingScheduleList = true") &&
-            scheduleHero.contains("ReFocusHeroObject(size: 82, isActive: false)") &&
-            !scheduleHero.contains("Text(remainingTimeString)") &&
-            !scheduleHero.contains("actionButton") &&
-            !scheduleHero.contains("Text(focusHeroLine)"),
-        "The empty Schedule hero must explain schedule setup and open Create Schedule directly instead of showing timer duration, Ready copy, or the generic Start Focus action."
+        schedules.contains("private var emptyState: some View") &&
+            schedules.contains("Text(\"New schedule\")") &&
+            !schedules.contains("Text(\"Create Schedule\")"),
+        "Empty Schedule is New schedule on the live list, not leftover Create Schedule hero copy."
     )
 
     try require(
-        scheduleBelowRing.contains("if scheduleManager.schedules.isEmpty {\n                EmptyView()") &&
-            scheduleBelowRing.contains("scheduleSelector") &&
-            scheduleBelowRing.contains("scheduleBlockingPreview") &&
-            scheduleBelowRing.contains("scheduleActionButtons"),
-        "Empty Schedule mode must not duplicate a second Create Schedule row below the hero; existing schedules still need selector, blocks, and actions."
+        !focus.contains("private var scheduleSelector: some View") &&
+            !focus.contains("private var scheduleActionButtons: some View"),
+        "Focus Start must not remount leftover schedule selector or manage rows."
     )
 
     try require(

@@ -2,8 +2,9 @@ import Foundation
 import Supabase
 import Combine
 
-/// Syncs user stats (XP, level, streaks) across devices via Supabase Realtime
-/// Stats are calculated server-side from focus_sessions table
+/// Syncs user stats (streaks, focus time, sessions) across devices via Supabase Realtime.
+/// Stats are calculated server-side from focus_sessions table. Legacy XP/level
+/// columns may still decode for storage compatibility and must not drive UI.
 @MainActor
 final class UserStatsSyncManager: ObservableObject {
     static let shared = UserStatsSyncManager()
@@ -17,25 +18,11 @@ final class UserStatsSyncManager: ObservableObject {
 
     // MARK: - Computed Properties
 
-    var totalXP: Int { stats?.totalXP ?? 0 }
-    var currentLevel: Int { stats?.currentLevel ?? 1 }
     var currentStreak: Int { stats?.currentStreak ?? 0 }
     var longestStreak: Int { stats?.longestStreak ?? 0 }
     var totalFocusSeconds: Int { stats?.totalFocusSeconds ?? 0 }
     var totalSessions: Int { stats?.totalSessions ?? 0 }
     var completedSessions: Int { stats?.completedSessions ?? 0 }
-
-    /// XP needed for next level
-    var xpToNextLevel: Int {
-        let nextLevelXP = currentLevel * 1000
-        return nextLevelXP - totalXP
-    }
-
-    /// Progress to next level (0.0 - 1.0)
-    var levelProgress: Double {
-        let xpInCurrentLevel = totalXP % 1000
-        return Double(xpInCurrentLevel) / 1000.0
-    }
 
     /// Formatted total focus time
     var totalFocusTimeFormatted: String {
@@ -53,6 +40,7 @@ final class UserStatsSyncManager: ObservableObject {
     private var realtimeChannel: RealtimeChannelV2?
     private var realtimeTask: Task<Void, Never>?
     private var subscriptionID = UUID()
+    private var subscribedUserID: UUID?
     private let supabase = SupabaseManager.shared
     private let premium = PremiumManager.shared
     private static let localStorageKey = "localUserStats"
@@ -65,17 +53,17 @@ final class UserStatsSyncManager: ObservableObject {
 
     /// Subscribe to stats changes for the current user
     func subscribe() async throws {
+        try requirePremiumSyncEntitlement()
+        let userId = try supabase.requireUserId()
+        if isConnected, subscribedUserID == userId {
+            await syncFromServer(userId: userId)
+            return
+        }
+
         await unsubscribe()
         let subscriptionID = UUID()
         self.subscriptionID = subscriptionID
 
-        try requirePremiumSyncEntitlement()
-        let userId = try supabase.requireUserId()
-
-        // First, sync stats from server
-        await syncFromServer(userId: userId)
-
-        // Then subscribe to realtime changes
         let channel = supabase.client.realtimeV2.channel("user-stats-\(userId.uuidString)")
 
         let changes = channel.postgresChange(
@@ -99,7 +87,10 @@ final class UserStatsSyncManager: ObservableObject {
         }
 
         realtimeChannel = channel
+        subscribedUserID = userId
         isConnected = true
+
+        await syncFromServer(userId: userId)
     }
 
     /// Unsubscribe from realtime updates
@@ -109,6 +100,7 @@ final class UserStatsSyncManager: ObservableObject {
         realtimeTask = nil
         await realtimeChannel?.unsubscribe()
         realtimeChannel = nil
+        subscribedUserID = nil
         isConnected = false
     }
 
@@ -117,6 +109,7 @@ final class UserStatsSyncManager: ObservableObject {
     /// doesn't own.
     func clearLocalStateForAccountChange() {
         stats = nil
+        subscribedUserID = nil
         lastSyncedAt = nil
         syncError = nil
         UserDefaults.standard.removeObject(forKey: Self.localStorageKey)
@@ -179,7 +172,7 @@ final class UserStatsSyncManager: ObservableObject {
     private func handleRealtimeChange(_ change: AnyAction) async {
         switch change {
         case .insert(let action):
-            if let newStats = try? action.decodeRecord(as: UserStats.self, decoder: JSONDecoder()) {
+            if let newStats = try? action.decodeRecord(as: UserStats.self, decoder: RealtimeJSONDecoder.decoder) {
                 stats = newStats
                 lastSyncedAt = Date()
                 syncError = nil
@@ -187,7 +180,7 @@ final class UserStatsSyncManager: ObservableObject {
             }
 
         case .update(let action):
-            if let newStats = try? action.decodeRecord(as: UserStats.self, decoder: JSONDecoder()) {
+            if let newStats = try? action.decodeRecord(as: UserStats.self, decoder: RealtimeJSONDecoder.decoder) {
                 stats = newStats
                 lastSyncedAt = Date()
                 syncError = nil
@@ -216,7 +209,7 @@ final class UserStatsSyncManager: ObservableObject {
     }
 
     private var canUsePremiumSync: Bool {
-        supabase.isAuthenticated && premium.isPremium
+        supabase.isAuthenticated && premium.canUsePremiumSync
     }
 
     private func requirePremiumSyncEntitlement() throws {

@@ -72,17 +72,6 @@ final class HardModeManager: ObservableObject {
         )
     }
 
-    /// Format the time spent focusing for display
-    func formatFocusedTime(_ seconds: TimeInterval) -> String {
-        let minutes = Int(seconds) / 60
-        if minutes < 60 {
-            return "\(minutes) min"
-        }
-        let hours = minutes / 60
-        let remainingMins = minutes % 60
-        return "\(hours)h \(remainingMins)m"
-    }
-
     // MARK: - Emergency Exit Purchase
 
     /// Record that user used emergency exit
@@ -99,39 +88,13 @@ final class HardModeManager: ObservableObject {
         saveHistory()
     }
 
-    /// Record feedback for an emergency exit
-    func recordFeedback(
-        for exitId: UUID,
-        regretRating: Int,
-        note: String?
-    ) {
-        guard let index = exitHistory.firstIndex(where: { $0.id == exitId }) else {
-            return
-        }
-
-        exitHistory[index].regretRating = regretRating
-        exitHistory[index].whatHappenedNote = note
-        exitHistory[index].feedbackCollectedAt = Date()
-        saveHistory()
-    }
-
     // MARK: - Analytics
-
-    /// Get exits that need feedback
-    var exitsPendingFeedback: [OverrideRecord] {
-        exitHistory.filter { $0.shouldPromptForFeedback }
-    }
 
     /// Average regret rating across all exits with feedback
     var averageRegretRating: Double? {
         let withFeedback = exitHistory.compactMap { $0.regretRating }
         guard !withFeedback.isEmpty else { return nil }
         return Double(withFeedback.reduce(0, +)) / Double(withFeedback.count)
-    }
-
-    /// Count of exits where user rated high regret (1-2)
-    var highRegretCount: Int {
-        exitHistory.filter { ($0.regretRating ?? 5) <= 2 }.count
     }
 
     /// Percentage of exits that were regretted
@@ -156,10 +119,6 @@ final class HardModeManager: ObservableObject {
 
         return nil
     }
-
-    // Legacy compatibility
-    var overrideHistory: [OverrideRecord] { exitHistory }
-    var patternMessage: String? { patternWarning }
 
     // MARK: - Persistence
 
@@ -229,21 +188,16 @@ final class HardModeManager: ObservableObject {
 
 /// Status of emergency exit availability for strict mode sessions
 enum EmergencyExitStatus: Equatable {
-    /// Emergency exit is available - user can pay escalating price to exit
+    /// Emergency exit is available at the fixed Premium safety-valve price
     case available(focusedMinutes: Int, currentPrice: String)
 
     /// Emergency exit is not available
     case notAvailable(reason: EmergencyExitUnavailableReason)
-
-    var isAvailable: Bool {
-        if case .available = self { return true }
-        return false
-    }
 }
 
 /// Reasons why emergency exit is not available
 enum EmergencyExitUnavailableReason: Equatable {
-    /// User doesn't have the yearly plan
+    /// User doesn't have Premium (legacy case name; not a "PRO" product tier)
     case requiresPro
 
     /// Session is fully locked (no exit configured)
@@ -251,19 +205,4 @@ enum EmergencyExitUnavailableReason: Equatable {
 
     /// Haven't focused long enough yet
     case notEnoughCommitment(remaining: TimeInterval)
-
-    var message: String {
-        switch self {
-        case .requiresPro:
-            return "Emergency exit is in the yearly plan"
-        case .fullyLocked:
-            return "This session cannot be exited early"
-        case .notEnoughCommitment(let remaining):
-            let minutes = Int(remaining / 60) + 1
-            return "Focus for \(minutes) more min to unlock emergency exit"
-        }
-    }
 }
-
-// Legacy compatibility
-typealias EarlyEndResult = EmergencyExitStatus

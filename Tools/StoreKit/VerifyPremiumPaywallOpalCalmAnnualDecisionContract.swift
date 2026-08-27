@@ -68,7 +68,7 @@ do {
     let headerSubtitle = try section(paywall, from: "private var premiumHeaderSubtitle: String", to: "private var savedWebsiteCount: Int")
     let fallbackPlan = try section(paywall, from: "private var planHeaderRow: some View", to: "// MARK: - Restore")
     let productRow = try section(paywall, from: "struct ProductRow: View", to: "struct SecondaryProductRow: View")
-    let valueStrip = try section(paywall, from: "struct PaywallSyncValueStrip: View", to: "// MARK: - Product Row")
+    let valueStrip = try section(paywall, from: "struct PaywallValueStepList: View", to: "// MARK: - Product Row")
 
     try requireFile(screenshotPath)
 
@@ -77,7 +77,8 @@ do {
     try requireContains(fallbackPlan, "return \"Add sites once. Use them on Mac and iPhone.\"", "Fallback annual card must keep the device value short and grammatical.")
     try requireContains(productRow, "return \"Add sites once. Use them on Mac and iPhone.\"", "Loaded annual ProductRow must match the fallback annual card.")
     try requireContains(productRow, "return \"Subscribe for $99/year\"", "Loaded StoreKit row must keep the annual purchase action explicit.")
-    try requireContains(valueStrip, "Add sites once. They appear on Mac and iPhone.", "Plan value strip must avoid repeating the header promise.")
+    try require(!paywall.contains("struct PaywallSyncValueStrip"), "Leftover unused PaywallSyncValueStrip stays deleted.")
+    try requireContains(valueStrip, "Use them on Mac and iPhone.", "Live value step list must avoid repeating the header promise.")
     try requireContains(paywall, "Text(\"App Store\")", "Paywall trust label must use App Store language instead of generic checkout copy.")
     try requireContains(paywall, "return \"Billed by Apple.\"", "Paywall trust copy must stay compact and buyer-facing.")
     try requireNotContains(paywall, "Purchase is handled in the App Store.", "Paywall trust copy must not read like internal billing documentation.")

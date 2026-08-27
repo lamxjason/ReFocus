@@ -3,6 +3,7 @@ import SwiftUI
 #if os(iOS)
 import FamilyControls
 import ManagedSettings
+import UIKit
 #elseif os(macOS)
 import AppKit
 #endif
@@ -28,7 +29,8 @@ struct BlocksOverviewView: View {
                 .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+                // Opal Blocks breath: header, then lane cards, then quiet sync only when needed.
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xl) {
                     protectionHeaderCard
 
                     VStack(alignment: .leading, spacing: 0) {
@@ -48,7 +50,7 @@ struct BlocksOverviewView: View {
 
                         #if os(iOS)
                         Rectangle()
-                            .fill(DesignSystem.Colors.borderSubtle)
+                            .fill(DesignSystem.Colors.border.opacity(0.28))
                             .frame(height: 0.5)
                             .padding(.leading, 74)
 
@@ -67,11 +69,6 @@ struct BlocksOverviewView: View {
                         .buttonStyle(.plain)
                         #endif
                     }
-                    .background {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.lg, style: .continuous)
-                            .fill(DesignSystem.Colors.backgroundCard)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.lg, style: .continuous))
 
                     if shouldShowBlocksSyncCard {
                         syncCard
@@ -101,27 +98,19 @@ struct BlocksOverviewView: View {
     }
 
     private var protectionHeaderCard: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(protectionHeaderTitle)
-                        .font(.system(size: 28, weight: .semibold, design: .rounded))
-                        .foregroundStyle(DesignSystem.Colors.textPrimary)
-                        .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            Text(protectionHeaderTitle)
+                .font(DesignSystem.Typography.timerSmall)
+                .foregroundStyle(DesignSystem.Colors.textPrimary)
+                .lineLimit(1)
 
-                    Text(protectionHeaderSubtitle)
-                        .font(DesignSystem.Typography.subheadline)
-                        .foregroundStyle(DesignSystem.Colors.textSecondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                }
-
-                Spacer(minLength: DesignSystem.Spacing.md)
-            }
-
+            Text(protectionHeaderSubtitle)
+                .font(DesignSystem.Typography.callout)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, DesignSystem.Spacing.sm)
     }
 
     private var hasProtectionTargets: Bool {
@@ -139,40 +128,38 @@ struct BlocksOverviewView: View {
     #endif
 
     private var protectionHeaderTitle: String {
-        if blockEnforcementManager.isEnforcing {
-            return "Blocking"
-        }
-
-        return "Blocks"
+        "Blocks"
     }
 
     private var protectionHeaderSubtitle: String {
-        if blockEnforcementManager.isEnforcing {
-            return "Focus is on."
-        }
-
-        if hasProtectionTargets {
-            return "Saved for Focus."
-        }
-
-        return "Choose what Focus blocks."
+        hasProtectionTargets ? "Edit what Focus will block." : "Choose apps or sites."
     }
 
     #if os(iOS)
+    private var appsLane: BlocksLaneHonestyPlanner.AppsLane {
+        BlocksLaneHonestyPlanner.apps(
+            hasSelection: localProtectionTargetCount > 0,
+            screenTimeApproved: blockEnforcementManager.screenTimeAuthorizationState == .approved,
+            isSimulator: {
+                #if targetEnvironment(simulator)
+                return true
+                #else
+                return false
+                #endif
+            }()
+        )
+    }
+
     private var appsLaneStatus: String {
-        localProtectionTargetCount == 0 ? "Choose" : "Selected"
+        BlocksLaneHonestyPlanner.appsStatus(appsLane)
     }
 
     private var appsLaneStatusColor: Color {
-        localProtectionTargetCount == 0 ? DesignSystem.Colors.textSecondary : DesignSystem.Colors.brand
+        appsLane == .selected ? DesignSystem.Colors.textSecondary : DesignSystem.Colors.brand
     }
 
     private var appsLaneDetail: String {
-        if localProtectionTargetCount == 0 {
-            return "Choose apps for Focus."
-        }
-
-        return "Saved on iPhone."
+        BlocksLaneHonestyPlanner.appsDetail(appsLane)
     }
     #endif
 
@@ -214,16 +201,9 @@ struct BlocksOverviewView: View {
 
             syncAction
         }
-        .padding(.vertical, 11)
-        .padding(.horizontal, DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .strokeBorder(DesignSystem.Colors.borderSubtle, lineWidth: 1)
-        }
+        .padding(.vertical, DesignSystem.Spacing.md)
+        .padding(.horizontal, DesignSystem.Spacing.lg)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.xl)
     }
 
     private var scrollBottomPadding: CGFloat {
@@ -254,8 +234,8 @@ struct BlocksOverviewView: View {
                     .padding(.horizontal, DesignSystem.Spacing.md)
                     .padding(.vertical, DesignSystem.Spacing.xs)
                     .background {
-                        Capsule()
-                            .fill(DesignSystem.Colors.accent)
+                        Capsule(style: .continuous)
+                            .fill(DesignSystem.Colors.brand)
                     }
             }
             .buttonStyle(.plain)
@@ -269,8 +249,8 @@ struct BlocksOverviewView: View {
                     .padding(.horizontal, DesignSystem.Spacing.md)
                     .padding(.vertical, DesignSystem.Spacing.xs)
                     .background {
-                        Capsule()
-                            .fill(DesignSystem.Colors.accent)
+                        Capsule(style: .continuous)
+                            .fill(DesignSystem.Colors.brand)
                     }
             }
             .buttonStyle(.plain)
@@ -310,11 +290,11 @@ struct BlocksOverviewView: View {
         statusColor: Color,
         @ViewBuilder icon: () -> Icon
     ) -> some View {
-        HStack(spacing: DesignSystem.Spacing.sm) {
+        HStack(spacing: DesignSystem.Spacing.md) {
             icon()
                 .frame(width: 50, height: 36, alignment: .leading)
 
-            VStack(alignment: .leading, spacing: 4) {
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
                 Text(title)
                     .font(DesignSystem.Typography.bodyMedium)
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
@@ -326,7 +306,7 @@ struct BlocksOverviewView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer(minLength: DesignSystem.Spacing.xs)
+            Spacer(minLength: DesignSystem.Spacing.sm)
 
             Text(status)
                 .font(DesignSystem.Typography.captionMedium)
@@ -334,8 +314,8 @@ struct BlocksOverviewView: View {
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
         }
-        .padding(.vertical, 13)
-        .padding(.horizontal, DesignSystem.Spacing.md)
+        .padding(.vertical, DesignSystem.Spacing.md)
+        .padding(.horizontal, DesignSystem.Spacing.lg)
     }
 
     private var websiteLaneIcon: some View {
@@ -357,18 +337,18 @@ struct BlocksOverviewView: View {
     }
     #endif
 
-    private var syncIcon: String {
-        if !premiumManager.isPremium { return ReFocusIconography.Premium.deviceSync }
-        if syncCoordinator.syncStatus == .error { return ReFocusIconography.Website.syncMismatch }
-        if websitePolicyProofIsReady { return ReFocusIconography.Website.platformPrepared }
-        if websiteSyncManager.isConnected && deviceRegistry.hasRecentWebsitePolicyMismatch { return ReFocusIconography.Website.syncMismatch }
-        if websiteSyncManager.isConnected && deviceRegistry.hasRecentlySeenOtherDevice { return ReFocusIconography.Premium.deviceSync }
-        if websiteSyncManager.isConnected { return ReFocusIconography.Website.syncMatched }
-        if supabaseManager.isAuthenticated { return ReFocusIconography.Website.syncResolving }
-        return ReFocusIconography.Premium.deviceSync
+    private var pairDomains: [String] {
+        Array(websiteSyncManager.domains)
     }
 
     private var syncTitle: String {
+        BlockerIdentityHonestyPlanner.livePairTitle(
+            claimedTitle: claimedSyncTitle,
+            domains: pairDomains
+        )
+    }
+
+    private var claimedSyncTitle: String {
         if !premiumManager.isPremium { return "Mac and iPhone" }
         if syncCoordinator.syncStatus == .error { return "Sites need a look" }
         if websitePolicyProofIsReady { return "Mac and iPhone" }
@@ -383,6 +363,13 @@ struct BlocksOverviewView: View {
     }
 
     private var syncSubtitle: String {
+        BlockerIdentityHonestyPlanner.livePairDetail(
+            claimedDetail: claimedSyncSubtitle,
+            domains: pairDomains
+        )
+    }
+
+    private var claimedSyncSubtitle: String {
         if !premiumManager.isPremium {
             return "Saved sites on Mac and iPhone. Apps stay on each device."
         }
@@ -400,6 +387,9 @@ struct BlocksOverviewView: View {
         }
 
         if !supabaseManager.isAuthenticated {
+            if !BlockerIdentityHonestyPlanner.mayClaimOtherDevice(domains: pairDomains) {
+                return "Use the same account."
+            }
             return "Use the same account on Mac and iPhone."
         }
 
@@ -437,77 +427,59 @@ struct BlocksOverviewView: View {
         return "Saved sites on Mac and iPhone."
     }
 
-    private var syncColor: Color {
-        if !premiumManager.isPremium { return DesignSystem.Colors.brand }
-        if syncCoordinator.syncStatus == .error { return DesignSystem.Colors.warning }
-        if websitePolicyProofIsReady { return DesignSystem.Colors.success }
-        if websiteSyncManager.isConnected && deviceRegistry.hasRecentlySeenOtherDevice { return DesignSystem.Colors.warning }
-        if websiteSyncManager.isConnected { return DesignSystem.Colors.warning }
-        if supabaseManager.isAuthenticated { return DesignSystem.Colors.warning }
-        return DesignSystem.Colors.textTertiary
-    }
-
     private var syncMarkTone: ReFocusLinkMark.Tone {
         if syncCoordinator.syncStatus == .error { return .warning }
         if websitePolicyProofIsReady { return .synced }
         return .idle
     }
 
+    private var sitesLane: BlocksLaneHonestyPlanner.SitesLane {
+        BlocksLaneHonestyPlanner.sites(
+            hasSites: !websiteSyncManager.blockedWebsites.isEmpty,
+            safariEnabled: {
+                #if os(iOS)
+                return SafariContentBlockerManager.shared.isEnabled
+                #else
+                return true
+                #endif
+            }(),
+            isSimulator: {
+                #if targetEnvironment(simulator)
+                return true
+                #else
+                return false
+                #endif
+            }(),
+            isMac: {
+                #if os(macOS)
+                return true
+                #else
+                return false
+                #endif
+            }(),
+            macFilterEnabled: {
+                #if os(macOS)
+                return NetworkExtensionManager.shared.isEnabled
+                #else
+                return true
+                #endif
+            }(),
+            macNeedsSignedBuild: {
+                #if os(macOS)
+                return NetworkExtensionManager.shared.activationFailureNeedsSignedBuild
+                #else
+                return false
+                #endif
+            }()
+        )
+    }
+
     private var websiteLaneDetail: String {
-        if websiteSyncManager.blockedWebsites.isEmpty {
-            return "Add sites for Focus."
-        }
-
-        if !premiumManager.isPremium {
-            return "Yearly plan for Mac and iPhone."
-        }
-
-        if !supabaseManager.isAuthenticated {
-            return "Sign in for Mac and iPhone."
-        }
-
-        if websitePolicyProofIsReady {
-            return "Saved on Mac and iPhone."
-        }
-
-        if websiteSyncManager.isConnected && deviceRegistry.hasRecentWebsitePolicyMismatch {
-            return "Refresh saved sites."
-        }
-
-        if websiteSyncManager.isConnected && deviceRegistry.hasRecentWebsitePolicyUnknown {
-            return "Open \(pairedDeviceName)."
-        }
-
-        if websiteSyncManager.isConnected && deviceRegistry.hasRecentlySeenOtherDevice {
-            return "Saved on Mac and iPhone."
-        }
-
-        if websiteSyncManager.isConnected && deviceRegistry.hasOtherDevices {
-            if let lastSeen = pairedDeviceLastSeenText {
-                return "Last opened \(lastSeen). Open it again."
-            }
-            return "Open \(pairedDeviceName)."
-        }
-
-        if websiteSyncManager.isConnected && deviceRegistry.currentDeviceIsRegistered {
-            return "Open \(pairedDeviceName)."
-        }
-
-        if supabaseManager.isAuthenticated {
-            return "Refresh saved sites."
-        }
-
-        return "Saved here."
+        BlocksLaneHonestyPlanner.sitesDetail(sitesLane)
     }
 
     private var websiteLaneStatus: String {
-        if websiteSyncManager.blockedWebsites.isEmpty { return "Add" }
-        if !premiumManager.isPremium { return "Plan" }
-        if websitePolicyProofIsReady { return "Mac and iPhone" }
-        if websiteSyncManager.isConnected && deviceRegistry.hasRecentWebsitePolicyMismatch { return "Refresh" }
-        if websiteSyncManager.isConnected && deviceRegistry.hasRecentlySeenOtherDevice { return "Mac and iPhone" }
-        if websiteSyncManager.isConnected && deviceRegistry.hasOtherDevices { return "Open" }
-        return "Saved"
+        BlocksLaneHonestyPlanner.sitesStatus(sitesLane)
     }
 
     private var websiteLaneStatusColor: Color {
@@ -636,78 +608,19 @@ struct BlocksOverviewView: View {
     }
 }
 
-// MARK: - Block Card
-
-struct BlockCard: View {
-    let icon: String
-    let title: String
-    let count: Int
-    var subtitle: String? = nil
-    var isSynced: Bool = false
-
-    var body: some View {
-        HStack(spacing: DesignSystem.Spacing.md) {
-            // Icon
-            Image(systemName: icon)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(DesignSystem.Colors.accent)
-                .frame(width: 44, height: 44)
-                .background {
-                    Circle()
-                        .fill(DesignSystem.Colors.accentSoft)
-                }
-
-            // Text
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(DesignSystem.Typography.bodyMedium)
-                    .foregroundStyle(DesignSystem.Colors.textPrimary)
-
-                HStack(spacing: DesignSystem.Spacing.xs) {
-                    Text(count == 1 ? "1 selected" : "\(count) selected")
-                        .font(DesignSystem.Typography.caption)
-                        .foregroundStyle(DesignSystem.Colors.textSecondary)
-
-                    if let subtitle {
-                        Text("•")
-                            .foregroundStyle(DesignSystem.Colors.textMuted)
-                        Text(subtitle)
-                            .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(DesignSystem.Colors.textTertiary)
-                    }
-
-                    if isSynced {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.system(size: 10))
-                            .foregroundStyle(DesignSystem.Colors.success)
-                    }
-                }
-            }
-
-            Spacer()
-
-            // Chevron
-            Image(systemName: "chevron.right")
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(DesignSystem.Colors.textMuted)
-        }
-        .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-    }
-}
-
 // MARK: - iOS App Selection
 
 #if os(iOS)
 struct AppSelectionView: View {
     @EnvironmentObject var blockEnforcementManager: BlockEnforcementManager
+    @EnvironmentObject var websiteSyncManager: WebsiteSyncManager
 
     @State private var showingPicker = false
-    @State private var pickerSelection = FamilyActivitySelection()
+    @State private var pickerSelection = BlockEnforcementManager.shared.localAppSelection.selection
     @State private var isRequestingAuth = false
+    @State private var lastPickerAuthFailed = false
+    @State private var confirmedEmptyAppSelection = false
+    @State private var lastReadableTokenLabels: [String] = []
 
     var body: some View {
         ZStack {
@@ -715,39 +628,93 @@ struct AppSelectionView: View {
                 .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xl) {
+                    appsCommandHeader
                     appsListEditor
                 }
                 .padding(DesignSystem.Spacing.lg)
                 .padding(.bottom, 180)
                 .refocusReadablePage(maxWidth: DesignSystem.Sizes.iOSFocusedMaxWidth)
             }
+            .safeAreaInset(edge: .bottom) {
+                Color.clear
+                    .frame(height: 96)
+                    .allowsHitTesting(false)
+            }
         }
         .navigationTitle("Apps")
-        #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .navigationBar)
         .familyActivityPicker(
             isPresented: $showingPicker,
             selection: $pickerSelection
         )
         .onChange(of: pickerSelection) { _, newValue in
+            confirmedEmptyAppSelection = newValue.applicationTokens.isEmpty
+                && newValue.categoryTokens.isEmpty
+                && newValue.webDomainTokens.isEmpty
             persistAppSelection(newValue)
         }
+        .screenTimeTokenIdentityCommitGate(
+            selection: pickerSelection,
+            pickerIsPresented: showingPicker,
+            mode: .persistGlobalHosts,
+            savedHosts: websiteSyncManager.domains,
+            persistedThisContextEmpty: !blockEnforcementManager.localAppSelection.hasSelections,
+            onTitles: { lastReadableTokenLabels = $0 }
+        )
         .onAppear {
+            pickerSelection = blockEnforcementManager.localAppSelection.selection
             blockEnforcementManager.checkScreenTimeAuthorization()
         }
+    }
+
+    private var appsCommandHeader: some View {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
+            Text("Apps")
+                .font(DesignSystem.Typography.timerSmall)
+                .foregroundStyle(DesignSystem.Colors.textPrimary)
+                .lineLimit(1)
+
+            Text(appsCommandSubtitle)
+                .font(DesignSystem.Typography.callout)
+                .foregroundStyle(DesignSystem.Colors.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.top, DesignSystem.Spacing.sm)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var appsCommandSubtitle: String {
+        AppsSurfaceHonestyCopyPolicy.idleSubtitle(
+            authorized: blockEnforcementManager.isScreenTimeAuthorized,
+            hasSelection: blockEnforcementManager.localAppSelection.hasSelections,
+            tokenLabels: lastReadableTokenLabels
+        )
     }
 
     private var appsListEditor: some View {
         VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
             appsSetupCard
 
+            BlockerIdentityCatalogSection(
+                savedDomains: websiteSyncManager.domains
+            ) { identity, selected in
+                Task {
+                    await BlockerIdentityCatalogActions.apply(
+                        identity,
+                        selected: selected,
+                        websites: websiteSyncManager
+                    )
+                }
+            }
+
             if blockEnforcementManager.isScreenTimeAuthorized &&
                 blockEnforcementManager.localAppSelection.hasSelections {
                 AppSelectionRemovalRail(
                     selection: blockEnforcementManager.localAppSelection.selection,
-                    accentColor: DesignSystem.Colors.accentMuted,
+                    accentColor: DesignSystem.Colors.brand,
                     onClearAll: clearAppSelection,
                     onRemoveApplication: removeApplicationToken,
                     onRemoveCategory: removeCategoryToken,
@@ -758,34 +725,27 @@ struct AppSelectionView: View {
     }
 
     private var appsSetupCard: some View {
-        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-            HStack(alignment: .center, spacing: DesignSystem.Spacing.sm) {
-                appsSetupLeadingIcon
+        HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
+            appsSetupLeadingIcon
 
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("iPhone apps")
-                        .font(.system(size: 20, weight: .semibold, design: .rounded))
-                        .foregroundStyle(DesignSystem.Colors.textPrimary)
-                        .lineLimit(1)
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
+                Text("iPhone apps")
+                    .font(DesignSystem.Typography.bodyMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+                    .lineLimit(1)
 
-                    Text(appsListSubtitle)
-                        .font(DesignSystem.Typography.callout)
-                        .foregroundStyle(DesignSystem.Colors.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .layoutPriority(1)
-
-                Spacer(minLength: DesignSystem.Spacing.sm)
-
-                appsInlineAction
+                Text(appsListSubtitle)
+                    .font(DesignSystem.Typography.callout)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .layoutPriority(1)
 
+            Spacer(minLength: DesignSystem.Spacing.sm)
+
+            appsInlineAction
         }
-        .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
+        .padding(.vertical, DesignSystem.Spacing.sm)
     }
 
     @ViewBuilder
@@ -794,21 +754,18 @@ struct AppSelectionView: View {
             ReFocusScreenTimeTargetIcon(
                 selection: blockEnforcementManager.localAppSelection.selection,
                 size: 44,
-                tint: DesignSystem.Colors.accentMuted
+                tint: DesignSystem.Colors.brand
             )
         }
     }
 
     private var appsListSubtitle: String {
-        if !blockEnforcementManager.isScreenTimeAuthorized {
-            return "Blocked during Focus."
-        }
-
-        if blockEnforcementManager.localAppSelection.hasSelections {
-            return "\(blockEnforcementManager.localAppSelection.totalCount) selected"
-        }
-
-        return "Blocked during Focus."
+        AppsSurfaceHonestyCopyPolicy.listSubtitle(
+            authorized: blockEnforcementManager.isScreenTimeAuthorized,
+            tokenCount: blockEnforcementManager.localAppSelection.totalCount,
+            confirmedEmpty: confirmedEmptyAppSelection,
+            lastAuthFailed: lastPickerAuthFailed
+        )
     }
 
     private var appsInlineAction: some View {
@@ -819,7 +776,7 @@ struct AppSelectionView: View {
                 if isRequestingAuth {
                     ProgressView()
                         .controlSize(.small)
-                        .tint(DesignSystem.Colors.backgroundElevated)
+                        .tint(DesignSystem.Colors.background)
                 }
 
                 Text(appsInlineActionTitle)
@@ -828,12 +785,12 @@ struct AppSelectionView: View {
                     .minimumScaleFactor(0.72)
                     .multilineTextAlignment(.center)
             }
-            .foregroundStyle(DesignSystem.Colors.backgroundElevated)
+            .foregroundStyle(DesignSystem.Colors.background)
             .frame(minWidth: 92, maxWidth: 116)
             .frame(height: 44)
             .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(DesignSystem.Colors.accent)
+                Capsule(style: .continuous)
+                    .fill(DesignSystem.Colors.brand)
             }
         }
         .buttonStyle(.plain)
@@ -842,6 +799,9 @@ struct AppSelectionView: View {
     }
 
     private var appsInlineActionTitle: String {
+        if blockEnforcementManager.screenTimeAuthorizationState == .denied {
+            return "Settings"
+        }
         if !blockEnforcementManager.isScreenTimeAuthorized {
             return "Choose"
         }
@@ -861,6 +821,13 @@ struct AppSelectionView: View {
         if blockEnforcementManager.isScreenTimeAuthorized {
             pickerSelection = blockEnforcementManager.localAppSelection.selection
             showingPicker = true
+        } else if ScreenTimePickerPresentationPolicy.decision(
+            for: blockEnforcementManager.screenTimeAuthorizationState
+        ) == .showDeniedRepair {
+            lastPickerAuthFailed = true
+            if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(settingsURL)
+            }
         } else {
             requestAuthorization()
         }
@@ -872,12 +839,14 @@ struct AppSelectionView: View {
             do {
                 try await blockEnforcementManager.requestScreenTimeAuthorization()
                 if blockEnforcementManager.isScreenTimeAuthorized {
+                    lastPickerAuthFailed = false
                     pickerSelection = blockEnforcementManager.localAppSelection.selection
                     showingPicker = true
+                } else {
+                    lastPickerAuthFailed = true
                 }
             } catch {
-                // Authorization denied or failed - user can try again
-                print("Screen Time authorization failed: \(error)")
+                lastPickerAuthFailed = true
             }
             isRequestingAuth = false
         }
@@ -907,30 +876,10 @@ struct AppSelectionView: View {
 
     private func persistAppSelection(_ selection: FamilyActivitySelection) {
         pickerSelection = selection
+        guard blockEnforcementManager.screenTimeAuthorizationState == .approved else {
+            return
+        }
         blockEnforcementManager.updateAppSelection(LocalAppSelection(selection: selection, lastModified: Date()))
-    }
-}
-
-struct StatPill: View {
-    let value: Int
-    let label: String
-
-    var body: some View {
-        VStack(spacing: DesignSystem.Spacing.xxs) {
-            Text("\(value)")
-                .font(DesignSystem.Typography.headline)
-                .foregroundStyle(DesignSystem.Colors.textPrimary)
-
-            Text(label)
-                .font(DesignSystem.Typography.caption)
-                .foregroundStyle(DesignSystem.Colors.textTertiary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.sm)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
     }
 }
 #endif

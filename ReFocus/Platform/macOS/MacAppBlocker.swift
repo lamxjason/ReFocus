@@ -17,21 +17,39 @@ final class MacAppBlocker: ObservableObject {
     @Published var blockedBundleIds: Set<String> = []
     @Published private(set) var blockedApps: [BlockedMacApp] = []
     @Published private(set) var hasAccessibilityPermission: Bool = false
+    /// Live terminate set. May include schedule-only IDs that are not saved.
 
     // MARK: - Private
 
     private var workspaceObserver: Any?
+    private var lastTerminationSnapshot: MacAppTerminationSnapshot?
+    private var activationObserver: Any?
+    private var accessibilityPollTask: Task<Void, Never>?
+    private var isRequestingAccessibilityGrant = false
 
     private init() {
         loadSavedState()
         checkAccessibilityPermission()
+        startObservingApplicationActivation()
+        refreshAccessibilityPolling()
     }
 
     // MARK: - Accessibility Permission
 
     /// Check if app has Accessibility permission (needed for force terminate)
-    func checkAccessibilityPermission() {
-        hasAccessibilityPermission = AXIsProcessTrusted()
+    @discardableResult
+    func checkAccessibilityPermission() -> Bool {
+        let wasTrusted = hasAccessibilityPermission
+        let isTrusted = AXIsProcessTrusted()
+        hasAccessibilityPermission = isTrusted
+        if MacAccessibilityTrustPlanner.shouldRefreshReceiptAfterTrustChange(
+            wasTrusted: wasTrusted,
+            isTrusted: isTrusted,
+            isEnforcing: isEnabled
+        ) {
+            Task { await BlockEnforcementManager.shared.refreshActiveEnforcementReceipt() }
+        }
+        return isTrusted
     }
 
     /// Request Accessibility permission - triggers system dialog
@@ -60,10 +78,45 @@ final class MacAppBlocker: ObservableObject {
             NSLog("🔐 After AX API call, AXIsProcessTrusted: %@", result ? "YES" : "NO")
         }
 
-        // Check again after a delay to see if user granted permission
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
-            self?.checkAccessibilityPermission()
-            NSLog("🔐 After delay, hasAccessibilityPermission: %@", (self?.hasAccessibilityPermission ?? false) ? "YES" : "NO")
+        isRequestingAccessibilityGrant = true
+        refreshAccessibilityPolling()
+    }
+
+    private func startObservingApplicationActivation() {
+        guard activationObserver == nil else { return }
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            guard MacAccessibilityTrustPlanner.shouldRecheckOnActivation() else { return }
+            Task { @MainActor [weak self] in
+                self?.checkAccessibilityPermission()
+            }
+        }
+    }
+
+    private func refreshAccessibilityPolling() {
+        accessibilityPollTask?.cancel()
+        guard MacAccessibilityTrustPlanner.shouldKeepPolling(
+            isRequestingGrant: isRequestingAccessibilityGrant,
+            isEnforcing: isEnabled
+        ) else { return }
+
+        accessibilityPollTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                guard let self else { return }
+                guard MacAccessibilityTrustPlanner.shouldKeepPolling(
+                    isRequestingGrant: self.isRequestingAccessibilityGrant,
+                    isEnforcing: self.isEnabled
+                ) else { return }
+                try? await Task.sleep(nanoseconds: MacAccessibilityTrustPlanner.waitingPollNanoseconds)
+                guard !Task.isCancelled else { return }
+                let trusted = self.checkAccessibilityPermission()
+                if trusted {
+                    self.isRequestingAccessibilityGrant = false
+                }
+            }
         }
     }
 
@@ -76,39 +129,76 @@ final class MacAppBlocker: ObservableObject {
 
     // MARK: - Blocking Control
 
-    func startBlocking() {
-        guard !blockedBundleIds.isEmpty else { return }
+    private var enforcedBundleIds: Set<String> = []
+    var enforcingBundleIds: Set<String> { enforcedBundleIds }
 
+    func startBlocking() {
+        startBlocking(enforcing: blockedBundleIds)
+    }
+
+    func startBlocking(enforcing ids: Set<String>) {
+        let targets = Set(MacAppEnforcementUnionPlanner.normalized(Array(ids)))
+        guard !targets.isEmpty else {
+            stopBlocking()
+            return
+        }
+
+        enforcedBundleIds = targets
         isEnabled = true
 
         // Start observing app launches
-        workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
-            forName: NSWorkspace.didLaunchApplicationNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            // Extract data on main thread before passing to @MainActor method
-            guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
-                  let bundleId = app.bundleIdentifier else {
-                return
-            }
-            let appName = app.localizedName ?? bundleId
-            Task { @MainActor [weak self] in
-                self?.handleAppLaunch(bundleId: bundleId, app: app, appName: appName)
+        if workspaceObserver == nil {
+            workspaceObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.didLaunchApplicationNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] notification in
+                // Extract data on main thread before passing to @MainActor method
+                guard let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+                      let bundleId = app.bundleIdentifier else {
+                    return
+                }
+                let appName = app.localizedName ?? bundleId
+                Task { @MainActor [weak self] in
+                    self?.handleAppLaunch(bundleId: bundleId, app: app, appName: appName)
+                }
             }
         }
 
         // Terminate any currently running blocked apps
-        terminateBlockedApps()
+        terminateBlockedApps(bundleIds: enforcedBundleIds)
+        refreshAccessibilityPolling()
+        Task { await BlockEnforcementManager.shared.refreshActiveEnforcementReceipt() }
     }
 
     func stopBlocking() {
         isEnabled = false
+        enforcedBundleIds = []
 
         if let observer = workspaceObserver {
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
             workspaceObserver = nil
         }
+        refreshAccessibilityPolling()
+    }
+
+    // MARK: - Privacy-Safe Enforcement Reporting
+
+    func enforcementOutcome() -> LocalEnforcementLayerOutcome {
+        checkAccessibilityPermission()
+        let targetCount = isEnabled ? enforcedBundleIds.count : 0
+        let honesty = MacAppEnforcementHonestyPolicy.decide(
+            targetCount: targetCount,
+            isEnabled: isEnabled,
+            observerAttached: workspaceObserver != nil,
+            hasAccessibilityPermission: hasAccessibilityPermission,
+            snapshot: lastTerminationSnapshot
+        )
+        return LocalEnforcementLayerOutcome(
+            targetCount: targetCount,
+            state: honesty.state,
+            reasonCode: honesty.reasonCode
+        )
     }
 
     // MARK: - App Selection
@@ -118,6 +208,19 @@ final class MacAppBlocker: ObservableObject {
         blockedApps.append(app)
         blockedBundleIds.insert(app.bundleId)
         saveState()
+        if isEnabled {
+            enforcedBundleIds.insert(app.bundleId)
+            terminateBlockedApps(bundleIds: enforcedBundleIds)
+            Task { await BlockEnforcementManager.shared.refreshActiveEnforcementReceipt() }
+        }
+        Task { @MainActor in
+            let domains = BlockerIdentityExpansionPlanner.domains(
+                matchingMacBundleIds: [app.bundleId]
+            )
+            for domain in domains {
+                _ = try? await WebsiteSyncManager.shared.addWebsite(domain)
+            }
+        }
     }
 
     func removeBlockedApp(_ app: BlockedMacApp) {
@@ -139,10 +242,7 @@ final class MacAppBlocker: ObservableObject {
         blockedApps.removeAll()
         blockedBundleIds.removeAll()
         saveState()
-
-        if isEnabled {
-            stopBlocking()
-        }
+        BlockEnforcementManager.shared.reapplyMacUnionAfterSavedAppsCleared()
 
         return clearedCount
     }
@@ -150,34 +250,100 @@ final class MacAppBlocker: ObservableObject {
     // MARK: - Private Methods
 
     private func handleAppLaunch(bundleId: String, app: NSRunningApplication, appName: String) {
-        guard blockedBundleIds.contains(bundleId) else {
+        guard enforcedBundleIds.contains(bundleId) else {
             return
         }
 
-        // Terminate the blocked app
-        app.terminate()
-
-        // Show notification to user
-        showBlockedNotification(appName: appName)
+        let result = terminateRunningApp(app)
+        mergeTerminationSnapshot(
+            MacAppTerminationSnapshot(
+                attemptedCount: 1,
+                stillRunningCount: result == .recordTerminated ? 0 : 1
+            )
+        )
+        if BlockerIdentityHonestyPlanner.liveNotificationMayPost(
+            didEnforce: result == .recordTerminated
+        ) {
+            showBlockedNotification(appName: appName, bundleId: bundleId)
+        }
+        Task { await BlockEnforcementManager.shared.refreshActiveEnforcementReceipt() }
     }
 
     private func terminateBlockedApps() {
-        let runningApps = NSWorkspace.shared.runningApplications
-
-        for app in runningApps {
-            guard let bundleId = app.bundleIdentifier,
-                  blockedBundleIds.contains(bundleId) else {
-                continue
-            }
-
-            app.terminate()
-        }
+        terminateBlockedApps(bundleIds: blockedBundleIds)
     }
 
-    private func showBlockedNotification(appName: String) {
+    private func terminateBlockedApps(bundleIds: Set<String>) {
+        let running = NSWorkspace.shared.runningApplications.filter { app in
+            guard let bundleId = app.bundleIdentifier else { return false }
+            return bundleIds.contains(bundleId)
+        }
+
+        var stillRunning = 0
+        for app in running {
+            if terminateRunningApp(app) != .recordTerminated {
+                stillRunning += 1
+            }
+        }
+
+        lastTerminationSnapshot = MacAppTerminationSnapshot(
+            attemptedCount: running.count,
+            stillRunningCount: stillRunning
+        )
+    }
+
+    @discardableResult
+    private func terminateRunningApp(_ app: NSRunningApplication) -> MacAppTerminationAction {
+        var politeAttempted = false
+        var forceAttempted = false
+        checkAccessibilityPermission()
+
+        for _ in 0..<4 {
+            let action = MacAppTerminationPolicy.nextAction(
+                isTerminated: app.isTerminated,
+                politeAttempted: politeAttempted,
+                forceAttempted: forceAttempted,
+                hasAccessibilityPermission: hasAccessibilityPermission
+            )
+            switch action {
+            case .politeTerminate:
+                _ = app.terminate()
+                politeAttempted = true
+                Thread.sleep(forTimeInterval: 0.4)
+            case .forceTerminate:
+                _ = app.forceTerminate()
+                forceAttempted = true
+                Thread.sleep(forTimeInterval: 0.2)
+            case .recordTerminated, .recordStillRunning:
+                return action
+            }
+        }
+        return app.isTerminated ? .recordTerminated : .recordStillRunning
+    }
+
+    private func mergeTerminationSnapshot(_ incoming: MacAppTerminationSnapshot) {
+        guard let existing = lastTerminationSnapshot else {
+            lastTerminationSnapshot = incoming
+            return
+        }
+        lastTerminationSnapshot = MacAppTerminationSnapshot(
+            attemptedCount: existing.attemptedCount + incoming.attemptedCount,
+            stillRunningCount: max(existing.stillRunningCount, incoming.stillRunningCount)
+        )
+    }
+
+    private func showBlockedNotification(appName: String, bundleId: String) {
         let content = UNMutableNotificationContent()
-        content.title = "App Blocked"
-        content.body = "\(appName) is blocked during this focus session."
+        content.title = BlockerIdentityHonestyPlanner.liveNotificationTitle(
+            claimedTitle: "App Blocked",
+            didEnforce: true,
+            macBundleIds: [bundleId]
+        )
+        content.body = BlockerIdentityHonestyPlanner.liveNotificationBody(
+            claimedBody: "\(appName) is blocked during this focus session.",
+            didEnforce: true,
+            macBundleIds: [bundleId]
+        )
         content.sound = nil
 
         let request = UNNotificationRequest(
@@ -222,23 +388,6 @@ struct BlockedMacApp: Codable, Identifiable, Equatable, Hashable {
         self.bundleId = bundleId
         self.name = name
         self.iconData = iconData
-    }
-
-    static func fromRunningApplication(_ app: NSRunningApplication) -> BlockedMacApp? {
-        guard let bundleId = app.bundleIdentifier else { return nil }
-
-        var iconData: Data?
-        if let icon = app.icon,
-           let tiffData = icon.tiffRepresentation,
-           let bitmap = NSBitmapImageRep(data: tiffData) {
-            iconData = bitmap.representation(using: .png, properties: [:])
-        }
-
-        return BlockedMacApp(
-            bundleId: bundleId,
-            name: app.localizedName ?? bundleId,
-            iconData: iconData
-        )
     }
 }
 #endif

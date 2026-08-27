@@ -5,6 +5,7 @@ import AppKit
 
 struct MacAppsView: View {
     @StateObject private var appBlocker = MacAppBlocker.shared
+    @StateObject private var websiteSyncManager = WebsiteSyncManager.shared
     @State private var showingAppPicker = false
     @State private var searchText = ""
     @State private var recentlyAdded: String?
@@ -28,6 +29,17 @@ struct MacAppsView: View {
                 VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
                     macAppsHeader
                     appBlockingNotice
+                    BlockerIdentityCatalogSection(
+                        savedDomains: websiteSyncManager.domains
+                    ) { identity, selected in
+                        Task {
+                            await BlockerIdentityCatalogActions.apply(
+                                identity,
+                                selected: selected,
+                                websites: websiteSyncManager
+                            )
+                        }
+                    }
                 }
                 .padding(.horizontal, DesignSystem.Spacing.xl)
                 .padding(.top, DesignSystem.Spacing.xl)
@@ -50,35 +62,37 @@ struct MacAppsView: View {
     // MARK: - Header
 
     private var macAppsHeader: some View {
+        // Calm/Opal list header: more breath, paper Edit when ready.
         HStack(alignment: .center, spacing: DesignSystem.Spacing.md) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
                 Text("Apps")
-                    .font(.system(size: 30, weight: .semibold, design: .default))
+                    .font(DesignSystem.Typography.timerSmall)
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
+                    .lineLimit(1)
 
-                Text("Apps are picked on Mac. Sites can appear on Mac and iPhone.")
-                    .font(DesignSystem.Typography.captionMedium)
+                Text(BlockerIdentityHonestyPlanner.macAppsHeaderDetail(
+                    bundleIds: appBlocker.blockedApps.map(\.bundleId)
+                ))
+                    .font(DesignSystem.Typography.callout)
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .layoutPriority(1)
 
             Spacer(minLength: DesignSystem.Spacing.md)
 
             Button {
                 showingAppPicker = true
             } label: {
-                Label(appBlocker.blockedApps.isEmpty ? "Choose Apps" : "Edit", systemImage: appBlocker.blockedApps.isEmpty ? "plus" : "slider.horizontal.3")
-                    .font(DesignSystem.Typography.buttonSmall)
-                    .foregroundStyle(DesignSystem.Colors.background)
-                    .padding(.horizontal, DesignSystem.Spacing.md)
-                    .frame(height: 40)
-                    .background {
-                        Capsule()
-                            .fill(DesignSystem.Colors.accent)
-                    }
+                Text(appBlocker.blockedApps.isEmpty ? "Choose" : "Edit")
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .frame(minHeight: 44)
             }
             .buttonStyle(.plain)
         }
+        .padding(.top, DesignSystem.Spacing.sm)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: - App List Card
@@ -90,13 +104,13 @@ struct MacAppsView: View {
         let hasPermission = appBlocker.hasAccessibilityPermission
 
         return VStack(alignment: .leading, spacing: DesignSystem.Spacing.md) {
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text("Apps on Mac")
                     .font(DesignSystem.Typography.headline)
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
 
                 Text(selectionLine)
-                    .font(DesignSystem.Typography.captionMedium)
+                    .font(DesignSystem.Typography.caption)
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -120,15 +134,15 @@ struct MacAppsView: View {
             } else {
                 emptyAppListRow
             }
-
         }
+        .padding(DesignSystem.Spacing.lg)
     }
 
     private var emptyAppListRow: some View {
-        HStack(spacing: DesignSystem.Spacing.md) {
-            ReFocusTargetMark(kind: .apps, size: 34, tint: DesignSystem.Colors.textSecondary)
+        VStack(spacing: DesignSystem.Spacing.md) {
+            ReFocusTargetMark(kind: .apps, size: 40, tint: DesignSystem.Colors.textSecondary)
 
-            VStack(alignment: .leading, spacing: 3) {
+            VStack(spacing: 4) {
                 Text("No apps picked")
                     .font(DesignSystem.Typography.bodyMedium)
                     .foregroundStyle(DesignSystem.Colors.textPrimary)
@@ -136,26 +150,29 @@ struct MacAppsView: View {
                 Text("Choose a few apps to quiet during Focus.")
                     .font(DesignSystem.Typography.caption)
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer(minLength: DesignSystem.Spacing.md)
-
-            Button("Choose") {
+            Button {
                 showingAppPicker = true
+            } label: {
+                Text("Choose Apps")
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.background)
+                    .padding(.horizontal, DesignSystem.Spacing.md)
+                    .padding(.vertical, 8)
+                    .background {
+                        Capsule(style: .continuous)
+                            .fill(DesignSystem.Colors.brand)
+                    }
             }
-            .font(DesignSystem.Typography.captionMedium)
-            .foregroundStyle(DesignSystem.Colors.accent)
             .buttonStyle(.plain)
         }
-        .padding(DesignSystem.Spacing.sm)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, DesignSystem.Spacing.xl)
+        .padding(.horizontal, DesignSystem.Spacing.lg)
+        .accessibilityLabel("No apps picked. Choose a few apps to quiet during Focus.")
     }
 
     private func macSetupRow(
@@ -172,6 +189,10 @@ struct MacAppsView: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(tint)
                 .frame(width: 28, height: 28)
+                .background {
+                    Circle()
+                        .fill(DesignSystem.Colors.backgroundSubtle)
+                }
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
@@ -180,7 +201,7 @@ struct MacAppsView: View {
                     .lineLimit(1)
 
                 Text(detail)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(DesignSystem.Typography.caption)
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -189,8 +210,8 @@ struct MacAppsView: View {
 
             if let status {
                 Text(status)
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(tint)
+                    .font(DesignSystem.Typography.captionMedium)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .lineLimit(1)
             }
 
@@ -198,26 +219,28 @@ struct MacAppsView: View {
                 Button(actionTitle) {
                     action()
                 }
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(tint)
+                .font(DesignSystem.Typography.captionMedium)
+                .foregroundStyle(DesignSystem.Colors.background)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .background {
+                    Capsule(style: .continuous)
+                        .fill(DesignSystem.Colors.brand)
+                }
                 .buttonStyle(.plain)
             }
         }
         .padding(DesignSystem.Spacing.sm)
         .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
+            RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous)
+                .fill(DesignSystem.Colors.backgroundSubtle.opacity(0.9))
         }
     }
 
     // MARK: - App List
 
     private var appList: some View {
-        LazyVStack(spacing: DesignSystem.Spacing.sm) {
+        LazyVStack(spacing: DesignSystem.Spacing.md) {
             ForEach(filteredApps) { app in
                 MacAppRowView(
                     app: app,
@@ -257,6 +280,14 @@ struct MacAppsView: View {
         }
 
         appBlocker.addBlockedApp(app)
+        let hosts = BlockerIdentityHonestyPlanner.hostsToPersist(macBundleId: app.bundleId)
+        if !hosts.isEmpty {
+            Task {
+                for domain in hosts {
+                    _ = try? await websiteSyncManager.addWebsite(domain)
+                }
+            }
+        }
 
         // Trigger animation for newly added item
         withAnimation(.spring(response: 0.4, dampingFraction: 0.8)) {
@@ -292,28 +323,13 @@ struct MacAppRowView: View {
                 fallbackTint: DesignSystem.Colors.textSecondary
             )
 
-            // App info
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: DesignSystem.Spacing.xs) {
-                    Text(app.name)
-                        .font(DesignSystem.Typography.bodyMedium)
-                        .foregroundStyle(DesignSystem.Colors.textPrimary)
-                        .lineLimit(1)
+                Text(app.name)
+                    .font(DesignSystem.Typography.bodyMedium)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+                    .lineLimit(1)
 
-                    if isNew {
-                        Text("NEW")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(DesignSystem.Colors.accent)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 3)
-                            .background {
-                                Capsule()
-                                    .fill(DesignSystem.Colors.accent.opacity(0.12))
-                            }
-                    }
-                }
-
-                Text(isNew ? "Added to Focus" : "Selected on Mac")
+                Text(isNew ? "Just added" : "Selected on Mac")
                     .font(DesignSystem.Typography.caption)
                     .foregroundStyle(DesignSystem.Colors.textMuted)
                     .lineLimit(1)
@@ -321,22 +337,23 @@ struct MacAppRowView: View {
 
             Spacer()
 
-            // Delete button
             Button {
                 showingDeleteConfirm = true
             } label: {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 20))
+                    .font(.system(size: 18))
                     .foregroundStyle(isHovered ? DesignSystem.Colors.destructive : DesignSystem.Colors.textMuted)
             }
             .buttonStyle(.plain)
-            .opacity(isHovered ? 1 : 0.6)
+            .opacity(isHovered ? 1 : 0.55)
+            .help("Remove \(app.name)")
         }
-        .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(isNew ? DesignSystem.Colors.accent.opacity(0.08) : DesignSystem.Colors.backgroundCard)
-        }
+        .padding(.vertical, DesignSystem.Spacing.md)
+        .padding(.horizontal, DesignSystem.Spacing.lg)
+        .focusGlassCard(
+            cornerRadius: DesignSystem.Radius.lg,
+            selected: isNew
+        )
         .onHover { hovering in
             withAnimation(.easeInOut(duration: 0.15)) {
                 isHovered = hovering
@@ -420,20 +437,21 @@ struct MacAppPickerSheet: View {
                 Text("App blocking is local to Mac. Websites stay in the synced policy.")
                     .font(DesignSystem.Typography.caption)
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
-            Spacer()
+            Spacer(minLength: DesignSystem.Spacing.md)
 
             Button {
                 dismiss()
             } label: {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(DesignSystem.Colors.textSecondary)
                     .frame(width: 30, height: 30)
                     .background {
                         Circle()
-                            .fill(DesignSystem.Colors.backgroundCard)
+                            .fill(DesignSystem.Colors.backgroundSubtle)
                     }
             }
             .buttonStyle(.plain)
@@ -463,7 +481,7 @@ struct MacAppPickerSheet: View {
     }
 
     private var searchAndStatus: some View {
-        VStack(spacing: DesignSystem.Spacing.md) {
+        VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
             HStack(spacing: DesignSystem.Spacing.sm) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(DesignSystem.Colors.textMuted)
@@ -484,24 +502,36 @@ struct MacAppPickerSheet: View {
                 }
             }
             .padding(DesignSystem.Spacing.md)
-            .background(DesignSystem.Colors.backgroundCard)
-            .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.md))
-            .overlay {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-            }
+            .focusGlassCard(
+                cornerRadius: DesignSystem.Radius.md,
+                elevated: appBlocker.blockedApps.isEmpty,
+                shadowRadius: appBlocker.blockedApps.isEmpty ? 12 : 0
+            )
 
             HStack(spacing: DesignSystem.Spacing.sm) {
-                statusPill(icon: "folder", text: "\(installedApps.count) found")
-                statusPill(icon: "checkmark.circle", text: "\(appBlocker.blockedBundleIds.count) selected")
-                statusPill(icon: "line.3.horizontal.decrease.circle", text: "\(filteredApps.count) shown")
+                statusPill(
+                    icon: "checkmark.circle",
+                    text: "\(appBlocker.blockedBundleIds.count) selected"
+                )
 
-                Spacer()
+                if !searchText.isEmpty {
+                    statusPill(
+                        icon: "line.3.horizontal.decrease.circle",
+                        text: "\(filteredApps.count) shown"
+                    )
+                } else if !isLoading {
+                    statusPill(
+                        icon: "folder",
+                        text: "\(installedApps.count) on Mac"
+                    )
+                }
+
+                Spacer(minLength: 0)
             }
         }
         .padding(.horizontal, DesignSystem.Spacing.lg)
-        .padding(.top, DesignSystem.Spacing.lg)
-        .padding(.bottom, DesignSystem.Spacing.md)
+        .padding(.top, DesignSystem.Spacing.md)
+        .padding(.bottom, DesignSystem.Spacing.sm)
     }
 
     private var pickerList: some View {
@@ -522,18 +552,30 @@ struct MacAppPickerSheet: View {
     private var loadingState: some View {
         VStack(spacing: DesignSystem.Spacing.md) {
             Spacer()
-            ProgressView()
-                .controlSize(.large)
 
-            VStack(spacing: 4) {
-                Text("Scanning Applications")
-                    .font(DesignSystem.Typography.bodyMedium)
-                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+            VStack(spacing: DesignSystem.Spacing.md) {
+                ProgressView()
+                    .controlSize(.regular)
+                    .tint(DesignSystem.Colors.textSecondary)
 
-                Text("ReFocus is reading installed apps from Mac.")
-                    .font(DesignSystem.Typography.caption)
-                    .foregroundStyle(DesignSystem.Colors.textMuted)
+                VStack(spacing: 4) {
+                    Text("Looking for apps")
+                        .font(DesignSystem.Typography.bodyMedium)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                    Text("Reading what is installed on this Mac.")
+                        .font(DesignSystem.Typography.caption)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                }
             }
+            .padding(DesignSystem.Spacing.xl)
+            .frame(maxWidth: 320)
+            .focusGlassCard(
+                cornerRadius: DesignSystem.Radius.lg,
+                elevated: appBlocker.blockedApps.isEmpty,
+                shadowRadius: appBlocker.blockedApps.isEmpty ? 14 : 0
+            )
+
             Spacer()
         }
     }
@@ -542,25 +584,50 @@ struct MacAppPickerSheet: View {
         VStack(spacing: DesignSystem.Spacing.md) {
             Spacer()
 
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 34, weight: .medium))
-                .foregroundStyle(DesignSystem.Colors.textMuted)
-
-            Text(searchText.isEmpty ? "No Applications Found" : "No Matches")
-                .font(DesignSystem.Typography.bodyMedium)
-                .foregroundStyle(DesignSystem.Colors.textPrimary)
-
-                Text(searchText.isEmpty ? "No apps were found in /Applications." : "Try another app name.")
-                    .font(DesignSystem.Typography.caption)
+            VStack(spacing: DesignSystem.Spacing.md) {
+                Image(systemName: searchText.isEmpty ? "square.stack.3d.up.slash" : "magnifyingglass")
+                    .font(.system(size: 28, weight: .medium))
                     .foregroundStyle(DesignSystem.Colors.textMuted)
 
-            if !searchText.isEmpty {
-                Button("Clear Search") {
-                    searchText = ""
+                VStack(spacing: 4) {
+                    Text(searchText.isEmpty ? "No apps found" : "No matches")
+                        .font(DesignSystem.Typography.bodyMedium)
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                    Text(
+                        searchText.isEmpty
+                            ? "Nothing showed up on this Mac."
+                            : "Try another app name."
+                    )
+                    .font(DesignSystem.Typography.caption)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .multilineTextAlignment(.center)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(DesignSystem.Colors.accent)
+
+                if !searchText.isEmpty {
+                    Button {
+                        searchText = ""
+                    } label: {
+                        Text("Clear search")
+                            .font(DesignSystem.Typography.captionMedium)
+                            .foregroundStyle(DesignSystem.Colors.background)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 7)
+                            .background {
+                                Capsule(style: .continuous)
+                                    .fill(DesignSystem.Colors.brand)
+                            }
+                    }
+                    .buttonStyle(.plain)
+                }
             }
+            .padding(DesignSystem.Spacing.xl)
+            .frame(maxWidth: 320)
+            .focusGlassCard(
+                cornerRadius: DesignSystem.Radius.lg,
+                elevated: appBlocker.blockedApps.isEmpty,
+                shadowRadius: appBlocker.blockedApps.isEmpty ? 14 : 0
+            )
 
             Spacer()
         }
@@ -577,57 +644,88 @@ struct MacAppPickerSheet: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
         .background {
-            Capsule()
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            Capsule()
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
+            Capsule(style: .continuous)
+                .fill(DesignSystem.Colors.backgroundSubtle)
         }
     }
 
     private func loadInstalledApps() async {
         let apps = await Task.detached {
-            let applicationsURL = URL(fileURLWithPath: "/Applications")
-            let fileManager = FileManager.default
-
-            guard let contents = try? fileManager.contentsOfDirectory(
-                at: applicationsURL,
-                includingPropertiesForKeys: [.isApplicationKey],
-                options: [.skipsHiddenFiles]
-            ) else {
-                return [AppInfo]()
-            }
-
-            var apps: [AppInfo] = []
-
-            for url in contents where url.pathExtension == "app" {
-                guard let bundle = Bundle(url: url),
-                      let bundleId = bundle.bundleIdentifier else {
-                    continue
-                }
-
-                let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
-                    ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
-                    ?? url.deletingPathExtension().lastPathComponent
-
-                let icon = NSWorkspace.shared.icon(forFile: url.path)
-
-                apps.append(AppInfo(
-                    name: name,
-                    bundleId: bundleId,
-                    icon: icon,
-                    path: url
-                ))
-            }
-
-            return apps.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            Self.scanInstalledApps()
         }.value
 
         await MainActor.run {
             installedApps = apps
             isLoading = false
         }
+    }
+
+    nonisolated private static func scanInstalledApps() -> [AppInfo] {
+        let fileManager = FileManager.default
+        let roots = MacAppCatalogPlanner.searchRoots(
+            homeDirectory: FileManager.default.homeDirectoryForCurrentUser.path
+        )
+        var collected: [AppInfo] = []
+
+        for rootPath in roots {
+            let root = URL(fileURLWithPath: rootPath)
+            guard let contents = try? fileManager.contentsOfDirectory(
+                at: root,
+                includingPropertiesForKeys: [.isApplicationKey, .isDirectoryKey],
+                options: [.skipsHiddenFiles]
+            ) else {
+                continue
+            }
+
+            for url in contents {
+                if MacAppCatalogPlanner.shouldCollectApp(pathExtension: url.pathExtension),
+                   let app = appInfo(at: url) {
+                    collected.append(app)
+                    continue
+                }
+
+                var isDirectory: ObjCBool = false
+                guard fileManager.fileExists(atPath: url.path, isDirectory: &isDirectory),
+                      MacAppCatalogPlanner.shouldDescendOneLevel(
+                        name: url.lastPathComponent,
+                        pathExtension: url.pathExtension,
+                        isDirectory: isDirectory.boolValue
+                      ),
+                      let nested = try? fileManager.contentsOfDirectory(
+                        at: url,
+                        includingPropertiesForKeys: [.isApplicationKey],
+                        options: [.skipsHiddenFiles]
+                      ) else {
+                    continue
+                }
+
+                for nestedURL in nested where MacAppCatalogPlanner.shouldCollectApp(pathExtension: nestedURL.pathExtension) {
+                    if let app = appInfo(at: nestedURL) {
+                        collected.append(app)
+                    }
+                }
+            }
+        }
+
+        let uniqueIds = MacAppCatalogPlanner.uniqueBundleIdsKeepingFirst(collected.map(\.bundleId))
+        let unique = uniqueIds.compactMap { id in collected.first { $0.bundleId == id } }
+        return unique.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    nonisolated private static func appInfo(at url: URL) -> AppInfo? {
+        guard let bundle = Bundle(url: url),
+              let bundleId = bundle.bundleIdentifier else {
+            return nil
+        }
+        let name = (bundle.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String)
+            ?? (bundle.object(forInfoDictionaryKey: "CFBundleName") as? String)
+            ?? url.deletingPathExtension().lastPathComponent
+        return AppInfo(
+            name: name,
+            bundleId: bundleId,
+            icon: NSWorkspace.shared.icon(forFile: url.path),
+            path: url
+        )
     }
 
     private func selectApp(_ app: AppInfo) {
@@ -670,7 +768,7 @@ struct AppPickerRowView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(app.name)
                         .font(DesignSystem.Typography.bodyMedium)
-                        .foregroundStyle(isBlocked ? DesignSystem.Colors.textMuted : DesignSystem.Colors.textPrimary)
+                        .foregroundStyle(isBlocked ? DesignSystem.Colors.textSecondary : DesignSystem.Colors.textPrimary)
 
                     Text(pickerRowDetail)
                         .font(DesignSystem.Typography.caption)
@@ -688,22 +786,23 @@ struct AppPickerRowView: View {
                 } else {
                     Image(systemName: "plus")
                         .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
                         .frame(width: 34, height: 34)
-                    .foregroundStyle(DesignSystem.Colors.accent)
-                    .opacity(isHovered ? 1 : 0.72)
+                        .opacity(isHovered ? 1 : 0.7)
                 }
             }
             .padding(.vertical, DesignSystem.Spacing.sm)
             .padding(.horizontal, DesignSystem.Spacing.md)
-            .background {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(isHovered ? DesignSystem.Colors.backgroundCardHover : DesignSystem.Colors.backgroundCard)
-            }
+            .focusGlassCard(
+                cornerRadius: DesignSystem.Radius.md,
+                selected: isBlocked
+            )
+            .opacity(isHovered || isBlocked ? 1 : 0.92)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(isBlocked ? "Remove \(app.name) from blocked apps" : "Add \(app.name) to blocked apps")
-        .help(isBlocked ? "Remove from blocked apps" : "Add to blocked apps")
+        .accessibilityLabel(isBlocked ? "Remove \(app.name) from Focus apps" : "Add \(app.name) to Focus apps")
+        .help(isBlocked ? "Remove from Focus apps" : "Add to Focus apps")
         .onHover { hovering in
             withAnimation(.easeInOut(duration: 0.15)) {
                 isHovered = hovering

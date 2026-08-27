@@ -64,7 +64,8 @@ do {
 
     try require(
             paywall.contains("WebsiteFaviconStack(") &&
-            paywall.contains("PaywallSyncValueStrip") &&
+            !paywall.contains("PaywallSyncValueStrip") &&
+            paywall.contains("PaywallValueStepList") &&
             paywall.contains("Saved sites work on Mac and iPhone. Apps stay on each device.") &&
             paywall.contains("return \"Block sites on Mac and iPhone\"") &&
             paywall.contains("return \"Add sites once. Use them on Mac and iPhone.\"") &&

@@ -5,78 +5,13 @@ import ManagedSettings
 #endif
 
 struct ReFocusBrandIcon: View {
-    enum Style {
-        case aperture
-        case sync
-        case protection
-        case proof
-    }
-
     var size: CGFloat = 72
-    var style: Style = .aperture
-
-    var body: some View {
-        brandGlyph
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var brandGlyph: some View {
-        Image(systemName: symbolName)
-            .font(.system(size: symbolSize, weight: symbolWeight))
-            .symbolRenderingMode(.monochrome)
-            .foregroundStyle(symbolColor)
-    }
-
-    private var symbolName: String {
-        switch style {
-        case .aperture:
-            return "timer"
-        case .sync:
-            return "macbook.and.iphone"
-        case .protection:
-            return "shield"
-        case .proof:
-            return "checkmark.circle"
-        }
-    }
-
-    private var symbolSize: CGFloat {
-        switch style {
-        case .sync:
-            return size * 0.36
-        case .aperture, .protection, .proof:
-            return size * 0.40
-        }
-    }
-
-    private var symbolWeight: Font.Weight {
-        switch style {
-        case .aperture, .sync, .protection:
-            return .medium
-        case .proof:
-            return .semibold
-        }
-    }
-
-    private var symbolColor: Color {
-        switch style {
-        case .aperture, .sync, .protection, .proof:
-            return DesignSystem.Colors.brand
-        }
-    }
-}
-
-struct ReFocusHeroObject: View {
-    var size: CGFloat = 124
-    var isActive: Bool = false
 
     var body: some View {
         Image(systemName: "timer")
-            .font(.system(size: max(18, size * 0.38), weight: .semibold))
+            .font(.system(size: size * 0.40, weight: .medium))
             .symbolRenderingMode(.monochrome)
-            .foregroundStyle(isActive ? DesignSystem.Colors.brand : DesignSystem.Colors.textSecondary)
+            .foregroundStyle(DesignSystem.Colors.brand)
             .frame(width: size, height: size)
             .accessibilityHidden(true)
     }
@@ -91,7 +26,6 @@ struct ReFocusLinkMark: View {
 
     enum Kind {
         case websiteList
-        case devices
         case iphone
         case mac
     }
@@ -114,7 +48,7 @@ struct ReFocusLinkMark: View {
                 .font(.system(size: symbolSize, weight: .medium))
                 .symbolRenderingMode(.monochrome)
                 .foregroundStyle(primary)
-        case .devices, .iphone, .mac:
+        case .iphone, .mac:
             Image(systemName: symbolName)
                 .font(.system(size: symbolSize, weight: .medium))
                 .symbolRenderingMode(.monochrome)
@@ -126,8 +60,6 @@ struct ReFocusLinkMark: View {
         switch kind {
         case .websiteList:
             return "globe"
-        case .devices:
-            return "macbook.and.iphone"
         case .iphone:
             return "iphone"
         case .mac:
@@ -139,8 +71,6 @@ struct ReFocusLinkMark: View {
         switch kind {
         case .websiteList:
             return size * 0.38
-        case .devices:
-            return size * 0.34
         case .iphone:
             return size * 0.46
         case .mac:
@@ -275,32 +205,6 @@ struct ReFocusSharedListObject: View {
     }
 }
 
-struct ReFocusSharedListGlyph: View {
-    var size: CGFloat = 28
-    var tone: ReFocusLinkMark.Tone = .idle
-
-    var body: some View {
-        Image(systemName: "globe")
-            .font(.system(size: size * 0.44, weight: .medium))
-            .symbolRenderingMode(.monochrome)
-            .foregroundStyle(primary)
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
-    }
-
-    private var primary: Color {
-        switch tone {
-        case .idle:
-            return DesignSystem.Colors.textSecondary
-        case .synced:
-            return DesignSystem.Colors.brand
-        case .warning:
-            return DesignSystem.Colors.warning
-        }
-    }
-
-}
-
 struct ReFocusTargetMark: View {
     enum Kind {
         case apps
@@ -419,63 +323,6 @@ struct ReFocusTargetSummaryMark: View {
         }
         .frame(width: size + (resolvedCount > 0 ? badgeSize + max(3, size * 0.10) : 0), height: size)
         .accessibilityHidden(true)
-    }
-}
-
-struct ReFocusPresetPackMark: View {
-    enum Kind {
-        case deepWork
-        case socialReset
-        case entertainment
-        case newsShopping
-    }
-
-    var packID: String
-    var domains: [String] = []
-    var size: CGFloat = 32
-
-    private var kind: Kind {
-        switch packID {
-        case "social-reset":
-            return .socialReset
-        case "entertainment-lockdown":
-            return .entertainment
-        case "news-shopping-guard":
-            return .newsShopping
-        default:
-            return .deepWork
-        }
-    }
-
-    private var primary: Color {
-        DesignSystem.Colors.textPrimary
-    }
-
-    var body: some View {
-        packGlyph
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
-    }
-
-    @ViewBuilder
-    private var packGlyph: some View {
-        Image(systemName: symbolName)
-            .font(.system(size: size * 0.44, weight: .medium))
-            .symbolRenderingMode(.monochrome)
-            .foregroundStyle(primary)
-    }
-
-    private var symbolName: String {
-        switch kind {
-        case .deepWork:
-            return "timer"
-        case .socialReset:
-            return "bubble.left"
-        case .entertainment:
-            return "play.rectangle"
-        case .newsShopping:
-            return "newspaper"
-        }
     }
 }
 

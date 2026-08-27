@@ -71,42 +71,24 @@ do {
         "Mac Websites must refresh Network Filter/signing state on appear before showing Start/Turn on copy."
     )
 
-    let title = try section(macWebsites, from: "private var websiteBlockingTestTitle: String", to: "private var websiteBlockingTestDetail: String")
-    try requireOrder(
-        title,
-        [
-            "if !networkManager.isEnabled && macBlockingNeedsSignedBuild { return \"Set up Mac\" }",
-            "if !networkManager.isEnabled { return \"Turn on Mac\" }",
-            "if !premiumManager.isPremium"
-        ],
-        "Mac Websites must name the local signing/filter blocker before upgrade or sync work."
+    try require(
+        !macWebsites.contains("websiteBlockingTestRow") &&
+            !macWebsites.contains("websiteBlockingTestTitle") &&
+            !macWebsites.contains("runWebsiteBlockingTestPrimaryAction"),
+        "Mac Sites must not remount the leftover blocking-test row."
+    )
+    try requireContains(
+        macWebsites,
+        "if macBlockingNeedsSignedBuild { return \"Set up Mac\" }",
+        "Mac Sites must still name the local signing blocker."
+    )
+    try requireContains(
+        macWebsites,
+        "return isTurningOnMacBlocking ? \"Turning on\" : \"Turn on Mac\"",
+        "Mac Sites must still name Turn on Mac before leftover upgrade copy."
     )
 
-    let detail = try section(macWebsites, from: "private var websiteBlockingTestDetail: String", to: "private var websiteBlockingTestActionTitle: String")
-    try requireOrder(
-        detail,
-        [
-            "if !networkManager.isEnabled {",
-            "if macBlockingNeedsSignedBuild",
-            "return macSignedBuildFixDetail",
-            "return \"Turn on Mac to block sites.\"",
-            "if !premiumManager.isPremium"
-        ],
-        "Mac Websites must explain the visible Chrome outcome before cross-device value copy."
-    )
-
-    let action = try section(macWebsites, from: "private var websiteBlockingTestActionTitle: String", to: "private var savedWebsiteRowStatus: String")
-    try requireOrder(
-        action,
-        [
-            "if !networkManager.hasRequiredBlockingEntitlements { return \"Set up Mac\" }",
-            "if !networkManager.isEnabled { return isTurningOnMacBlocking ? \"Turning on\" : \"Turn on Mac\" }",
-            "if !premiumManager.isPremium"
-        ],
-        "Mac Websites primary action must lead with Set up Mac/Turn on Mac before Upgrade."
-    )
-
-    let setup = try section(macWebsites, from: "private func turnOnMacWebsiteBlocking", to: "private func openWebsiteTogetherPrimaryAction")
+    let setup = try section(macWebsites, from: "private func turnOnMacWebsiteBlocking", to: "private func relativeDeviceDate")
     try requireOrder(
         setup,
         [

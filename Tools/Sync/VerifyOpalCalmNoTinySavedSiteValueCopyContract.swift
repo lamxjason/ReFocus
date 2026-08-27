@@ -54,11 +54,11 @@ let physicalQA = try read("PHYSICAL_DEVICE_QA.md")
 let mismatchPreview = try section(
     settings,
     from: "private var connectedDevicesFirstViewportAccessibilityLabel: String",
-    to: "private func connectedDevicesListChoiceRow"
+    to: "private var connectedDevicesLinkedRows: some View"
 )
 let mismatchLabels = try section(
     settings,
-    from: "private var connectedDevicesCurrentPolicySiteCountText: String",
+    from: "private var connectedDevicesSavedSiteCountText: String",
     to: "private func connectedDeviceRowMark"
 )
 let connectedDevicesCopy = try section(
@@ -72,13 +72,12 @@ try requireContains(connectedDevicesCopy, #"private var connectedDevicesKeepCurr
 try requireContains(connectedDevicesCopy, #"Save sites"#, "Mismatch title should name the save action.")
 try requireContains(connectedDevicesCopy, #"Save again."#, "Mismatch detail should explain the outcome without count-led value copy.")
 
-try requireContains(mismatchPreview, #"status: "Current""#, "Current-device row should be a simple current state.")
-try requireContains(mismatchLabels, #"return "Will update""#, "Other-device row should say it will update.")
-try requireContains(mismatchPreview, #"\(connectedDevicesCurrentDeviceLabel): \(connectedDevicesCurrentPolicySiteCountText)."#, "VoiceOver label should avoid awkward count-led has-copy.")
-try requireContains(mismatchPreview, #"\(connectedDevicesMismatchedDeviceTitle): \(connectedDevicesMismatchedPolicySiteCountText)."#, "VoiceOver label should avoid awkward count-led has-copy for the other device.")
-
-try requireContains(mismatchLabels, #"return "Saved here""#, "Current list row should say where the saved sites are, not how few there are.")
-try requireContains(mismatchLabels, #"return "Will update""#, "Other-device row should state the outcome, not its old count.")
+try requireNotContains(settings, "connectedDevicesListChoicePreview", "Leftover unused connectedDevicesListChoicePreview stays deleted.")
+try requireNotContains(settings, "connectedDevicesListChoiceRow", "Leftover unused connectedDevicesListChoiceRow stays deleted.")
+try requireContains(mismatchPreview, #"Saved sites. \(connectedDevicesSavedSitesAccountDetail) \(connectedDevicesSavedSitesAccountStatus)."#, "Live first-viewport a11y stays on the saved-sites pairing row.")
+try requireNotContains(settings, "connectedDevicesCurrentPolicySiteCountText", "Leftover unused connectedDevicesCurrentPolicySiteCountText stays deleted.")
+try requireNotContains(settings, "connectedDevicesMismatchedPolicySiteCountText", "Leftover unused connectedDevicesMismatchedPolicySiteCountText stays deleted.")
+try requireContains(mismatchLabels, #"return "Saved""#, "Current saved-site status stays Saved, not a leftover count-led list-choice row.")
 try requireNotContains(mismatchLabels, #"\(count) saved \(count == 1 ? "site" : "sites")"#, "Connected Devices mismatch rows must not anchor paid sync on one saved-site count.")
 
 try requireNotContains(contentView, #"return "Same saved sites on Mac and iPhone.""#, "Onboarding readiness should not reintroduce same/match paid wording.")

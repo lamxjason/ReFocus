@@ -93,10 +93,10 @@ try require(
 )
 
 try require(
-    localPreferences.contains("var shouldShowRewardPopups: Bool") &&
-        localPreferences.contains("return false") &&
-        !localPreferences.contains("var shouldShowXPDisplay: Bool"),
-    "LocalPreferencesManager must not expose a setting that brings XP/Level display back into Activity."
+    !localPreferences.contains("shouldShowRewardPopups") &&
+        !localPreferences.contains("var shouldShowXPDisplay: Bool") &&
+        localPreferences.contains("@Published var isMinimalModeEnabled: Bool"),
+    "Leftover unused shouldShowRewardPopups stays deleted. Live isMinimalModeEnabled stays. LocalPreferencesManager must not expose a setting that brings XP/Level display back into Activity."
 )
 
 try require(

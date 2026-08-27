@@ -2,12 +2,10 @@ import Foundation
 
 /// Persisted record of a device-local (non-synced) focus session.
 ///
-/// The local countdown lives in view state, but Screen Time shields persist
-/// across process death — so a force-quit, crash, or jetsam mid-session used
-/// to strand shields with nothing to clear them (stopEnforcement guards on
-/// isEnforcing, which resets to false at launch). This record lets the next
-/// launch either resume the running session or clear stale enforcement and
-/// still credit the completed session.
+/// Countdown ownership lives on `TimerSyncManager` (survives tab/sidebar
+/// switches). Screen Time shields still persist across process death, so this
+/// record lets the next launch either resume the running session or clear
+/// stale enforcement and still credit the completed session.
 struct LocalSessionRecord: Codable, Equatable {
     let id: UUID
     let startTime: Date
@@ -18,6 +16,7 @@ struct LocalSessionRecord: Codable, Equatable {
     let blockedWebsiteCount: Int
     let blockedAppCount: Int
     let blockedWebsites: [String]
+    let enforcementOverallState: EnforcementState?
 
     var hasEnded: Bool { Date() >= endTime }
 

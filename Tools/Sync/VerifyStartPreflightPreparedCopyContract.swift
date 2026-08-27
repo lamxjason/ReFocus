@@ -51,34 +51,26 @@ do {
     )
 
     try require(
-            focus.contains("if hasFocusProtectionTargets { return \"Blocks selected.\" }") &&
-            focus.contains("if isIOSSimulatorBuild { return \"Websites saved.\" }") &&
-            focus.contains("private var focusSelectedProtectionLine: String") &&
-            focus.contains("private var focusActiveProtectionLine: String") &&
+            focus.contains("FocusIdleView(") &&
             focus.contains("Text(remainingTimeString)") &&
-            focus.contains("Text(focusHeroLine)") &&
-            focus.contains("Text(\"Nothing selected\")") &&
+            !focus.contains("Text(focusHeroLine)") &&
             !focus.contains("Text(\"Block together\")") &&
             !focus.contains("Text(\"Add a site once. Use it on Mac and iPhone.\")") &&
             !focus.contains("ReFocusSharedListObject(size: 132, tone: .idle)") &&
-            focus.contains("Locked. Blocking \\(focusHeroProtectionTargetText).") &&
             !focus.contains("return \"All set to start.\"") &&
-            focus.contains("private var focusStartActionTitle: String") &&
-            focus.contains("title: focusStartActionTitle") &&
+            focus.contains("iPhoneFocusStartActionTitle") &&
+            focus.contains("FocusStartRoutePlanner.startTitle(for: focusStartRoute)") &&
             focus.contains("EmptyProtectionStartSheet(") &&
             !focus.contains(".confirmationDialog(\n            \"Start without blocking?\"") &&
-            focus.contains("\"Next focus is set\"") &&
-            focus.contains("Sites saved here") &&
-            focus.contains("Retry so \\(pairedDeviceStatusTitle) gets the same sites.") &&
+            !focus.contains("Sites saved here") &&
             !focus.contains("Websites did not save") &&
-            focus.contains("Saved sites differ") &&
-            focus.contains("Session Lock needs yearly plan") &&
-            focus.contains("private var focusHeroSiteLabel: String") &&
-            focus.contains("return \"\\(activeBlockedSiteCount) saved site\\(activeBlockedSiteCount == 1 ? \"\" : \"s\")\"") &&
-            focus.contains("return \"Saved for Mac and iPhone.\"") &&
-            focus.contains("Open ReFocus on Mac.") &&
-            focus.contains("Choose iPhone apps or shared websites before starting."),
-        "iOS Focus start surface must frame normal setup with current Opal/Calm timer-led copy and reserve repair language for real issues."
+            !focus.contains("private var pairedDeviceStatusTitle: String") &&
+            focus.contains("FocusBlockersRowPlanner.row(") &&
+            !focus.contains("private var focusHeroSiteLabel: String") &&
+            !focus.contains("return \"Saved for Mac and iPhone.\"") &&
+            !focus.contains("Saved sites on Mac and iPhone.") &&
+            !focus.contains("Choose iPhone apps or shared websites before starting."),
+        "iOS Focus start surface must stay on the live idle instrument and must not remount leftover preflight Mac-and-iPhone copy."
     )
 
     try require(
@@ -92,30 +84,21 @@ do {
     )
 
     try require(
-            macFocus.contains("if macWebsiteBlockingNeedsSetupForActiveSites {") &&
-            macFocus.contains("return macBlockingNeedsSignedBuild ? \"Set up Mac\" : \"Turn on Mac\"") &&
-            macFocus.contains("return hasTimerProtectionTargets ? \"Start Focus\" : \"Choose what to block\"") &&
-            macFocus.contains("private var macHeroProtectionTargetText: String") &&
-            macFocus.contains("Sites selected.") &&
-            !macFocus.contains("return isTimerActive ? \"Blocking now\" : \"Ready\"") &&
+            macFocus.contains("FocusIdleView(") &&
+            macFocus.contains("FocusStartRoutePlanner.startTitle(for: macStartRoute)") &&
             macFocus.contains("EmptyProtectionStartSheet(") &&
+            !macFocus.contains("return isTimerActive ? \"Blocking now\" : \"Ready\"") &&
             !macFocus.contains("localAppsLabel: \"Mac apps\"") &&
             !macFocus.contains(".confirmationDialog(\n            \"Start without blocking?\"") &&
-            macFocus.contains("return hasTimerProtectionTargets ? \"Start Focus\" : \"Choose what to block\"") &&
-            macFocus.contains("return \"\\(count) blocker\\(count == 1 ? \"\" : \"s\") selected\"") &&
-            macFocus.contains("\"Next focus is set\"") &&
-            macFocus.contains("title: \"Time\"") &&
-            macFocus.contains("title: \"Blocks\"") &&
-            macFocus.contains("title: syncMetricTitle") &&
-            macFocus.contains("let shouldShowDeviceMetric = premiumManager.isPremium && supabaseManager.isAuthenticated") &&
-            !macFocus.contains("return isTimerActive || macSetupAttention != nil || sessionIsStrict") &&
-            macFocus.contains("Open ReFocus on iPhone."),
-        "Mac Focus start surface must frame setup as selected blockers plus Time/Blocks rows, while setup owns saved-site Mac readiness before Start Focus appears."
+            !macFocus.contains("private var macProtectionPreflightPanel: some View") &&
+            !macFocus.contains("private var blockTogetherCard: some View") &&
+            !macFocus.contains("Open ReFocus on iPhone."),
+        "Mac Focus start must stay on the live idle instrument and must not remount leftover preflight or together-card chrome."
     )
 
     try require(
         focusStartContract.contains("repair details stay hidden") &&
-            macStartContract.contains("Time, Blocks, and Sync") &&
+            macStartContract.contains("live idle instrument") &&
             opalCalmStartContract.contains("Focus Start Opal Calm Session Language"),
         "Existing start-readiness contracts must guard the simplified prepared-copy start summaries."
     )

@@ -40,25 +40,17 @@ let designQA = try source("DESIGN_QA.md")
 let mobbinReferences = try source("MOBBIN_REFERENCES.md")
 let physicalQA = try source("PHYSICAL_DEVICE_QA.md")
 
-try requireContains(
-    macWebsites,
-    "private var websiteLinkedDevicesCompactLine: some View",
-    "Native Mac Websites must define the compact linked-device line it renders in the header."
+try require(
+    !macWebsites.contains("websiteLinkedDevicesCompactLine") &&
+        !macWebsites.contains("websiteLinkedDevicesCompactText") &&
+        !macWebsites.contains("websiteLinkedDevicesStrip") &&
+        !macWebsites.contains("shouldShowWebsiteLinkedDevicesCompactLine"),
+    "Native Mac Sites must not remount leftover linked-device chrome that claimed Mac and iPhone."
 )
 try requireContains(
     macWebsites,
-    "private var websiteLinkedDevicesCompactText: String",
-    "Native Mac Websites must keep the compact line copy in the native Mac file."
-)
-try requireContains(
-    macWebsites,
-    "return \"\\(websiteSharedListValue) on Mac and iPhone\"",
-    "Native Mac Websites compact status must use the same Mac and iPhone matched-copy pattern as shared Websites."
-)
-try requireContains(
-    macWebsites,
-    "return \"\\(websiteSharedListValue) saved on Mac\"",
-    "Native Mac Websites compact status must avoid implying iPhone blocking before proof."
+    "WebsiteInteriorHonestyPlanner",
+    "Native Mac Sites must keep honesty on the live header."
 )
 
 for ledger in [developmentStatus, designQA, mobbinReferences, physicalQA] {
@@ -79,4 +71,4 @@ try requireContains(
     "Mobbin references must keep the unavailable linked-device reference attached to Mac/iPhone status fix."
 )
 
-print("Mac Websites compact linked-device helper verified: native Mac Websites defines the header helper it renders and keeps saved-vs-matched copy honest.")
+print("Mac Websites compact linked-device helper verified: leftover compact line is gone; live Sites stays header honesty.")

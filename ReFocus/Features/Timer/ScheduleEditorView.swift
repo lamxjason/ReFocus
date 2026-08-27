@@ -2,6 +2,7 @@ import SwiftUI
 #if os(iOS)
 import FamilyControls
 import ManagedSettings
+import UIKit
 #endif
 
 /// View for creating or editing a focus schedule
@@ -22,14 +23,21 @@ struct ScheduleEditorView: View {
     @State private var websiteDomains: [String]
     @State private var newWebsite: String = ""
     @State private var showingAppPicker = false
+    @State private var isRequestingPickerAuth = false
+    @State private var lastPickerAuthFailed = false
+    @State private var confirmedEmptyAppSelection = false
 
+    @State private var macBlockedBundleIds: Set<String>
+    @State private var showingMacAppPicker = false
     @State private var showingPaywall = false
-    @State private var showingStrictModeWarning = false
     @State private var showingDeleteConfirm = false
-    @State private var showingStyleControls = false
+    @State private var showingTimeEditor = false
+    @State private var showingDaysEditor = false
+    @State private var showingBlocksEditor = false
 
     #if os(iOS)
     @State private var familyActivitySelection = FamilyActivitySelection()
+    @State private var lastReadableTokenLabels: [String] = []
     #endif
 
     private let existingSchedule: FocusSchedule?
@@ -52,6 +60,7 @@ struct ScheduleEditorView: View {
         _selectedGradient = State(initialValue: s.themeGradient)
         _appSelectionData = State(initialValue: s.appSelectionData)
         _websiteDomains = State(initialValue: s.websiteDomains)
+        _macBlockedBundleIds = State(initialValue: Set(s.resolvedMacBundleIds))
 
         #if os(iOS)
         if let data = s.appSelectionData,
@@ -62,6 +71,40 @@ struct ScheduleEditorView: View {
     }
 
     #if os(iOS)
+    private func openAppPickerRequestingAuthIfNeeded() {
+        let enforcement = BlockEnforcementManager.shared
+        enforcement.checkScreenTimeAuthorization()
+        switch ScreenTimePickerPresentationPolicy.decision(
+            for: enforcement.screenTimeAuthorizationState
+        ) {
+        case .presentPicker:
+            lastPickerAuthFailed = false
+            showingAppPicker = true
+        case .showDeniedRepair:
+            lastPickerAuthFailed = true
+            if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+                UIApplication.shared.open(settingsURL)
+            }
+        case .requestAuthorizationThenPresent:
+            guard !isRequestingPickerAuth else { return }
+            isRequestingPickerAuth = true
+            lastPickerAuthFailed = false
+            Task { @MainActor in
+                defer { isRequestingPickerAuth = false }
+                do {
+                    try await enforcement.requestScreenTimeAuthorization()
+                    if enforcement.screenTimeAuthorizationState == .approved {
+                        showingAppPicker = true
+                    } else {
+                        lastPickerAuthFailed = true
+                    }
+                } catch {
+                    lastPickerAuthFailed = true
+                }
+            }
+        }
+    }
+
     private var hasAppSelection: Bool {
         !familyActivitySelection.applicationTokens.isEmpty ||
         !familyActivitySelection.categoryTokens.isEmpty ||
@@ -77,9 +120,27 @@ struct ScheduleEditorView: View {
 
     private var appBlockingButtonTitle: String {
         #if os(iOS)
-        hasAppSelection ? "Change apps" : "Choose apps"
+        ScreenTimePickerButtonCopyPolicy.title(
+            hasSelection: hasAppSelection,
+            authorization: BlockEnforcementManager.shared.screenTimeAuthorizationState
+        )
         #else
-        "App Blocking Unavailable"
+        macBlockedBundleIds.isEmpty ? "Choose Mac apps" : "\(macBlockedBundleIds.count) Mac apps"
+        #endif
+    }
+
+    private var appBlockingButtonSubtitle: String {
+        #if os(iOS)
+        ScreenTimePickerButtonCopyPolicy.subtitle(
+            tokenCount: localScreenTimeTargetCount,
+            confirmedEmpty: confirmedEmptyAppSelection,
+            authorization: BlockEnforcementManager.shared.screenTimeAuthorizationState,
+            lastAuthFailed: lastPickerAuthFailed
+        )
+        #else
+        macBlockedBundleIds.isEmpty
+            ? "This schedule only. Not the saved Apps list."
+            : "\(macBlockedBundleIds.count) selected for this schedule."
         #endif
     }
 
@@ -87,7 +148,9 @@ struct ScheduleEditorView: View {
         #if os(iOS)
         hasAppSelection ? "Change \(localScreenTimeTargetCount) selected blockers. Deselect items below." : "Choose apps for this schedule"
         #else
-        "Screen Time app blocking is not available on macOS"
+        macBlockedBundleIds.isEmpty
+            ? "Choose Mac apps for this schedule"
+            : "Change \(macBlockedBundleIds.count) Mac apps for this schedule"
         #endif
     }
 
@@ -96,88 +159,79 @@ struct ScheduleEditorView: View {
             DesignSystem.Colors.background
                 .ignoresSafeArea()
 
-            ScrollView {
-                VStack(spacing: DesignSystem.Spacing.lg) {
-                    // Name
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                        Text("Schedule name")
-                            .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(DesignSystem.Colors.textTertiary)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(ScheduleEditorCopyPlanner.title(isEditing: isEditing))
+                    .font(DesignSystem.Typography.timerSmall)
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+                    .lineLimit(1)
+                    .padding(.top, DesignSystem.Spacing.sm)
 
-                        TextField("e.g. Work Hours", text: $name)
-                            .font(DesignSystem.Typography.body)
-                            .foregroundStyle(DesignSystem.Colors.textPrimary)
-                            .padding()
-                            .background {
-                                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                                    .fill(DesignSystem.Colors.backgroundCard)
-                            }
-                            .overlay {
-                                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                                    .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-                            }
-                    }
+                Text(ScheduleEditorCopyPlanner.subtitle)
+                    .font(DesignSystem.Typography.callout)
+                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+                    .padding(.top, DesignSystem.Spacing.sm)
 
-                    // Time pickers
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                        Text("Time")
-                            .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(DesignSystem.Colors.textTertiary)
-
-                        #if os(macOS)
-                        HStack(spacing: DesignSystem.Spacing.lg) {
-                            MacInlineTimePicker(label: "Start", time: $startTime, accentColor: selectedColor)
-                            MacInlineTimePicker(label: "End", time: $endTime, accentColor: selectedColor)
-                        }
-                        #else
-                        HStack(spacing: DesignSystem.Spacing.md) {
-                            timePickerCard(label: "Start", time: $startTime)
-                            timePickerCard(label: "End", time: $endTime)
-                        }
-                        #endif
-                    }
-
-                    // Days selector
-                    VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                        Text("Active days")
-                            .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(DesignSystem.Colors.textTertiary)
-
-                        daysPicker
-                    }
-
-                    // App blocking section
-                    appBlockingSection
-
-                    // Website blocking section
-                    websiteBlockingSection
-
-                    // Strict mode toggle
-                    strictModeRow
-
-                    // Cosmetic controls stay after the blocking flow.
-                    scheduleStyleSection
-
-                    // Delete button (only when editing)
-                    if isEditing {
-                        Button(role: .destructive) {
-                            showingDeleteConfirm = true
-                        } label: {
-                            HStack {
-                                Image(systemName: "trash")
-                                Text("Delete Schedule")
-                            }
-                            .foregroundStyle(DesignSystem.Colors.destructive)
-                        }
-                        .padding(.top, DesignSystem.Spacing.lg)
-                    }
+                editorRow(title: "Time", detail: editorTimeDetail) {
+                    showingTimeEditor = true
                 }
-                .padding()
-                .frame(maxWidth: DesignSystem.Sizes.iOSReadableMaxWidth)
-                .frame(maxWidth: .infinity)
+                .padding(.top, DesignSystem.Spacing.lg)
+
+                editorRow(title: "Days", detail: editorDaysDetail) {
+                    showingDaysEditor = true
+                }
+                .padding(.top, DesignSystem.Spacing.md)
+
+                editorRow(title: "Blocks", detail: editorBlocksDetail) {
+                    showingBlocksEditor = true
+                }
+                .padding(.top, DesignSystem.Spacing.md)
+
+                editorRow(
+                    title: HowStrictPlanner.scheduleRowTitle,
+                    detail: HowStrictPlanner.scheduleRowDetail(isLocked: isStrictMode)
+                ) {
+                    applyScheduleLock(!isStrictMode)
+                }
+                .padding(.top, DesignSystem.Spacing.md)
+
+                Spacer(minLength: DesignSystem.Spacing.lg)
+
+                Button {
+                    saveSchedule()
+                } label: {
+                    Text("Save")
+                        .font(DesignSystem.Typography.bodyMedium)
+                        .foregroundStyle(
+                            isValid
+                                ? DesignSystem.Colors.textPrimary
+                                : DesignSystem.Colors.textTertiary
+                        )
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
+                .disabled(!isValid)
+                .accessibilityLabel("Save")
+
+                if isEditing {
+                    Button(role: .destructive) {
+                        showingDeleteConfirm = true
+                    } label: {
+                        Text("Delete")
+                            .font(DesignSystem.Typography.captionMedium)
+                            .foregroundStyle(DesignSystem.Colors.destructive)
+                            .frame(maxWidth: .infinity)
+                            .frame(minHeight: 44)
+                    }
+                    .buttonStyle(.plain)
+                }
             }
+            .padding(.horizontal, DesignSystem.Spacing.lg)
+            .padding(.bottom, DesignSystem.Spacing.md)
+            .frame(maxWidth: DesignSystem.Sizes.iOSReadableMaxWidth)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .navigationTitle(isEditing ? "Edit Schedule" : "New Schedule")
+        .navigationTitle("")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -193,32 +247,50 @@ struct ScheduleEditorView: View {
                 }
                 .foregroundStyle(DesignSystem.Colors.textSecondary)
             }
-
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Save") {
-                    saveSchedule()
-                }
-                .fontWeight(.semibold)
-                .foregroundStyle(isValid ? selectedColor : DesignSystem.Colors.textMuted)
-                .disabled(!isValid)
+        }
+        .sheet(isPresented: $showingTimeEditor) {
+            timeEditorSheet
+        }
+        .sheet(isPresented: $showingDaysEditor) {
+            daysEditorSheet
+        }
+        .sheet(isPresented: $showingBlocksEditor) {
+            blocksEditorSheet
+        }
+        .sheet(isPresented: $showingPaywall) {
+            PremiumPaywallView()
+        }
+        #if os(macOS)
+        .sheet(isPresented: $showingMacAppPicker) {
+            MacAppPickerSheet { app in
+                macBlockedBundleIds.insert(app.bundleId)
             }
         }
+        #endif
         #if os(iOS)
         .familyActivityPicker(
             isPresented: $showingAppPicker,
             selection: $familyActivitySelection
         )
         .onChange(of: familyActivitySelection) { _, newSelection in
+            confirmedEmptyAppSelection = !hasTokens(in: newSelection)
             appSelectionData = hasTokens(in: newSelection) ? try? JSONEncoder().encode(newSelection) : nil
         }
+        .screenTimeTokenIdentityCommitGate(
+            selection: familyActivitySelection,
+            pickerIsPresented: showingAppPicker,
+            mode: .stageTitlesOnly,
+            persistedThisContextEmpty: true,
+            onTitles: { lastReadableTokenLabels = $0 }
+        )
         #endif
         .confirmationDialog(
             "Delete Schedule",
             isPresented: $showingDeleteConfirm,
             titleVisibility: .visible
         ) {
-            Button("Delete", role: .destructive) {
-                if let schedule = existingSchedule {
+            if let schedule = existingSchedule, scheduleManager.mayEndOrDelete(schedule) {
+                Button("Delete", role: .destructive) {
                     scheduleManager.deleteSchedule(id: schedule.id)
                     if let onCancel = onCancel {
                         onCancel()
@@ -229,187 +301,166 @@ struct ScheduleEditorView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This will permanently delete this schedule.")
+            if let schedule = existingSchedule, !scheduleManager.mayEndOrDelete(schedule) {
+                Text("\(schedule.name) is locked until \(schedule.endTime.formatted).")
+            } else {
+                Text("This will permanently delete this schedule.")
+            }
         }
-        .preferredColorScheme(.light)
+        .preferredColorScheme(.dark)
     }
-
-    // MARK: - Gradient Picker
 
     private var selectedColor: Color {
         DesignSystem.Colors.brand
     }
 
-    private var editorSummaryCard: some View {
-        HStack(spacing: DesignSystem.Spacing.md) {
-            ZStack {
-                RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                    .fill(selectedColor.opacity(0.18))
-
-                Image(systemName: "calendar")
-                    .font(.system(size: 24, weight: .semibold))
-                    .foregroundStyle(selectedColor)
-            }
-            .frame(width: 58, height: 58)
-
-            VStack(alignment: .leading, spacing: 7) {
-                HStack(spacing: DesignSystem.Spacing.xs) {
-                    Text(name.trimmingCharacters(in: .whitespaces).isEmpty ? "New automation" : name)
-                        .font(DesignSystem.Typography.subheadline)
-                        .foregroundStyle(DesignSystem.Colors.textPrimary)
-                        .lineLimit(1)
-
-                    if isStrictMode {
-                        Label("Strict", systemImage: "lock.fill")
-                            .font(.system(size: 10, weight: .bold))
-                            .foregroundStyle(DesignSystem.Colors.caution)
-                            .padding(.horizontal, 7)
-                            .padding(.vertical, 4)
-                            .background {
-                                Capsule()
-                                    .fill(DesignSystem.Colors.caution.opacity(0.12))
-                            }
-                    }
-                }
-
-                Text("\(timeRangePreview) · \(daysDescription) · \(calculateDuration())")
-                    .font(DesignSystem.Typography.caption)
-                    .foregroundStyle(DesignSystem.Colors.textSecondary)
-                    .lineLimit(2)
-
-                if !isValid {
-                    Text(validationMessage)
-                        .font(DesignSystem.Typography.captionMedium)
-                        .foregroundStyle(DesignSystem.Colors.caution)
-                }
-            }
-
-            Spacer(minLength: DesignSystem.Spacing.sm)
-
-            Text("Rule")
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(selectedColor)
-                .padding(.horizontal, 9)
-                .padding(.vertical, 5)
-                .background {
-                    Capsule()
-                        .fill(selectedColor.opacity(0.12))
-                }
-        }
-        .padding(DesignSystem.Spacing.md)
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.lg)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
+    private var editorDaysSummary: ScheduleEditorCopyPlanner.DaysSummary {
+        ScheduleEditorCopyPlanner.daysSummary(
+            isEmpty: selectedDays.isEmpty,
+            isWeekdays: selectedDays == Set(Weekday.weekdays),
+            isWeekend: selectedDays == Set(Weekday.weekend),
+            isEveryDay: selectedDays == Set(Weekday.allCases),
+            customLabel: selectedDays.sorted { $0.rawValue < $1.rawValue }
+                .map(\.shortName)
+                .joined(separator: ", ")
+        )
     }
 
-    private var scheduleStyleSection: some View {
-        DisclosureGroup(isExpanded: $showingStyleControls) {
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.sm) {
-                Text("Color")
-                    .font(DesignSystem.Typography.captionMedium)
-                    .foregroundStyle(DesignSystem.Colors.textSecondary)
+    private var editorTimeDetail: String {
+        ScheduleEditorCopyPlanner.timeDetail(
+            startMinutes: TimeComponents.from(date: startTime).totalMinutes,
+            endMinutes: TimeComponents.from(date: endTime).totalMinutes
+        )
+    }
 
-                gradientPicker
-            }
-            .padding(.top, DesignSystem.Spacing.sm)
-        } label: {
-            HStack(spacing: DesignSystem.Spacing.sm) {
-                Circle()
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color(hex: selectedGradient.primaryHex),
-                                Color(hex: selectedGradient.secondaryHex)
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .frame(width: 22, height: 22)
+    private var editorDaysDetail: String {
+        ScheduleEditorCopyPlanner.daysDetail(editorDaysSummary)
+    }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Style")
+    private var editorBlocksDetail: String {
+        #if os(iOS)
+        let apps = localScreenTimeTargetCount
+        #else
+        let apps = macBlockedBundleIds.count
+        #endif
+        return ScheduleEditorCopyPlanner.blocksDetail(
+            appCount: apps,
+            siteCount: websiteDomains.count
+        )
+    }
+
+    private var resolvedScheduleName: String {
+        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        if !trimmed.isEmpty { return trimmed }
+        return ScheduleEditorCopyPlanner.automaticName(
+            daysDetail: editorDaysDetail,
+            timeDetail: editorTimeDetail
+        )
+    }
+
+    private func editorRow(title: String, detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: DesignSystem.Spacing.md) {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(DesignSystem.Colors.backgroundCard)
+                    .frame(width: 28, height: 28)
+
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
+                    Text(title)
                         .font(DesignSystem.Typography.bodyMedium)
                         .foregroundStyle(DesignSystem.Colors.textPrimary)
 
-                    Text("Optional")
+                    Text(detail)
                         .font(DesignSystem.Typography.caption)
-                        .foregroundStyle(DesignSystem.Colors.textTertiary)
+                        .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+
+                Spacer(minLength: DesignSystem.Spacing.sm)
+            }
+            .padding(.vertical, DesignSystem.Spacing.sm)
+            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(detail)")
+    }
+
+    private var timeEditorSheet: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg) {
+                Text("Time")
+                    .font(.system(size: 28, weight: .semibold, design: .rounded))
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                #if os(macOS)
+                HStack(spacing: DesignSystem.Spacing.lg) {
+                    MacInlineTimePicker(label: "Start", time: $startTime, accentColor: selectedColor)
+                    MacInlineTimePicker(label: "End", time: $endTime, accentColor: selectedColor)
+                }
+                #else
+                HStack(spacing: DesignSystem.Spacing.md) {
+                    timePickerCard(label: "Start", time: $startTime)
+                    timePickerCard(label: "End", time: $endTime)
+                }
+                #endif
 
                 Spacer()
             }
-        }
-        .font(DesignSystem.Typography.bodyMedium)
-        .tint(DesignSystem.Colors.textSecondary)
-        .padding()
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-    }
-
-    private var timeRangePreview: String {
-        let start = TimeComponents.from(date: startTime)
-        let end = TimeComponents.from(date: endTime)
-        return "\(start.formatted) - \(end.formatted)"
-    }
-
-    private var validationMessage: String {
-        if name.trimmingCharacters(in: .whitespaces).isEmpty {
-            return "Name this automation before saving."
-        }
-        if selectedDays.isEmpty {
-            return "Choose at least one active day."
-        }
-        if !(TimeComponents.from(date: startTime) < TimeComponents.from(date: endTime)) {
-            return "End time must be after start time."
-        }
-        return "Complete the required fields before saving."
-    }
-
-    private var gradientPicker: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: DesignSystem.Spacing.sm) {
-                ForEach(ThemeGradient.allCases, id: \.self) { gradient in
-                    gradientButton(gradient)
+            .padding(DesignSystem.Spacing.lg)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(DesignSystem.Colors.background.ignoresSafeArea())
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showingTimeEditor = false }
                 }
             }
-            .padding(.horizontal, 2)
         }
     }
 
-    private func gradientButton(_ gradient: ThemeGradient) -> some View {
-        let isSelected = selectedGradient == gradient
+    private var daysEditorSheet: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg) {
+                Text("Days")
+                    .font(.system(size: 28, weight: .semibold, design: .rounded))
+                    .foregroundStyle(DesignSystem.Colors.textPrimary)
 
-        return Button {
-            withAnimation(DesignSystem.Animation.quick) {
-                selectedGradient = gradient
+                daysPicker
+                Spacer()
             }
-        } label: {
-            Circle()
-                .fill(
-                    LinearGradient(
-                        colors: [
-                            Color(hex: gradient.primaryHex),
-                            Color(hex: gradient.secondaryHex),
-                            Color(hex: gradient.tertiaryHex)
-                        ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .frame(width: 44, height: 44)
-                .overlay {
-                    if isSelected {
-                        Circle()
-                            .strokeBorder(.white, lineWidth: 3)
-                    }
+            .padding(DesignSystem.Spacing.lg)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(DesignSystem.Colors.background.ignoresSafeArea())
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showingDaysEditor = false }
                 }
-                .shadow(color: Color(hex: gradient.primaryHex).opacity(isSelected ? 0.5 : 0), radius: 8)
+            }
         }
-        .buttonStyle(.plain)
+    }
+
+    private var blocksEditorSheet: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.lg) {
+                    Text("Blocks")
+                        .font(.system(size: 28, weight: .semibold, design: .rounded))
+                        .foregroundStyle(DesignSystem.Colors.textPrimary)
+
+                    appBlockingSection
+                    websiteBlockingSection
+                }
+                .padding(DesignSystem.Spacing.lg)
+                .frame(maxWidth: DesignSystem.Sizes.iOSReadableMaxWidth)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(DesignSystem.Colors.background.ignoresSafeArea())
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done") { showingBlocksEditor = false }
+                }
+            }
+        }
     }
 
     // MARK: - Days Picker
@@ -442,19 +493,10 @@ struct ScheduleEditorView: View {
         } label: {
             Text(label)
                 .font(DesignSystem.Typography.captionMedium)
-                .foregroundStyle(isSelected ? .white : DesignSystem.Colors.textPrimary)
+                .foregroundStyle(isSelected ? DesignSystem.Colors.textPrimary : DesignSystem.Colors.textSecondary)
                 .padding(.horizontal, DesignSystem.Spacing.sm)
                 .padding(.vertical, DesignSystem.Spacing.xs)
-                .background {
-                    Capsule()
-                        .fill(isSelected ? selectedColor : DesignSystem.Colors.backgroundCard)
-                }
-                .overlay {
-                    if !isSelected {
-                        Capsule()
-                            .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-                    }
-                }
+                .focusGlassCard(cornerRadius: DesignSystem.Radius.full, selected: isSelected)
         }
         .buttonStyle(.plain)
     }
@@ -473,23 +515,9 @@ struct ScheduleEditorView: View {
         } label: {
             Text(day.initial)
                 .font(DesignSystem.Typography.bodyMedium)
-                .foregroundStyle(isSelected ? .white : DesignSystem.Colors.textPrimary)
+                .foregroundStyle(isSelected ? DesignSystem.Colors.textPrimary : DesignSystem.Colors.textSecondary)
                 .frame(width: 40, height: 40)
-                .background {
-                    if isSelected {
-                        Circle()
-                            .fill(selectedColor)
-                    } else {
-                        Circle()
-                            .fill(DesignSystem.Colors.backgroundCard)
-                    }
-                }
-                .overlay {
-                    if !isSelected {
-                        Circle()
-                            .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-                    }
-                }
+                .focusGlassCard(cornerRadius: DesignSystem.Radius.full, selected: isSelected)
         }
         .buttonStyle(.plain)
     }
@@ -508,88 +536,19 @@ struct ScheduleEditorView: View {
                 .tint(selectedColor)
         }
         .frame(maxWidth: .infinity)
-        .padding()
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
+        .padding(DesignSystem.Spacing.md)
+        .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
     }
 
-    // MARK: - Strict Mode
-
-    private var strictModeRow: some View {
-        HStack {
-            VStack(alignment: .leading, spacing: DesignSystem.Spacing.xxs) {
-                HStack(spacing: DesignSystem.Spacing.xs) {
-                    Image(systemName: "lock.fill")
-                        .font(.system(size: 14))
-                        .foregroundStyle(selectedColor)
-
-                    Text("Strict Mode")
-                        .font(DesignSystem.Typography.bodyMedium)
-                        .foregroundStyle(DesignSystem.Colors.textPrimary)
-
-                    if !premiumManager.isPremium {
-                        Text("Plan")
-                            .font(.system(size: 9, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .background {
-                                Capsule()
-                                    .fill(selectedColor)
-                            }
-                    }
-                }
-
-                Text("Cannot be disabled during scheduled hours")
-                    .font(DesignSystem.Typography.caption)
-                    .foregroundStyle(DesignSystem.Colors.textTertiary)
-            }
-
-            Spacer()
-
-            Toggle("", isOn: Binding(
-                get: { isStrictMode },
-                set: { newValue in
-                    if newValue {
-                        // Trying to enable strict mode
-                        if premiumManager.isPremium {
-                            showingStrictModeWarning = true
-                        } else {
-                            showingPaywall = true
-                        }
-                    } else {
-                        isStrictMode = false
-                    }
-                }
-            ))
-            .tint(selectedColor)
-            .labelsHidden()
-        }
-        .padding()
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-        }
-        .sheet(isPresented: $showingPaywall) {
-            PremiumPaywallView()
-        }
-        .alert("Enable Strict Mode?", isPresented: $showingStrictModeWarning) {
-            Button("Cancel", role: .cancel) {}
-            Button("Enable") {
-                isStrictMode = true
-            }
-        } message: {
-            Text("Once active, you won't be able to disable blocking or end the schedule early. This helps you stay committed to your focus goals.\n\nAre you sure you want to enable Strict Mode?")
+    private func applyScheduleLock(_ wantsLock: Bool) {
+        switch HowStrictPlanner.applyingScheduleLock(
+            wantsLock: wantsLock,
+            isPremium: premiumManager.isPremium
+        ) {
+        case .requiresPlan:
+            showingPaywall = true
+        case .applied(let choice):
+            isStrictMode = HowStrictPlanner.startIsStrict(choice)
         }
     }
 
@@ -605,7 +564,9 @@ struct ScheduleEditorView: View {
 
             Button {
                 #if os(iOS)
-                showingAppPicker = true
+                openAppPickerRequestingAuthIfNeeded()
+                #elseif os(macOS)
+                showingMacAppPicker = true
                 #endif
             } label: {
                 HStack {
@@ -617,33 +578,24 @@ struct ScheduleEditorView: View {
                             .foregroundStyle(DesignSystem.Colors.textPrimary)
 
                         #if os(iOS)
-                        if hasAppSelection {
-                            Text("\(localScreenTimeTargetCount) selected. Deselect below.")
-                                .font(DesignSystem.Typography.caption)
-                                .foregroundStyle(selectedColor)
-                        } else {
-                            Text("Only iPhone.")
-                                .font(DesignSystem.Typography.caption)
-                                .foregroundStyle(DesignSystem.Colors.textTertiary)
-                        }
-                        #else
-                        Text("Not available on macOS")
+                        Text(appBlockingButtonSubtitle)
                             .font(DesignSystem.Typography.caption)
-                            .foregroundStyle(DesignSystem.Colors.textTertiary)
+                            .foregroundStyle(hasAppSelection ? selectedColor : DesignSystem.Colors.textTertiary)
+                        #else
+                        Text(appBlockingButtonSubtitle)
+                            .font(DesignSystem.Typography.caption)
+                            .foregroundStyle(macBlockedBundleIds.isEmpty ? DesignSystem.Colors.textTertiary : selectedColor)
                         #endif
                     }
 
                     Spacer()
 
                     Image(systemName: "chevron.right")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(DesignSystem.Colors.textMuted)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(DesignSystem.Colors.textTertiary)
                 }
-                .padding()
-                .background {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                        .fill(DesignSystem.Colors.backgroundCard)
-                }
+                .padding(DesignSystem.Spacing.md)
+                .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(appBlockingButtonAccessibilityLabel)
@@ -659,9 +611,38 @@ struct ScheduleEditorView: View {
                     onRemoveWebDomain: removeWebDomainToken
                 )
             }
+            #elseif os(macOS)
+            if !macBlockedBundleIds.isEmpty {
+                VStack(alignment: .leading, spacing: DesignSystem.Spacing.xs) {
+                    ForEach(macBlockedBundleIds.sorted(), id: \.self) { bundleId in
+                        HStack {
+                            Text(macAppDisplayName(bundleId))
+                                .font(DesignSystem.Typography.caption)
+                                .foregroundStyle(DesignSystem.Colors.textPrimary)
+                            Spacer()
+                            Button("Remove") {
+                                macBlockedBundleIds.remove(bundleId)
+                            }
+                            .font(DesignSystem.Typography.caption)
+                            .foregroundStyle(DesignSystem.Colors.textSecondary)
+                        }
+                    }
+                }
+                .padding(DesignSystem.Spacing.md)
+                .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
+            }
             #endif
         }
     }
+
+    #if os(macOS)
+    private func macAppDisplayName(_ bundleId: String) -> String {
+        if let named = MacAppBlocker.shared.blockedApps.first(where: { $0.bundleId == bundleId }) {
+            return named.name
+        }
+        return bundleId.split(separator: ".").last.map(String.init) ?? bundleId
+    }
+    #endif
 
     @ViewBuilder
     private var appBlockingLeadingIcon: some View {
@@ -715,19 +696,12 @@ struct ScheduleEditorView: View {
                     }
                     .disabled(newWebsite.isEmpty)
                 }
-                .padding()
-                .background {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                        .fill(DesignSystem.Colors.backgroundCard)
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                        .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-                }
+                .padding(DesignSystem.Spacing.md)
+                .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
 
                 // Website list
                 if !websiteDomains.isEmpty {
-                    VStack(spacing: 0) {
+                    VStack(spacing: 1) {
                         ForEach(websiteDomains, id: \.self) { domain in
                             HStack(spacing: DesignSystem.Spacing.sm) {
                                 WebsiteFavicon(domain: domain, size: 24, style: .standard)
@@ -740,110 +714,38 @@ struct ScheduleEditorView: View {
 
                                 Button {
                                     withAnimation {
-                                        websiteDomains.removeAll { $0 == domain }
+                                        websiteDomains = BlockerIdentityExpansionPlanner.domainsAfterRemoving(
+                                            domain,
+                                            from: websiteDomains
+                                        )
                                     }
                                 } label: {
                                     Image(systemName: "xmark.circle.fill")
                                         .font(.system(size: 18))
-                                        .foregroundStyle(DesignSystem.Colors.textMuted)
+                                        .foregroundStyle(DesignSystem.Colors.textTertiary)
                                 }
                             }
-                            .padding(.horizontal, DesignSystem.Spacing.md)
-                            .padding(.vertical, DesignSystem.Spacing.sm)
-
-                            if domain != websiteDomains.last {
-                                Divider()
-                                    .background(DesignSystem.Colors.border)
-                            }
+                            .padding(DesignSystem.Spacing.md)
+                            .background(DesignSystem.Colors.backgroundCard.opacity(0.78))
                         }
                     }
-                    .background {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                            .fill(DesignSystem.Colors.backgroundCard)
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                            .strokeBorder(DesignSystem.Colors.border, lineWidth: 1)
-                    }
+                    .clipShape(RoundedRectangle(cornerRadius: DesignSystem.Radius.md, style: .continuous))
+                    .focusGlassCard(cornerRadius: DesignSystem.Radius.md)
                 }
             }
         }
     }
 
     private func addWebsite() {
-        let domain = newWebsite.trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-            .replacingOccurrences(of: "https://", with: "")
-            .replacingOccurrences(of: "http://", with: "")
-            .replacingOccurrences(of: "www.", with: "")
-
-        guard !domain.isEmpty && !websiteDomains.contains(domain) else {
-            newWebsite = ""
-            return
-        }
+        let toPersist = BlockerIdentityExpansionPlanner.domainsToPersist(
+            adding: newWebsite,
+            existing: Set(websiteDomains)
+        )
+        newWebsite = ""
+        guard !toPersist.isEmpty else { return }
 
         withAnimation {
-            websiteDomains.append(domain)
-            newWebsite = ""
-        }
-    }
-
-    // MARK: - Duration Preview
-
-    private var durationPreview: some View {
-        let duration = calculateDuration()
-
-        return VStack(spacing: DesignSystem.Spacing.sm) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 24, weight: .thin))
-                .foregroundStyle(selectedColor)
-
-            Text("\(duration) of focused time")
-                .font(DesignSystem.Typography.bodyMedium)
-                .foregroundStyle(DesignSystem.Colors.textPrimary)
-
-            Text(selectedDays.isEmpty ? "Select days to schedule" : daysDescription)
-                .font(DesignSystem.Typography.caption)
-                .foregroundStyle(DesignSystem.Colors.textTertiary)
-        }
-        .frame(maxWidth: .infinity)
-        .padding()
-        .background {
-            RoundedRectangle(cornerRadius: DesignSystem.Radius.md)
-                .fill(DesignSystem.Colors.backgroundCard)
-        }
-    }
-
-    private var daysDescription: String {
-        if selectedDays == Set(Weekday.weekdays) {
-            return "Every weekday"
-        } else if selectedDays == Set(Weekday.weekend) {
-            return "Every weekend"
-        } else if selectedDays == Set(Weekday.allCases) {
-            return "Every day"
-        } else {
-            return selectedDays.sorted { $0.rawValue < $1.rawValue }
-                .map { $0.shortName }
-                .joined(separator: ", ")
-        }
-    }
-
-    private func calculateDuration() -> String {
-        let start = TimeComponents.from(date: startTime)
-        let end = TimeComponents.from(date: endTime)
-
-        guard start < end else { return "0 hours" }
-
-        let minutes = end.totalMinutes - start.totalMinutes
-        let hours = minutes / 60
-        let remainingMinutes = minutes % 60
-
-        if hours > 0 && remainingMinutes > 0 {
-            return "\(hours)h \(remainingMinutes)m"
-        } else if hours > 0 {
-            return "\(hours) hour\(hours > 1 ? "s" : "")"
-        } else {
-            return "\(remainingMinutes) minutes"
+            websiteDomains.append(contentsOf: toPersist)
         }
     }
 
@@ -885,15 +787,28 @@ struct ScheduleEditorView: View {
     // MARK: - Validation & Save
 
     private var isValid: Bool {
-        !name.trimmingCharacters(in: .whitespaces).isEmpty &&
         !selectedDays.isEmpty &&
-        TimeComponents.from(date: startTime) < TimeComponents.from(date: endTime)
+        ScheduleWindowPlanner.isValid(
+            startMinutes: TimeComponents.from(date: startTime).totalMinutes,
+            endMinutes: TimeComponents.from(date: endTime).totalMinutes,
+            hasDays: !selectedDays.isEmpty
+        )
     }
 
     private func saveSchedule() {
+        #if os(iOS)
+        let tokenLabels = Array(Set(lastReadableTokenLabels + ScreenTimeTokenDisplayNameReader.labels(in: familyActivitySelection)))
+        #else
+        let tokenLabels: [String] = []
+        #endif
+        let persistedWebsiteDomains = BlockerIdentityRoutineSitePlanner.websiteDomainsByAttachingIdentities(
+            existing: websiteDomains,
+            tokenLabels: tokenLabels,
+            macBundleIds: Array(macBlockedBundleIds)
+        )
         let schedule = FocusSchedule(
             id: existingSchedule?.id ?? UUID(),
-            name: name.trimmingCharacters(in: .whitespaces),
+            name: resolvedScheduleName,
             startTime: TimeComponents.from(date: startTime),
             endTime: TimeComponents.from(date: endTime),
             days: selectedDays,
@@ -902,7 +817,8 @@ struct ScheduleEditorView: View {
             focusModeId: nil,
             themeGradient: selectedGradient,
             appSelectionData: appSelectionData,
-            websiteDomains: websiteDomains
+            websiteDomains: persistedWebsiteDomains,
+            macBlockedBundleIds: MacAppEnforcementUnionPlanner.normalized(Array(macBlockedBundleIds))
         )
 
         if isEditing {
@@ -910,6 +826,24 @@ struct ScheduleEditorView: View {
         } else {
             scheduleManager.addSchedule(schedule)
         }
+
+        #if os(iOS)
+        BlockEnforcementManager.shared.syncKnownIdentitiesFromScreenTimeSelection(
+            familyActivitySelection,
+            exceptScheduleID: schedule.id
+        )
+        #elseif os(macOS)
+        let identityHosts = BlockerIdentityExpansionPlanner.domains(
+            matchingMacBundleIds: macBlockedBundleIds
+        )
+        if !identityHosts.isEmpty {
+            Task {
+                for domain in identityHosts.sorted() {
+                    _ = try? await WebsiteSyncManager.shared.addWebsite(domain)
+                }
+            }
+        }
+        #endif
 
         if let onSave = onSave {
             onSave()
